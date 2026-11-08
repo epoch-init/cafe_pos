@@ -1,35 +1,44 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from '/vite.svg'
-import './App.css'
+import { useEffect } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { Toaster } from 'react-hot-toast';
+import useAuthStore from './store/authStore';
+import Layout from './components/Layout';
+import Login from './pages/Login';
+import POS from './pages/POS';
 
-function App() {
-  const [count, setCount] = useState(0)
+const Admin = () => <div className="p-10 text-center text-2xl">Admin Dashboard coming in Phase 6...</div>;
 
-  return (
-    <>
-      <div>
-        <a href="https://vite.dev" target="_blank">
-          <img src={viteLogo} className="logo" alt="Vite logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <h1>Vite + React</h1>
-      <div className="card">
-        <button onClick={() => setCount((count) => count + 1)}>
-          count is {count}
-        </button>
-        <p>
-          Edit <code>src/App.jsx</code> and save to test HMR
-        </p>
-      </div>
-      <p className="read-the-docs">
-        Click on the Vite and React logos to learn more
-      </p>
-    </>
-  )
+function ProtectedRoute({ children, adminOnly = false }) {
+  const { user, token } = useAuthStore();
+
+  if (!token) return <Navigate to="/login" replace />;
+  if (adminOnly && user?.role !== 'admin') return <Navigate to="/" replace />;
+
+  return children;
 }
 
-export default App
+export default function App() {
+  const initializeAuth = useAuthStore((state) => state.initializeAuth);
+
+  useEffect(() => {
+    initializeAuth();
+  }, [initializeAuth]);
+
+  return (
+    <Router>
+      <Toaster position="bottom-right" toastOptions={{
+        style: { background: '#161412', color: '#fff', border: '1px solid #d4af37' }
+      }} />
+      <Routes>
+        <Route path="/login" element={<Login />} />
+
+        <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
+          <Route path="/" element={<POS />} />
+          <Route path="/admin" element={
+            <ProtectedRoute adminOnly={true}><Admin /></ProtectedRoute>
+          } />
+        </Route>
+      </Routes>
+    </Router>
+  );
+}
