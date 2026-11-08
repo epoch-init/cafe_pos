@@ -1,0 +1,15 @@
+.venv/
+.env/
+venv/
+env/
+*.pyc
+*.sqlite3
+*.db
+media/
+build/
+node_modules/
+webfonts/
+deployment/
+*.zip
+installation_command.txt
+staticfiles/
