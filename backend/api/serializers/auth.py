@@ -14,7 +14,11 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
     @classmethod
     def get_token(cls, user):
         token = super().get_token(user)
+        
         # Add custom claims to the JWT payload
         token['username'] = user.username
-        token['role'] = user.role
+        
+        # If it's a Django superuser, force role to 'admin', otherwise use assigned role
+        token['role'] = 'admin' if user.is_superuser else user.role
+        
         return token
