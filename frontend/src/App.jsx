@@ -12,7 +12,8 @@ import POS from './pages/POS';
 import AdminLayout from './pages/admin/AdminLayout';
 import Dashboard from './pages/admin/Dashboard';
 import Products from './pages/admin/Products';
-import Inventory from './pages/admin/Inventory'; // NEW IMPORT
+import Inventory from './pages/admin/Inventory';
+import HR from './pages/admin/HR'; // NEW IMPORT
 
 const ComingSoon = ({ title }) => <div className="p-10 text-center text-xl text-text-muted font-bold">{title} module coming in the next steps...</div>;
 
@@ -47,8 +48,8 @@ export default function App() {
           <Route path="/admin" element={<ProtectedRoute adminOnly={true}><AdminLayout /></ProtectedRoute>}>
             <Route index element={<Dashboard />} />
             <Route path="products" element={<Products />} />
-            <Route path="inventory" element={<Inventory />} /> {/* LINKED INVENTORY */}
-            <Route path="hr" element={<ComingSoon title="HR & Salaries" />} />
+            <Route path="inventory" element={<Inventory />} />
+            <Route path="hr" element={<HR />} /> {/* LINKED HR */}
             <Route path="accounting" element={<ComingSoon title="Accounting Days" />} />
             <Route path="reports" element={<ComingSoon title="Reports" />} />
           </Route>
