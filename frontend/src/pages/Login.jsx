@@ -42,9 +42,9 @@ export default function Login() {
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'backspace'];
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-bg-main selection:bg-brand-orange-light">
+    <div className="min-h-[100dvh] flex items-center justify-center p-4 bg-bg-main selection:bg-brand-orange-light">
 
-      <div className="bg-surface p-10 rounded-[2rem] shadow-[0_8px_30px_rgb(0,0,0,0.04)] w-full max-w-md border border-border-light flex flex-col">
+      <div className="bg-surface p-6 sm:p-10 rounded-[2rem] shadow-[0_8px_30px_rgb(0,0,0,0.04)] w-full max-w-md border border-border-light flex flex-col">
 
         {/* Logo / Branding */}
         <div className="flex justify-center mb-6">
@@ -54,13 +54,12 @@ export default function Login() {
         </div>
 
         <div className="text-center mb-8">
-          <h2 className="text-2xl font-bold text-text-main mb-1">Welcome Back</h2>
+          <h2 className="text-xl sm:text-2xl font-bold text-text-main mb-1">Welcome Back</h2>
           <p className="text-text-muted text-sm">Sign in to Bar Lodi POS</p>
         </div>
 
         <form onSubmit={handleLogin} className="space-y-4">
 
-          {/* Inputs */}
           <div className="space-y-3">
             <input
               type="text"
@@ -68,7 +67,7 @@ export default function Login() {
               value={username}
               onFocus={() => setActiveField('username')}
               onChange={(e) => setUsername(e.target.value)}
-              className={`w-full p-4 rounded-2xl bg-bg-main border-2 outline-none text-center text-lg font-bold transition-all placeholder:font-normal placeholder:text-text-muted/50 ${activeField === 'username' ? 'border-brand-orange text-text-main shadow-[0_0_0_4px_rgba(249,115,22,0.1)]' : 'border-border-light text-text-main hover:border-gray-300'
+              className={`w-full p-4 rounded-2xl bg-bg-main border-2 outline-none text-center text-base sm:text-lg font-bold transition-all placeholder:font-normal placeholder:text-text-muted/50 ${activeField === 'username' ? 'border-brand-orange text-text-main shadow-[0_0_0_4px_rgba(249,115,22,0.1)]' : 'border-border-light text-text-main hover:border-gray-300'
                 }`}
             />
             <input
@@ -77,34 +76,32 @@ export default function Login() {
               value={password}
               onFocus={() => setActiveField('password')}
               onChange={(e) => setPassword(e.target.value)}
-              className={`w-full p-4 rounded-2xl bg-bg-main border-2 outline-none text-center text-lg font-bold transition-all tracking-[0.2em] placeholder:font-normal placeholder:text-text-muted/50 placeholder:tracking-normal ${activeField === 'password' ? 'border-brand-orange text-text-main shadow-[0_0_0_4px_rgba(249,115,22,0.1)]' : 'border-border-light text-text-main hover:border-gray-300'
+              className={`w-full p-4 rounded-2xl bg-bg-main border-2 outline-none text-center text-base sm:text-lg font-bold transition-all tracking-[0.2em] placeholder:font-normal placeholder:text-text-muted/50 placeholder:tracking-normal ${activeField === 'password' ? 'border-brand-orange text-text-main shadow-[0_0_0_4px_rgba(249,115,22,0.1)]' : 'border-border-light text-text-main hover:border-gray-300'
                 }`}
             />
           </div>
 
-          {/* Virtual Keypad */}
-          <div className="grid grid-cols-3 gap-3 mt-8">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 mt-6 sm:mt-8">
             {keys.map((key) => (
               <button
                 key={key}
                 type="button"
                 onClick={() => handleKeyClick(key)}
-                className={`p-4 rounded-2xl font-bold text-xl transition-all duration-200 active:scale-95 flex items-center justify-center shadow-sm border ${key === 'clear'
+                className={`p-3 sm:p-4 rounded-2xl font-bold text-lg sm:text-xl transition-all duration-200 active:scale-95 flex items-center justify-center shadow-sm border ${key === 'clear'
                     ? 'bg-red-50 border-red-100 text-red-500 hover:bg-red-100'
                     : key === 'backspace'
                       ? 'bg-gray-50 border-gray-200 text-text-muted hover:bg-gray-100'
                       : 'bg-surface border-border-light text-text-main hover:border-brand-orange hover:text-brand-orange hover:bg-brand-orange-light shadow-[0_2px_8px_rgba(0,0,0,0.02)]'
                   }`}
               >
-                {key === 'clear' ? 'C' : key === 'backspace' ? <Delete size={24} /> : key}
+                {key === 'clear' ? 'C' : key === 'backspace' ? <Delete size={20} /> : key}
               </button>
             ))}
           </div>
 
-          {/* Submit Button */}
           <button
             type="submit"
-            className="w-full mt-6 bg-brand-orange hover:bg-brand-orange-hover text-white py-4 rounded-2xl font-bold text-lg transition-all active:scale-95 flex items-center justify-center gap-2 shadow-lg shadow-brand-orange/30"
+            className="w-full mt-6 bg-brand-orange hover:bg-brand-orange-hover text-white py-4 rounded-2xl font-bold text-base sm:text-lg transition-all active:scale-95 flex items-center justify-center gap-2 shadow-lg shadow-brand-orange/30"
           >
             <LogIn size={20} /> Sign In
           </button>

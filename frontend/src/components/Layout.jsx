@@ -28,16 +28,16 @@ export default function Layout() {
     localStorage.setItem('lang', newLang);
   };
 
-  const NavItem = ({ to, icon: Icon, active, onClick }) => {
-    const isActive = active || location.pathname === to;
+  const NavItem = ({ to, icon: Icon, active, onClick, className = "" }) => {
+    const isActive = active || (to && location.pathname === to);
     return (
       <button
-        onClick={onClick ? onClick : () => navigate(to)}
-        className={`p-3 rounded-xl transition-all duration-200 flex items-center justify-center
+        onClick={onClick ? onClick : () => to && navigate(to)}
+        className={`p-3 md:p-3 rounded-xl transition-all duration-200 flex items-center justify-center
           ${isActive
-            ? 'bg-brand-orange text-white shadow-lg shadow-brand-orange/30'
+            ? 'bg-brand-orange text-white shadow-md md:shadow-lg shadow-brand-orange/30'
             : 'text-text-muted hover:bg-brand-orange-light hover:text-brand-orange'
-          }`}
+          } ${className}`}
       >
         <Icon size={24} strokeWidth={isActive ? 2.5 : 2} />
       </button>
@@ -45,28 +45,29 @@ export default function Layout() {
   };
 
   return (
-    <div className="h-screen w-screen flex bg-bg-main overflow-hidden">
+    <div className="h-[100dvh] w-screen flex flex-col md:flex-row bg-bg-main overflow-hidden">
 
-      {/* Left Vertical Navigation Bar */}
-      <nav className="w-20 bg-surface border-r border-border-light flex flex-col items-center py-6 shrink-0 z-10">
+      {/* Navigation Bar - Bottom on Mobile, Left on Desktop */}
+      <nav className="order-last md:order-first w-full h-[65px] md:h-full md:w-[80px] bg-surface border-t md:border-t-0 md:border-r border-border-light flex flex-row md:flex-col items-center justify-around md:py-6 shrink-0 z-50">
 
-        {/* Brand / Top Icon */}
-        <div className="w-12 h-12 bg-border-light rounded-2xl flex items-center justify-center text-text-main font-bold text-xl mb-8">
+        {/* Brand / Top Icon (Hidden on Mobile) */}
+        <div className="hidden md:flex w-12 h-12 bg-border-light rounded-2xl items-center justify-center text-text-main font-bold text-xl mb-8">
           BL
         </div>
 
-        {/* Primary Navigation */}
-        <div className="flex flex-col gap-4 flex-1">
-          <NavItem icon={PlusSquare} onClick={() => { /* Placeholder for New Order */ }} />
+        {/* Primary Navigation (Center on mobile, top on desktop) */}
+        <div className="flex flex-row md:flex-col gap-2 md:gap-4 flex-1 justify-center md:justify-start w-full md:w-auto px-2 md:px-0">
+          <NavItem icon={PlusSquare} onClick={() => { }} className="hidden sm:flex" />
           <NavItem to="/" icon={MonitorSmartphone} />
           <NavItem to="/tables" icon={Coffee} />
           {user?.role === 'admin' && (
             <NavItem to="/admin" icon={LayoutDashboard} />
           )}
+          <NavItem icon={Settings} active={false} className="md:hidden" />
         </div>
 
-        {/* Bottom Navigation */}
-        <div className="flex flex-col gap-4">
+        {/* Bottom/Right Navigation */}
+        <div className="hidden md:flex flex-col gap-4 items-center">
           <NavItem icon={Globe} onClick={toggleLanguage} active={false} />
           <NavItem icon={Settings} active={false} />
           <div className="w-10 h-10 rounded-full bg-brand-orange-light flex items-center justify-center text-brand-orange font-bold uppercase mt-2 shadow-sm border border-brand-orange/20">
@@ -79,7 +80,7 @@ export default function Layout() {
       </nav>
 
       {/* Main Content Area */}
-      <main className="flex-1 h-full overflow-hidden flex bg-bg-main">
+      <main className="flex-1 h-[calc(100dvh-65px)] md:h-full overflow-hidden flex bg-bg-main relative">
         <Outlet />
       </main>
     </div>
