@@ -1,0 +1,144 @@
+import { useState, useEffect } from 'react';
+import { Search, AlertTriangle, Plus, Minus } from 'lucide-react';
+import toast from 'react-hot-toast';
+import api from '../../lib/axios';
+
+export default function Inventory() {
+  const [products, setProducts] = useState([]);
+  const [search, setSearch] = useState('');
+  const [isAdjusting, setIsAdjusting] = useState(null); // stores product ID being adjusted
+  const [adjustmentValue, setAdjustmentValue] = useState('');
+
+  useEffect(() => {
+    fetchInventory();
+  }, []);
+
+  const fetchInventory = async () => {
+    try {
+      const res = await api.get('products/');
+      setProducts(res.data);
+    } catch (error) {
+      toast.error('Failed to load inventory data');
+    }
+  };
+
+  const handleAdjustmentSubmit = async (product, type) => {
+    const amount = parseFloat(adjustmentValue);
+    if (isNaN(amount) || amount <= 0) return toast.error('Enter a valid amount');
+
+    // Calculate new stock quantity locally for rapid feedback
+    const newStock = type === 'add'
+      ? parseFloat(product.stock_quantity) + amount
+      : parseFloat(product.stock_quantity) - amount;
+
+    try {
+      // Patch the product's stock quantity via API
+      await api.patch(`products/${product.id}/`, {
+        stock_quantity: newStock
+      });
+
+      toast.success(`Stock ${type === 'add' ? 'added' : 'deducted'} successfully!`);
+      setAdjustmentValue('');
+      setIsAdjusting(null);
+      fetchInventory(); // Refresh data to ensure DB sync
+    } catch (error) {
+      toast.error('Failed to update stock');
+    }
+  };
+
+  const filteredProducts = products.filter(p =>
+    p.name.toLowerCase().includes(search.toLowerCase()) && p.active // Only active for inventory
+  );
+
+  return (
+    <div className="max-w-7xl mx-auto flex flex-col h-full">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6 shrink-0">
+        <div>
+          <h1 className="text-2xl font-bold text-text-main">Inventory Management</h1>
+          <p className="text-text-muted text-sm">Track stock levels and adjust quantities</p>
+        </div>
+
+        <div className="relative w-full md:w-64">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" size={18} />
+          <input
+            type="text"
+            placeholder="Search inventory..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full pl-10 pr-4 py-2.5 bg-surface border border-border-light rounded-xl outline-none focus:border-brand-orange text-sm shadow-sm"
+          />
+        </div>
+      </div>
+
+      <div className="bg-surface border border-border-light rounded-2xl shadow-sm overflow-hidden flex-1 flex flex-col">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse min-w-[700px]">
+            <thead>
+              <tr className="bg-bg-main border-b border-border-light text-text-muted text-sm uppercase tracking-wider">
+                <th className="p-4 font-semibold">Status</th>
+                <th className="p-4 font-semibold">Product Name</th>
+                <th className="p-4 font-semibold">Category</th>
+                <th className="p-4 font-semibold">Current Stock (Units)</th>
+                <th className="p-4 font-semibold">Cost Value (Nfk)</th>
+                <th className="p-4 font-semibold text-right">Quick Adjust</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border-light">
+              {filteredProducts.map((product) => {
+                const stockQty = parseFloat(product.stock_quantity);
+                const threshold = parseFloat(product.low_stock_threshold);
+                const isLow = stockQty <= threshold;
+                const totalValue = stockQty * parseFloat(product.cost_price || 0);
+
+                return (
+                  <tr key={product.id} className={`hover:bg-gray-50 transition-colors ${isLow ? 'bg-red-50/50' : ''}`}>
+                    <td className="p-4">
+                      {isLow ? (
+                        <div className="flex items-center justify-center w-8 h-8 rounded-full bg-red-100 text-red-600" title={`Low Stock! Threshold is ${threshold}`}>
+                          <AlertTriangle size={16} />
+                        </div>
+                      ) : (
+                        <div className="w-8 h-8 rounded-full bg-green-100 text-green-600 flex items-center justify-center">
+                          <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                        </div>
+                      )}
+                    </td>
+                    <td className="p-4 font-bold text-text-main">{product.name}</td>
+                    <td className="p-4 text-text-muted">{product.category_name || '—'}</td>
+                    <td className={`p-4 font-bold ${isLow ? 'text-red-600' : 'text-text-main'}`}>
+                      {stockQty.toFixed(2)}
+                    </td>
+                    <td className="p-4 text-text-muted">{totalValue.toFixed(2)}</td>
+                    <td className="p-4">
+                      {isAdjusting === product.id ? (
+                        <div className="flex items-center justify-end gap-2">
+                          <input
+                            type="number"
+                            autoFocus
+                            value={adjustmentValue}
+                            onChange={(e) => setAdjustmentValue(e.target.value)}
+                            placeholder="Qty"
+                            className="w-20 p-2 text-sm bg-surface border border-border-light rounded-lg outline-none focus:border-brand-orange"
+                          />
+                          <button onClick={() => handleAdjustmentSubmit(product, 'add')} className="p-2 bg-green-100 text-green-700 hover:bg-green-200 rounded-lg transition-colors"><Plus size={16} /></button>
+                          <button onClick={() => handleAdjustmentSubmit(product, 'deduct')} className="p-2 bg-red-100 text-red-700 hover:bg-red-200 rounded-lg transition-colors"><Minus size={16} /></button>
+                          <button onClick={() => { setIsAdjusting(null); setAdjustmentValue(''); }} className="p-2 text-text-muted hover:bg-gray-200 rounded-lg text-xs font-bold px-3">Cancel</button>
+                        </div>
+                      ) : (
+                        <div className="flex justify-end">
+                          <button onClick={() => setIsAdjusting(product.id)} className="px-4 py-2 bg-bg-main border border-border-light text-text-main font-bold text-sm rounded-lg hover:bg-brand-orange-light hover:text-brand-orange hover:border-brand-orange-light transition-all shadow-sm">
+                            Adjust Stock
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}

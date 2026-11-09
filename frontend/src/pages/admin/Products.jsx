@@ -2,21 +2,52 @@ import { useState, useEffect } from 'react';
 import { Plus, Edit2, Trash2, Search, Image as ImageIcon } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../lib/axios';
+import ProductFormModal from '../../components/ProductFormModal';
 
 export default function Products() {
   const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [search, setSearch] = useState('');
 
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [productToEdit, setProductToEdit] = useState(null);
+
   useEffect(() => {
-    fetchProducts();
+    fetchData();
   }, []);
 
-  const fetchProducts = async () => {
+  const fetchData = async () => {
     try {
-      const res = await api.get('products/');
-      setProducts(res.data);
+      const [prodRes, catRes] = await Promise.all([
+        api.get('products/'),
+        api.get('categories/')
+      ]);
+      setProducts(prodRes.data);
+      setCategories(catRes.data);
     } catch (error) {
       toast.error('Failed to load products');
+    }
+  };
+
+  const handleOpenAdd = () => {
+    setProductToEdit(null);
+    setIsModalOpen(true);
+  };
+
+  const handleOpenEdit = (product) => {
+    setProductToEdit(product);
+    setIsModalOpen(true);
+  };
+
+  const handleDelete = async (id, name) => {
+    if (window.confirm(`Are you sure you want to delete ${name}?`)) {
+      try {
+        await api.delete(`products/${id}/`);
+        toast.success('Product deleted.');
+        fetchData();
+      } catch (error) {
+        toast.error('Failed to delete product.');
+      }
     }
   };
 
@@ -26,8 +57,6 @@ export default function Products() {
 
   return (
     <div className="max-w-7xl mx-auto flex flex-col h-full">
-
-      {/* Header & Actions */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6 shrink-0">
         <div>
           <h1 className="text-2xl font-bold text-text-main">Products</h1>
@@ -45,13 +74,12 @@ export default function Products() {
               className="w-full pl-10 pr-4 py-2.5 bg-surface border border-border-light rounded-xl outline-none focus:border-brand-orange text-sm shadow-sm"
             />
           </div>
-          <button className="flex items-center gap-2 bg-brand-orange text-white px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-brand-orange-hover transition-colors shadow-md shrink-0">
+          <button onClick={handleOpenAdd} className="flex items-center gap-2 bg-brand-orange text-white px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-brand-orange-hover active:scale-95 transition-all shadow-md shrink-0">
             <Plus size={18} /> <span className="hidden sm:inline">Add Product</span>
           </button>
         </div>
       </div>
 
-      {/* Responsive List/Table */}
       <div className="bg-surface border border-border-light rounded-2xl shadow-sm overflow-hidden flex-1 flex flex-col">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[600px]">
@@ -93,10 +121,10 @@ export default function Products() {
                   </td>
                   <td className="p-4">
                     <div className="flex items-center justify-end gap-2">
-                      <button className="p-2 text-text-muted hover:text-brand-orange hover:bg-brand-orange-light rounded-lg transition-colors">
+                      <button onClick={() => handleOpenEdit(product)} className="p-2 text-text-muted hover:text-brand-orange hover:bg-brand-orange-light rounded-lg transition-colors">
                         <Edit2 size={18} />
                       </button>
-                      <button className="p-2 text-text-muted hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors">
+                      <button onClick={() => handleDelete(product.id, product.name)} className="p-2 text-text-muted hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors">
                         <Trash2 size={18} />
                       </button>
                     </div>
@@ -104,17 +132,23 @@ export default function Products() {
                 </tr>
               ))}
               {filteredProducts.length === 0 && (
-                <tr>
-                  <td colSpan="6" className="p-8 text-center text-text-muted">
-                    No products found.
-                  </td>
-                </tr>
+                <tr><td colSpan="6" className="p-8 text-center text-text-muted">No products found.</td></tr>
               )}
             </tbody>
           </table>
         </div>
       </div>
 
+      <ProductFormModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        productToEdit={productToEdit}
+        categories={categories}
+        onSuccess={() => {
+          setIsModalOpen(false);
+          fetchData(); // Refresh list
+        }}
+      />
     </div>
   );
 }

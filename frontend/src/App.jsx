@@ -12,8 +12,8 @@ import POS from './pages/POS';
 import AdminLayout from './pages/admin/AdminLayout';
 import Dashboard from './pages/admin/Dashboard';
 import Products from './pages/admin/Products';
+import Inventory from './pages/admin/Inventory'; // NEW IMPORT
 
-// Temporary placeholders for incomplete admin routes
 const ComingSoon = ({ title }) => <div className="p-10 text-center text-xl text-text-muted font-bold">{title} module coming in the next steps...</div>;
 
 function ProtectedRoute({ children, adminOnly = false }) {
@@ -41,15 +41,13 @@ export default function App() {
         <Route path="/login" element={<Login />} />
 
         <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
-          {/* Cashier Routes */}
           <Route path="/" element={<POS />} />
           <Route path="/tables" element={<ComingSoon title="Tables & Tabs" />} />
 
-          {/* Admin Routes */}
           <Route path="/admin" element={<ProtectedRoute adminOnly={true}><AdminLayout /></ProtectedRoute>}>
             <Route index element={<Dashboard />} />
             <Route path="products" element={<Products />} />
-            <Route path="inventory" element={<ComingSoon title="Inventory" />} />
+            <Route path="inventory" element={<Inventory />} /> {/* LINKED INVENTORY */}
             <Route path="hr" element={<ComingSoon title="HR & Salaries" />} />
             <Route path="accounting" element={<ComingSoon title="Accounting Days" />} />
             <Route path="reports" element={<ComingSoon title="Reports" />} />
