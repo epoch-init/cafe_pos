@@ -10,7 +10,8 @@ import {
   Coffee,
   Pizza,
   Wine,
-  GlassWater
+  GlassWater,
+  MonitorSmartphone
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
