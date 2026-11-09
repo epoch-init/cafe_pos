@@ -1,29 +1,20 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
-import {
-  LayoutDashboard,
-  Package,
-  Users,
-  Receipt,
-  CalendarDays,
-  FileBarChart
-} from 'lucide-react';
+import { LayoutDashboard, Package, Tags, Grid2X2, Receipt, Users, CalendarDays, FileBarChart } from 'lucide-react';
 
 export default function AdminLayout() {
-  const { t } = useTranslation();
-
   const navItems = [
     { to: "/admin", icon: LayoutDashboard, label: "Dashboard", end: true },
     { to: "/admin/products", icon: Package, label: "Products" },
+    { to: "/admin/categories", icon: Tags, label: "Categories" },
+    { to: "/admin/floor", icon: Grid2X2, label: "Tables" },
     { to: "/admin/inventory", icon: Receipt, label: "Inventory" },
-    { to: "/admin/hr", icon: Users, label: "HR & Salaries" },
-    { to: "/admin/accounting", icon: CalendarDays, label: "Accounting Days" },
+    { to: "/admin/hr", icon: Users, label: "HR" },
+    { to: "/admin/accounting", icon: CalendarDays, label: "Shifts" },
     { to: "/admin/reports", icon: FileBarChart, label: "Reports" },
   ];
 
   return (
     <div className="flex flex-col w-full h-full bg-bg-main">
-      {/* Admin Top Navigation Tabs */}
       <div className="bg-surface border-b border-border-light px-4 md:px-8 py-3 shrink-0 overflow-x-auto hide-scrollbar">
         <div className="flex items-center gap-2 md:gap-4 min-w-max">
           {navItems.map((item) => (
@@ -45,8 +36,6 @@ export default function AdminLayout() {
           ))}
         </div>
       </div>
-
-      {/* Admin Content Area */}
       <div className="flex-1 overflow-y-auto p-4 md:p-8">
         <Outlet />
       </div>

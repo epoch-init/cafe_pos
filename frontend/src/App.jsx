@@ -7,19 +7,26 @@ import useAuthStore from './store/authStore';
 import Layout from './components/Layout';
 import Login from './pages/Login';
 import POS from './pages/POS';
-import Tables from './pages/Tables'; // NEW IMPORT
+import Tables from './pages/Tables';
 
 // Admin Pages
 import AdminLayout from './pages/admin/AdminLayout';
 import Dashboard from './pages/admin/Dashboard';
 import Products from './pages/admin/Products';
+import Categories from './pages/admin/Categories';
+import ManageTables from './pages/admin/ManageTables';
 import Inventory from './pages/admin/Inventory';
 import HR from './pages/admin/HR';
 
 const ComingSoon = ({ title }) => <div className="p-10 text-center text-xl text-text-muted font-bold">{title} module coming in the next steps...</div>;
 
+// FIX 1: Wait for initialization before redirecting
 function ProtectedRoute({ children, adminOnly = false }) {
-  const { user, token } = useAuthStore();
+  const { user, token, isInitialized } = useAuthStore();
+
+  if (!isInitialized) {
+    return <div className="h-[100dvh] w-screen flex items-center justify-center text-brand-orange font-bold text-xl">Loading Bar Lodi...</div>;
+  }
 
   if (!token) return <Navigate to="/login" replace />;
   if (adminOnly && user?.role !== 'admin') return <Navigate to="/" replace />;
@@ -44,12 +51,14 @@ export default function App() {
 
         <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
           <Route path="/" element={<POS />} />
-          <Route path="/tables" element={<Tables />} /> {/* LINKED TABLES */}
+          <Route path="/tables" element={<Tables />} />
 
           <Route path="/admin" element={<ProtectedRoute adminOnly={true}><AdminLayout /></ProtectedRoute>}>
             <Route index element={<Dashboard />} />
             <Route path="products" element={<Products />} />
+            <Route path="categories" element={<Categories />} />
             <Route path="inventory" element={<Inventory />} />
+            <Route path="floor" element={<ManageTables />} />
             <Route path="hr" element={<HR />} />
             <Route path="accounting" element={<ComingSoon title="Accounting Days" />} />
             <Route path="reports" element={<ComingSoon title="Reports" />} />
