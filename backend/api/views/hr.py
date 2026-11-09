@@ -2,6 +2,7 @@ from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.db import transaction
+from decimal import Decimal, InvalidOperation
 from api.models import Employee, Salary, SalaryAdjustment
 from api.serializers import EmployeeSerializer, SalarySerializer, SalaryAdjustmentSerializer
 from api.permissions import IsAdminUserRole
@@ -22,7 +23,13 @@ class SalaryViewSet(viewsets.ModelViewSet):
         """Records a debt or bonus and updates the running balance."""
         salary = self.get_object()
         adj_type = request.data.get('type')
-        amount = float(request.data.get('amount', 0))
+        
+        try:
+            # Safely cast to Decimal instead of float to prevent Python TypeError
+            amount = Decimal(str(request.data.get('amount', '0')))
+        except InvalidOperation:
+            return Response({'error': 'Invalid amount.'}, status=status.HTTP_400_BAD_REQUEST)
+
         description = request.data.get('description', '')
         
         if amount <= 0 or adj_type not in ['debt', 'bonus']:
@@ -50,15 +57,15 @@ class SalaryViewSet(viewsets.ModelViewSet):
         salary = self.get_object()
         
         # Reset balances for the next month
-        salary.current_debt = 0
-        salary.current_bonus = 0
+        salary.current_debt = Decimal('0.00')
+        salary.current_bonus = Decimal('0.00')
         salary.save()
         
         # Log the payout action
         SalaryAdjustment.objects.create(
             employee=salary.employee,
             type='payment',
-            amount=0, # Simplified: in a full accounting system we'd lock in the exact Net Due calculated by the frontend
+            amount=Decimal('0.00'), # Simplified
             description='Final Monthly Salary Payment (Balances Reset)'
         )
         return Response({'status': 'success', 'message': 'Payment finalized and balances reset.'})

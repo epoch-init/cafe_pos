@@ -6,7 +6,10 @@ export function calculateSalaryDetails(baseSalary, joinDateStr, payDay) {
   const today = new Date();
   const currentMonth = today.getMonth();
   const currentYear = today.getFullYear();
-  const joinDate = new Date(joinDateStr);
+
+  // Parse join date, handling timezone offset issues by using local Y-M-D
+  const [jYear, jMonth, jDay] = joinDateStr.split('-').map(Number);
+  const joinDate = new Date(jYear, jMonth - 1, jDay);
 
   // Determine target pay date
   let targetPayDate = new Date(currentYear, currentMonth, payDay);
@@ -32,9 +35,13 @@ export function calculateSalaryDetails(baseSalary, joinDateStr, payDay) {
 
   let workingDays = 0;
   if (endDate >= startDate) {
-    // Calculate difference in days (inclusive)
-    const diffTime = Math.abs(endDate - startDate);
-    workingDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+    // Strip time components to avoid partial day calculations (e.g. 1.8 days rounding to 2)
+    const start = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+    const end = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate());
+
+    const diffTime = Math.abs(end - start);
+    // Use Math.round to get exact days, add 1 because it's inclusive
+    workingDays = Math.round(diffTime / (1000 * 60 * 60 * 24)) + 1;
   }
 
   const proRatedSalary = dailyRate * workingDays;
