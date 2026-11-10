@@ -8,6 +8,7 @@ class User(AbstractUser):
         ('cashier', 'Cashier'),
     )
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='cashier')
+    pin = models.CharField(max_length=4, blank=True, null=True)
     is_active_user = models.BooleanField(default=True)
 
     def __str__(self):

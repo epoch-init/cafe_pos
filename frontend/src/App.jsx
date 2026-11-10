@@ -19,7 +19,8 @@ import Inventory from './pages/admin/Inventory';
 import HR from './pages/admin/HR';
 import Accounting from './pages/admin/Accounting';
 import Expenses from './pages/admin/Expenses';
-import Reports from './pages/admin/Reports'; // NEW IMPORT
+import Reports from './pages/admin/Reports';
+import Users from './pages/admin/Users';
 
 function ProtectedRoute({ children, adminOnly = false }) {
   const { user, token, isInitialized } = useAuthStore();
@@ -60,6 +61,7 @@ export default function App() {
             <Route path="floor" element={<ManageTables />} />
             <Route path="inventory" element={<Inventory />} />
             <Route path="hr" element={<HR />} />
+            <Route path="system-users" element={<Users />} />
             <Route path="accounting" element={<Accounting />} />
             <Route path="expenses" element={<Expenses />} />
             <Route path="reports" element={<Reports />} /> {/* LINKED */}

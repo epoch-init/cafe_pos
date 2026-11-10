@@ -4,6 +4,7 @@ from rest_framework_simplejwt.views import TokenRefreshView
 from api import views
 
 router = DefaultRouter()
+router.register(r'users', views.UserViewSet, basename='user') # NEW
 router.register(r'categories', views.CategoryViewSet, basename='category')
 router.register(r'products', views.ProductViewSet, basename='product')
 router.register(r'product-variants', views.ProductVariantViewSet, basename='product-variant')
@@ -18,9 +19,14 @@ router.register(r'tables', views.TableViewSet, basename='table')
 router.register(r'sales', views.SaleViewSet, basename='sale')
 
 urlpatterns = [
-    # Auth endpoints
+    # Standard Auth
     path('auth/login/', views.CustomTokenObtainPairView.as_view(), name='token_obtain_pair'),
     path('auth/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
+    
+    # New PIN Auth Endpoints
+    path('auth/public-users/', views.PublicUserListView.as_view(), name='public_users'),
+    path('auth/pin-login/', views.PinLoginView.as_view(), name='pin_login'),
+    path('auth/verify-manager/', views.VerifyManagerPinView.as_view(), name='verify_manager'),
     
     # Custom POS Actions
     path('pos/checkout/', views.CheckoutAPIView.as_view(), name='pos-checkout'),
@@ -30,6 +36,5 @@ urlpatterns = [
     # Reports
     path('reports/dashboard/', views.ReportDashboardView.as_view(), name='reports-dashboard'),
     
-    # REST API endpoints
     path('', include(router.urls)),
 ]
