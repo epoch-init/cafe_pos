@@ -58,3 +58,37 @@
 .scale-in-center {
   animation: scale-in-center 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
 }
+
+@media print {
+  /* Hide the entire standard app UI */
+  body > div > *:not(#print-root) {
+    display: none !important;
+  }
+
+  /* Reset margins for printing */
+  @page {
+    margin: 0;
+    size: 80mm auto; /* Standard 80mm thermal receipt size */
+  }
+
+  /* Show and format the print-root div */
+  #print-root {
+    display: block !important;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    margin: 0;
+    padding: 10px;
+    font-family: "Courier New", Courier, monospace !important;
+    color: black !important;
+    background: white !important;
+  }
+
+  /* Remove all background colors and shadows */
+  * {
+    background: transparent !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+}

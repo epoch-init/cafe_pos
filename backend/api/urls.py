@@ -4,38 +4,38 @@ from rest_framework_simplejwt.views import TokenRefreshView
 from api import views
 
 router = DefaultRouter()
-router.register(r'users', views.UserViewSet, basename='user') # NEW
+router.register(r'hr-users', views.HRUserViewSet, basename='hr-user')
 router.register(r'categories', views.CategoryViewSet, basename='category')
 router.register(r'products', views.ProductViewSet, basename='product')
 router.register(r'product-variants', views.ProductVariantViewSet, basename='product-variant')
 router.register(r'inventory', views.InventoryItemViewSet, basename='inventory')
 router.register(r'inventory-mappings', views.InventoryMappingViewSet, basename='inventory-mapping')
-router.register(r'hr-users', views.HRUserViewSet, basename='hr-user')
 router.register(r'salaries', views.SalaryViewSet, basename='salary')
+# router.register(r'salary-adjustments', views.SalaryAdjustmentViewSet, basename='salary-adjustment')
 router.register(r'accounting-days', views.AccountingDayViewSet, basename='accounting-day')
 router.register(r'expenses', views.ExpenseViewSet, basename='expense')
 router.register(r'tables', views.TableViewSet, basename='table')
 router.register(r'sales', views.SaleViewSet, basename='sale')
 
 urlpatterns = [
-    # Standard Auth
+    # Auth endpoints
     path('auth/login/', views.CustomTokenObtainPairView.as_view(), name='token_obtain_pair'),
     path('auth/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
-    
-    # New PIN Auth Endpoints
     path('auth/public-users/', views.PublicUserListView.as_view(), name='public_users'),
     path('auth/pin-login/', views.PinLoginView.as_view(), name='pin_login'),
     path('auth/verify-manager/', views.VerifyManagerPinView.as_view(), name='verify_manager'),
+    path('auth/change-pin/', views.ChangePinView.as_view(), name='change_pin'),
     
     # Custom POS Actions
     path('pos/checkout/', views.CheckoutAPIView.as_view(), name='pos-checkout'),
     path('pos/billiards/', views.BilliardsCheckoutAPIView.as_view(), name='pos-billiards'),
     path('pos/void/', views.VoidSaleAPIView.as_view(), name='pos-void'),
     
-    # Reports
+    # Advanced Reports
     path('reports/dashboard/', views.ReportDashboardView.as_view(), name='reports-dashboard'),
-    
-    path('auth/change-pin/', views.ChangePinView.as_view(), name='change_pin'),
+    path('reports/z-report/<int:shift_id>/', views.ZReportView.as_view(), name='reports-zreport'),
+    path('reports/bottle-equivalent/', views.BottleEquivalentView.as_view(), name='reports-bottle-equivalent'),
+    path('reports/staff-performance/', views.StaffPerformanceView.as_view(), name='reports-staff-performance'),
     
     path('', include(router.urls)),
 ]

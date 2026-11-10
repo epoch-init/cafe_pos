@@ -1,85 +1,179 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from django.db.models import Sum, Count, F
-from django.db.models.functions import TruncDate
+from django.db.models import Sum, Count, F, Q, Avg
+from django.db.models.functions import TruncDate, ExtractHour
 from django.utils.dateparse import parse_date
 from datetime import timedelta
 from django.utils import timezone
-from api.models import Sale, SaleItem
+from api.models import Sale, SaleItem, AccountingDay, Expense, User
 from api.permissions import IsAdminUserRole
 
 class ReportDashboardView(APIView):
     permission_classes = [IsAdminUserRole]
 
     def get(self, request):
-        # Default to the last 30 days if no dates are provided
         end_date_str = request.query_params.get('end_date')
         start_date_str = request.query_params.get('start_date')
-
-        if end_date_str:
-            end_date = parse_date(end_date_str)
-        else:
-            end_date = timezone.now().date()
-
-        if start_date_str:
-            start_date = parse_date(start_date_str)
-        else:
-            start_date = end_date - timedelta(days=30)
-
-        # Ensure end_date covers the whole day
+        
+        end_date = parse_date(end_date_str) if end_date_str else timezone.now().date()
+        start_date = parse_date(start_date_str) if start_date_str else end_date - timedelta(days=30)
         end_date_inclusive = end_date + timedelta(days=1)
 
-        # 1. Base Querysets
         sales_qs = Sale.objects.filter(created_at__gte=start_date, created_at__lt=end_date_inclusive)
         completed_sales = sales_qs.filter(is_void=False)
         voided_sales = sales_qs.filter(is_void=True)
 
-        # 2. Summary Stats
-        total_revenue = completed_sales.aggregate(Sum('paid_amount'))['paid_amount__sum'] or 0
+        total_revenue = completed_sales.aggregate(val=Sum('paid_amount'))['val'] or 0
         total_orders = completed_sales.count()
-        total_voided = voided_sales.aggregate(Sum('paid_amount'))['paid_amount__sum'] or 0
+        total_voided = voided_sales.aggregate(val=Sum('paid_amount'))['val'] or 0
 
-        # 3. Sales Trend (Line Chart) - Group by Date
+        # Revenue Trend
         sales_trend = (
-            completed_sales
-            .annotate(date=TruncDate('created_at'))
+            completed_sales.annotate(date=TruncDate('created_at'))
             .values('date')
             .annotate(revenue=Sum('paid_amount'), orders=Count('id'))
             .order_by('date')
         )
-        
-        # Format dates for JSON
-        trend_data = [
-            {
-                "date": entry['date'].strftime('%b %d') if entry['date'] else 'Unknown',
-                "revenue": float(entry['revenue']),
-                "orders": entry['orders']
-            } for entry in sales_trend
-        ]
+        trend_data = [{"date": e['date'].strftime('%b %d'), "revenue": float(e['revenue']), "orders": e['orders']} for e in sales_trend]
 
-        # 4. Top Products (Bar/Pie Chart)
+        # Top Products
         top_products = (
-            SaleItem.objects
-            .filter(sale__in=completed_sales)
+            SaleItem.objects.filter(sale__in=completed_sales)
             .values('product_name')
             .annotate(total_qty=Sum('qty'), total_revenue=Sum('subtotal'))
-            .order_by('-total_qty')[:10] # Top 10
+            .order_by('-total_qty')[:10]
         )
+        product_data = [{"name": e['product_name'], "qty": float(e['total_qty']), "revenue": float(e['total_revenue'])} for e in top_products]
 
-        product_data = [
-            {
-                "name": entry['product_name'],
-                "qty": float(entry['total_qty']),
-                "revenue": float(entry['total_revenue'])
-            } for entry in top_products
-        ]
+        # Hourly Heatmap (Busiest Times)
+        hourly_data = (
+            completed_sales.annotate(hour=ExtractHour('created_at'))
+            .values('hour')
+            .annotate(orders=Count('id'))
+            .order_by('hour')
+        )
+        hours = [{"hour": f"{e['hour']}:00", "orders": e['orders']} for e in hourly_data]
 
         return Response({
-            "summary": {
-                "revenue": float(total_revenue),
-                "orders": total_orders,
-                "voided": float(total_voided),
-            },
+            "summary": {"revenue": float(total_revenue), "orders": total_orders, "voided": float(total_voided)},
             "trend": trend_data,
-            "top_products": product_data
+            "top_products": product_data,
+            "hourly": hours
         })
+
+class ZReportView(APIView):
+    permission_classes = [IsAdminUserRole]
+
+    def get(self, request, shift_id):
+        try:
+            shift = AccountingDay.objects.get(id=shift_id)
+        except AccountingDay.DoesNotExist:
+            return Response({"error": "Shift not found"}, status=404)
+
+        sales = Sale.objects.filter(accounting_day=shift)
+        expenses = Expense.objects.filter(accounting_day=shift, voided=False)
+
+        gross_sales = sales.aggregate(val=Sum('total'))['val'] or 0
+        voids = sales.filter(is_void=True).aggregate(val=Sum('total'))['val'] or 0
+        net_sales = gross_sales - voids
+        total_expenses = expenses.aggregate(val=Sum('amount'))['val'] or 0
+        
+        # Expected Cash in Drawer
+        expected_drawer = net_sales - total_expenses
+
+        # Category Breakdown
+        categories = (
+            SaleItem.objects.filter(sale__accounting_day=shift, sale__is_void=False)
+            .values(cat_name=F('product__category__name'))
+            .annotate(revenue=Sum('subtotal'))
+            .order_by('-revenue')
+        )
+        cat_breakdown = [{"name": c['cat_name'] or "Services/Other", "revenue": float(c['revenue'])} for c in categories]
+
+        return Response({
+            "shift_id": shift.id,
+            "opened_at": shift.datetime_opened,
+            "closed_at": shift.datetime_closed,
+            "is_active": shift.active_status,
+            "financials": {
+                "gross_sales": float(gross_sales),
+                "voids": float(voids),
+                "net_sales": float(net_sales),
+                "expenses": float(total_expenses),
+                "expected_drawer": float(expected_drawer)
+            },
+            "category_breakdown": cat_breakdown
+        })
+
+class BottleEquivalentView(APIView):
+    permission_classes = [IsAdminUserRole]
+
+    def get(self, request):
+        end_date_str = request.query_params.get('end_date')
+        start_date_str = request.query_params.get('start_date')
+        
+        end_date = parse_date(end_date_str) if end_date_str else timezone.now().date()
+        start_date = parse_date(start_date_str) if start_date_str else end_date - timedelta(days=7)
+        end_date_inclusive = end_date + timedelta(days=1)
+
+        # Because we explicitly track `stock_deducted` in Phase 3, this calculation is trivial!
+        equivalents = (
+            SaleItem.objects.filter(
+                sale__created_at__gte=start_date, 
+                sale__created_at__lt=end_date_inclusive, 
+                sale__is_void=False,
+                product__isnull=False # Ignore services
+            )
+            .values(product_id=F('product__id'), name=F('product__name'))
+            .annotate(
+                total_revenue=Sum('subtotal'),
+                bottles_consumed=Sum('stock_deducted')
+            )
+            .order_by('-bottles_consumed')
+        )
+
+        data = [{
+            "product": e['name'],
+            "bottles_consumed": float(e['bottles_consumed']),
+            "revenue": float(e['total_revenue'])
+        } for e in equivalents if e['bottles_consumed'] > 0]
+
+        return Response(data)
+
+class StaffPerformanceView(APIView):
+    permission_classes = [IsAdminUserRole]
+
+    def get(self, request):
+        end_date_str = request.query_params.get('end_date')
+        start_date_str = request.query_params.get('start_date')
+        
+        end_date = parse_date(end_date_str) if end_date_str else timezone.now().date()
+        start_date = parse_date(start_date_str) if start_date_str else end_date - timedelta(days=30)
+        end_date_inclusive = end_date + timedelta(days=1)
+
+        sales = Sale.objects.filter(created_at__gte=start_date, created_at__lt=end_date_inclusive)
+
+        performance = (
+            User.objects.filter(sale__in=sales).distinct()
+            .annotate(
+                total_orders=Count('sale', filter=Q(sale__is_void=False)),
+                total_revenue=Sum('sale__paid_amount', filter=Q(sale__is_void=False)),
+                void_count=Count('sale', filter=Q(sale__is_void=True)),
+                void_amount=Sum('sale__paid_amount', filter=Q(sale__is_void=True))
+            )
+        )
+
+        data = []
+        for p in performance:
+            rev = float(p.total_revenue or 0)
+            orders = p.total_orders or 0
+            data.append({
+                "username": p.username,
+                "orders": orders,
+                "revenue": rev,
+                "avg_ticket": rev / orders if orders > 0 else 0,
+                "void_count": p.void_count or 0,
+                "void_amount": float(p.void_amount or 0)
+            })
+
+        return Response(sorted(data, key=lambda x: x['revenue'], reverse=True))
