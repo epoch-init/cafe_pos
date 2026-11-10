@@ -21,6 +21,7 @@ import Accounting from './pages/admin/Accounting';
 import Expenses from './pages/admin/Expenses';
 import Reports from './pages/admin/Reports';
 import Users from './pages/admin/Users';
+import Settings from './pages/Settings';
 
 function ProtectedRoute({ children, adminOnly = false }) {
   const { user, token, isInitialized } = useAuthStore();
@@ -51,6 +52,7 @@ export default function App() {
         <Route path="/login" element={<Login />} />
 
         <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
+          <Route path="/settings" element={<Settings />} />
           <Route path="/" element={<POS />} />
           <Route path="/tables" element={<Tables />} />
 

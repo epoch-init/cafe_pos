@@ -10,9 +10,8 @@ router.register(r'products', views.ProductViewSet, basename='product')
 router.register(r'product-variants', views.ProductVariantViewSet, basename='product-variant')
 router.register(r'inventory', views.InventoryItemViewSet, basename='inventory')
 router.register(r'inventory-mappings', views.InventoryMappingViewSet, basename='inventory-mapping')
-router.register(r'employees', views.EmployeeViewSet, basename='employee')
+router.register(r'hr-users', views.HRUserViewSet, basename='hr-user')
 router.register(r'salaries', views.SalaryViewSet, basename='salary')
-router.register(r'salary-adjustments', views.SalaryAdjustmentViewSet, basename='salary-adjustment')
 router.register(r'accounting-days', views.AccountingDayViewSet, basename='accounting-day')
 router.register(r'expenses', views.ExpenseViewSet, basename='expense')
 router.register(r'tables', views.TableViewSet, basename='table')
@@ -35,6 +34,8 @@ urlpatterns = [
     
     # Reports
     path('reports/dashboard/', views.ReportDashboardView.as_view(), name='reports-dashboard'),
+    
+    path('auth/change-pin/', views.ChangePinView.as_view(), name='change_pin'),
     
     path('', include(router.urls)),
 ]

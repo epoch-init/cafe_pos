@@ -6,6 +6,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import get_user_model
 from api.serializers.auth import CustomTokenObtainPairSerializer, UserSerializer
 from api.permissions import IsAdminUserRole
+from rest_framework.permissions import IsAuthenticated
 
 User = get_user_model()
 
@@ -68,3 +69,15 @@ class VerifyManagerPinView(APIView):
         if is_manager:
             return Response({'status': 'success'})
         return Response({'error': 'Invalid Manager PIN'}, status=status.HTTP_403_FORBIDDEN)
+
+class ChangePinView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        new_pin = request.data.get('pin')
+        if not new_pin or len(new_pin) != 4 or not new_pin.isdigit():
+            return Response({'error': 'PIN must be exactly 4 digits.'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        request.user.pin = new_pin
+        request.user.save()
+        return Response({'status': 'success', 'message': 'PIN changed successfully.'})

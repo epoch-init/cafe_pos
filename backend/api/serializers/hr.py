@@ -1,5 +1,8 @@
 from rest_framework import serializers
-from api.models import Employee, Salary, SalaryAdjustment
+from django.contrib.auth import get_user_model
+from api.models import Salary, SalaryAdjustment
+
+User = get_user_model()
 
 class SalarySerializer(serializers.ModelSerializer):
     class Meta:
@@ -7,15 +10,18 @@ class SalarySerializer(serializers.ModelSerializer):
         fields = '__all__'
         read_only_fields = ['current_debt', 'current_bonus']
 
-class EmployeeSerializer(serializers.ModelSerializer):
+class HRUserSerializer(serializers.ModelSerializer):
     salary = SalarySerializer(read_only=True)
 
     class Meta:
-        model = Employee
-        fields = '__all__'
+        model = User
+        fields = ['id', 'username', 'role', 'is_active_user', 'pin', 'salary']
+        extra_kwargs = {
+            'pin': {'write_only': True} 
+        }
 
 class SalaryAdjustmentSerializer(serializers.ModelSerializer):
-    employee_name = serializers.ReadOnlyField(source='employee.name')
+    username = serializers.ReadOnlyField(source='user.username')
 
     class Meta:
         model = SalaryAdjustment

@@ -63,7 +63,7 @@ export default function Layout() {
           {user?.role === 'admin' && (
             <NavItem to="/admin" icon={LayoutDashboard} />
           )}
-          <NavItem icon={Settings} active={false} className="md:hidden" />
+          <NavItem to="/settings" icon={Settings} />
         </div>
 
         {/* Bottom/Right Navigation */}
