@@ -47,15 +47,15 @@ export default function Layout() {
   return (
     <div className="h-[100dvh] w-screen flex flex-col md:flex-row bg-bg-main overflow-hidden">
 
-      {/* Navigation Bar - Bottom on Mobile, Left on Desktop */}
+      {/* Navigation Bar */}
       <nav className="order-last md:order-first w-full h-[65px] md:h-full md:w-[80px] bg-surface border-t md:border-t-0 md:border-r border-border-light flex flex-row md:flex-col items-center justify-around md:py-6 shrink-0 z-50">
 
-        {/* Brand / Top Icon (Hidden on Mobile) */}
+        {/* Brand */}
         <div className="hidden md:flex w-12 h-12 bg-border-light rounded-2xl items-center justify-center text-text-main font-bold text-xl mb-8">
           BL
         </div>
 
-        {/* Primary Navigation (Center on mobile, top on desktop) */}
+        {/* Primary Navigation */}
         <div className="flex flex-row md:flex-col gap-2 md:gap-4 flex-1 justify-center md:justify-start w-full md:w-auto px-2 md:px-0">
           <NavItem icon={PlusSquare} onClick={() => { }} className="hidden sm:flex" />
           <NavItem to="/" icon={MonitorSmartphone} />
@@ -63,13 +63,13 @@ export default function Layout() {
           {user?.role === 'admin' && (
             <NavItem to="/admin" icon={LayoutDashboard} />
           )}
-          <NavItem to="/settings" icon={Settings} />
+          <NavItem to="/settings" icon={Settings} active={false} className="md:hidden" />
         </div>
 
         {/* Bottom/Right Navigation */}
         <div className="hidden md:flex flex-col gap-4 items-center">
           <NavItem icon={Globe} onClick={toggleLanguage} active={false} />
-          <NavItem icon={Settings} active={false} />
+          <NavItem to="/settings" icon={Settings} />
           <div className="w-10 h-10 rounded-full bg-brand-orange-light flex items-center justify-center text-brand-orange font-bold uppercase mt-2 shadow-sm border border-brand-orange/20">
             {user?.username?.charAt(0) || 'U'}
           </div>
@@ -79,7 +79,7 @@ export default function Layout() {
         </div>
       </nav>
 
-      {/* Main Content Area */}
+      {/* Main Content */}
       <main className="flex-1 h-[calc(100dvh-65px)] md:h-full overflow-hidden flex bg-bg-main relative">
         <Outlet />
       </main>

@@ -117,7 +117,7 @@ class Expense(models.Model):
 
 # HR & PAYROLL NOW TIED DIRECTLY TO USER
 class Salary(models.Model):
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='salary')
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='salary', null=True)
     base_salary = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     join_date = models.DateField(default=timezone.now)
     pay_day = models.IntegerField(default=30)
@@ -130,7 +130,7 @@ class SalaryAdjustment(models.Model):
         ('bonus', 'Bonus'),
         ('payment', 'Payment'),
     )
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='adjustments')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='adjustments', null=True)
     adjustment_date = models.DateTimeField(default=timezone.now)
     type = models.CharField(max_length=20, choices=ADJUSTMENT_TYPES)
     amount = models.DecimalField(max_digits=10, decimal_places=2)

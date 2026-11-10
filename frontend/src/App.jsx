@@ -8,6 +8,7 @@ import Layout from './components/Layout';
 import Login from './pages/Login';
 import POS from './pages/POS';
 import Tables from './pages/Tables';
+import Settings from './pages/Settings';
 
 // Admin Pages
 import AdminLayout from './pages/admin/AdminLayout';
@@ -20,8 +21,8 @@ import HR from './pages/admin/HR';
 import Accounting from './pages/admin/Accounting';
 import Expenses from './pages/admin/Expenses';
 import Reports from './pages/admin/Reports';
-import Users from './pages/admin/Users';
-import Settings from './pages/Settings';
+
+const ComingSoon = ({ title }) => <div className="p-10 text-center text-xl text-text-muted font-bold">{title} module coming in the next steps...</div>;
 
 function ProtectedRoute({ children, adminOnly = false }) {
   const { user, token, isInitialized } = useAuthStore();
@@ -52,9 +53,9 @@ export default function App() {
         <Route path="/login" element={<Login />} />
 
         <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
-          <Route path="/settings" element={<Settings />} />
           <Route path="/" element={<POS />} />
           <Route path="/tables" element={<Tables />} />
+          <Route path="/settings" element={<Settings />} />
 
           <Route path="/admin" element={<ProtectedRoute adminOnly={true}><AdminLayout /></ProtectedRoute>}>
             <Route index element={<Dashboard />} />
@@ -63,10 +64,9 @@ export default function App() {
             <Route path="floor" element={<ManageTables />} />
             <Route path="inventory" element={<Inventory />} />
             <Route path="hr" element={<HR />} />
-            <Route path="system-users" element={<Users />} />
             <Route path="accounting" element={<Accounting />} />
             <Route path="expenses" element={<Expenses />} />
-            <Route path="reports" element={<Reports />} /> {/* LINKED */}
+            <Route path="reports" element={<Reports />} />
           </Route>
         </Route>
       </Routes>
