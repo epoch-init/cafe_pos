@@ -17,16 +17,15 @@ import Categories from './pages/admin/Categories';
 import ManageTables from './pages/admin/ManageTables';
 import Inventory from './pages/admin/Inventory';
 import HR from './pages/admin/HR';
-import Accounting from './pages/admin/Accounting'; // NEW
-import Expenses from './pages/admin/Expenses';     // NEW
-
-const ComingSoon = ({ title }) => <div className="p-10 text-center text-xl text-text-muted font-bold">{title} module coming in the next steps...</div>;
+import Accounting from './pages/admin/Accounting';
+import Expenses from './pages/admin/Expenses';
+import Reports from './pages/admin/Reports'; // NEW IMPORT
 
 function ProtectedRoute({ children, adminOnly = false }) {
   const { user, token, isInitialized } = useAuthStore();
 
   if (!isInitialized) {
-    return <div className="h-dvh w-screen flex items-center justify-center text-brand-orange font-bold text-xl">Loading Bar Lodi...</div>;
+    return <div className="h-[100dvh] w-screen flex items-center justify-center text-brand-orange font-bold text-xl">Loading Bar Lodi...</div>;
   }
 
   if (!token) return <Navigate to="/login" replace />;
@@ -61,9 +60,9 @@ export default function App() {
             <Route path="floor" element={<ManageTables />} />
             <Route path="inventory" element={<Inventory />} />
             <Route path="hr" element={<HR />} />
-            <Route path="accounting" element={<Accounting />} /> {/* LINKED */}
-            <Route path="expenses" element={<Expenses />} />     {/* LINKED */}
-            <Route path="reports" element={<ComingSoon title="Reports" />} />
+            <Route path="accounting" element={<Accounting />} />
+            <Route path="expenses" element={<Expenses />} />
+            <Route path="reports" element={<Reports />} /> {/* LINKED */}
           </Route>
         </Route>
       </Routes>

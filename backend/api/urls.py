@@ -27,6 +27,9 @@ urlpatterns = [
     path('pos/billiards/', views.BilliardsCheckoutAPIView.as_view(), name='pos-billiards'),
     path('pos/void/', views.VoidSaleAPIView.as_view(), name='pos-void'),
     
+    # Reports
+    path('reports/dashboard/', views.ReportDashboardView.as_view(), name='reports-dashboard'),
+    
     # REST API endpoints
     path('', include(router.urls)),
 ]
