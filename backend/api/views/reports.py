@@ -78,10 +78,8 @@ class ZReportView(APIView):
         net_sales = gross_sales - voids
         total_expenses = expenses.aggregate(val=Sum('amount'))['val'] or 0
         
-        # Expected Cash in Drawer
         expected_drawer = net_sales - total_expenses
 
-        # Category Breakdown
         categories = (
             SaleItem.objects.filter(sale__accounting_day=shift, sale__is_void=False)
             .values(cat_name=F('product__category__name'))
@@ -116,15 +114,15 @@ class BottleEquivalentView(APIView):
         start_date = parse_date(start_date_str) if start_date_str else end_date - timedelta(days=7)
         end_date_inclusive = end_date + timedelta(days=1)
 
-        # Because we explicitly track `stock_deducted` in Phase 3, this calculation is trivial!
+        # FIXED: Removed the conflicting 'product_id' alias mapping. Using native fields.
         equivalents = (
             SaleItem.objects.filter(
                 sale__created_at__gte=start_date, 
                 sale__created_at__lt=end_date_inclusive, 
                 sale__is_void=False,
-                product__isnull=False # Ignore services
+                product__isnull=False 
             )
-            .values(product_id=F('product__id'), name=F('product__name'))
+            .values('product__id', 'product__name') 
             .annotate(
                 total_revenue=Sum('subtotal'),
                 bottles_consumed=Sum('stock_deducted')
@@ -133,7 +131,7 @@ class BottleEquivalentView(APIView):
         )
 
         data = [{
-            "product": e['name'],
+            "product": e['product__name'],
             "bottles_consumed": float(e['bottles_consumed']),
             "revenue": float(e['total_revenue'])
         } for e in equivalents if e['bottles_consumed'] > 0]
