@@ -44,7 +44,6 @@ class CheckoutAPIView(views.APIView):
             total += subtotal
             total_cost += (qty * product.cost_price)
 
-            # Determine stock deduction using advanced Variant logic
             variant = None
             variant_shots = 0
             if item.get('variant_id'):
@@ -57,7 +56,6 @@ class CheckoutAPIView(views.APIView):
             shots_used = qty * variant_shots if variant_shots > 0 else qty * product.shots_per_unit
             deduct_qty = shots_used / product.shots_per_unit if product.shots_per_unit > 0 else shots_used
             
-            # Reduce stock in DB
             product.stock_quantity -= deduct_qty
             product.save()
 
@@ -69,7 +67,7 @@ class CheckoutAPIView(views.APIView):
                 unit_price=price,
                 qty=qty,
                 subtotal=subtotal,
-                stock_deducted=deduct_qty # Track exactly what was deducted for easy voiding
+                stock_deducted=deduct_qty 
             ))
 
         SaleItem.objects.bulk_create(sale_items_to_create)
@@ -79,12 +77,12 @@ class CheckoutAPIView(views.APIView):
         sale.total_cost = total_cost
         sale.save()
 
-        # Handle Tab / Table Logic
-        table_id = data.get('table_id', 0)
+        # FIX: Safely fallback to 0 if table_id is explicitly sent as None from the frontend
+        table_id = data.get('table_id') or 0
+        
         if table_id > 0:
             table = Table.objects.select_for_update().get(id=table_id)
             
-            # Security Check: Only opener can add to table
             if table.status == 'occupied' and table.opener_user != request.user and request.user.role != 'admin':
                 raise Exception("Permission Denied. Only the opener can add to this tab.")
 
@@ -127,7 +125,7 @@ class BilliardsCheckoutAPIView(views.APIView):
 
         SaleItem.objects.create(
             sale=sale,
-            product=None, # Billiards isn't a strict product
+            product=None, 
             product_name=f"Billiards - {data['mode'].capitalize()} ({data['minutes']} min)",
             unit_price=amount,
             qty=1,
@@ -138,14 +136,13 @@ class BilliardsCheckoutAPIView(views.APIView):
 
 
 class VoidSaleAPIView(views.APIView):
-    permission_classes = [IsAdminUserRole] # Voids are strictly admin
+    permission_classes = [IsAdminUserRole]
 
     @transaction.atomic
     def post(self, request):
         sale_id = request.data.get('sale_id')
         sale = get_object_or_404(Sale, id=sale_id, is_void=False)
         
-        # Restore stock using the explicitly tracked stock_deducted field
         for item in sale.items.all():
             if item.product:
                 product = Product.objects.select_for_update().get(id=item.product.id)

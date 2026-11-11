@@ -13,9 +13,27 @@ export default function Login() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    // Fetch active users for the login grid
     api.get('auth/public-users/').then(res => setUsers(res.data)).catch(() => { });
   }, []);
+
+  // Keyboard Event Listener
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      // Only listen to physical keyboard if the PIN pad overlay is open
+      if (!selectedUser) return;
+
+      if (e.key >= '0' && e.key <= '9') {
+        handleKeyClick(e.key);
+      } else if (e.key === 'Backspace') {
+        handleKeyClick('backspace');
+      } else if (e.key.toLowerCase() === 'c' || e.key === 'Escape') {
+        handleKeyClick('clear');
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedUser]); // Dependency strictly on selectedUser
 
   // Auto-submit when 4 digits are entered
   useEffect(() => {
@@ -25,9 +43,17 @@ export default function Login() {
   }, [pin]);
 
   const handleKeyClick = (key) => {
-    if (key === 'clear') setPin('');
-    else if (key === 'backspace') setPin(prev => prev.slice(0, -1));
-    else if (pin.length < 4) setPin(prev => prev + key);
+    if (key === 'clear') {
+      setPin('');
+    } else if (key === 'backspace') {
+      setPin(prev => prev.slice(0, -1));
+    } else {
+      setPin(prev => {
+        // Prevents bypassing the 4 digit limit if typing on physical keyboard rapidly
+        if (prev.length < 4) return prev + key;
+        return prev;
+      });
+    }
   };
 
   const handlePinLogin = async () => {
@@ -59,7 +85,6 @@ export default function Login() {
       </div>
 
       {!selectedUser ? (
-        // User Selection Grid
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 w-full max-w-3xl">
           {users.map(u => (
             <button
@@ -81,12 +106,11 @@ export default function Login() {
           )}
         </div>
       ) : (
-        // PIN Pad Overlay
         <div className="bg-surface p-8 rounded-[2rem] shadow-xl w-full max-w-sm border border-border-light flex flex-col scale-in-center relative">
 
           <button
             onClick={() => { setSelectedUser(null); setPin(''); }}
-            className="absolute top-4 right-4 p-2 text-text-muted hover:bg-gray-100 rounded-full transition-colors"
+            className="absolute top-4 right-4 p-2 text-text-muted hover:text-text-main bg-gray-100 rounded-full transition-colors"
           >
             <X size={20} />
           </button>
@@ -99,14 +123,12 @@ export default function Login() {
             <p className="text-text-muted text-sm">{selectedUser.username}</p>
           </div>
 
-          {/* PIN Indicators */}
           <div className="flex justify-center gap-3 mb-8">
             {[...Array(4)].map((_, i) => (
               <div key={i} className={`w-4 h-4 rounded-full transition-colors ${i < pin.length ? 'bg-brand-orange' : 'bg-gray-200'}`} />
             ))}
           </div>
 
-          {/* Virtual Keypad */}
           <div className="grid grid-cols-3 gap-3">
             {keys.map((key) => (
               <button
