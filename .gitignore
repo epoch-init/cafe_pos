@@ -13,3 +13,5 @@ deployment/
 *.zip
 installation_command.txt
 staticfiles/
+coverage/
+.coverage
