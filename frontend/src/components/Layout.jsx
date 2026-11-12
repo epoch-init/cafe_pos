@@ -1,6 +1,8 @@
+import { useEffect } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import useAuthStore from '../store/authStore';
+import useThemeStore from '../store/themeStore';
 import {
   LogOut,
   LayoutDashboard,
@@ -8,14 +10,21 @@ import {
   Coffee,
   Globe,
   Settings,
-  PlusSquare
+  PlusSquare,
+  Sun,
+  Moon
 } from 'lucide-react';
 
 export default function Layout() {
   const { i18n } = useTranslation();
   const { user, logout } = useAuthStore();
+  const { theme, toggleTheme, initTheme } = useThemeStore();
   const navigate = useNavigate();
   const location = useLocation();
+
+  useEffect(() => {
+    initTheme();
+  }, [initTheme]);
 
   const handleLogout = () => {
     logout();
@@ -28,12 +37,13 @@ export default function Layout() {
     localStorage.setItem('lang', newLang);
   };
 
-  const NavItem = ({ to, icon: Icon, active, onClick, className = "" }) => {
+  const NavItem = ({ to, icon: Icon, active, onClick, className = "", title = "" }) => {
     const isActive = active || (to && location.pathname === to);
     return (
       <button
         onClick={onClick ? onClick : () => to && navigate(to)}
-        className={`p-3 md:p-3 rounded-xl transition-all duration-200 flex items-center justify-center
+        title={title}
+        className={`p-3 rounded-xl transition-all duration-200 flex items-center justify-center
           ${isActive
             ? 'bg-brand-orange text-white shadow-md md:shadow-lg shadow-brand-orange/30'
             : 'text-text-muted hover:bg-brand-orange-light hover:text-brand-orange'
@@ -47,8 +57,8 @@ export default function Layout() {
   return (
     <div className="h-[100dvh] w-screen flex flex-col md:flex-row bg-bg-main overflow-hidden">
 
-      {/* Navigation Bar */}
-      <nav className="order-last md:order-first w-full h-[65px] md:h-full md:w-[80px] bg-surface border-t md:border-t-0 md:border-r border-border-light flex flex-row md:flex-col items-center justify-around md:py-6 shrink-0 z-50">
+      {/* Navigation Bar - Bottom on Mobile, Left on Desktop */}
+      <nav className="order-last md:order-first w-full h-[65px] md:h-full md:w-[80px] bg-surface border-t md:border-t-0 md:border-r border-border-light flex flex-row md:flex-col items-center justify-around md:py-6 shrink-0 z-50 transition-colors">
 
         {/* Brand */}
         <div className="hidden md:flex w-12 h-12 bg-border-light rounded-2xl items-center justify-center text-text-main font-bold text-xl mb-8">
@@ -57,29 +67,31 @@ export default function Layout() {
 
         {/* Primary Navigation */}
         <div className="flex flex-row md:flex-col gap-2 md:gap-4 flex-1 justify-center md:justify-start w-full md:w-auto px-2 md:px-0">
-          <NavItem icon={PlusSquare} onClick={() => { }} className="hidden sm:flex" />
-          <NavItem to="/" icon={MonitorSmartphone} />
-          <NavItem to="/tables" icon={Coffee} />
+          <NavItem icon={PlusSquare} onClick={() => { }} className="hidden sm:flex" title="New Quick Order" />
+          <NavItem to="/" icon={MonitorSmartphone} title="POS Terminal" />
+          <NavItem to="/tables" icon={Coffee} title="Dining Floor / Tabs" />
           {user?.role === 'admin' && (
-            <NavItem to="/admin" icon={LayoutDashboard} />
+            <NavItem to="/admin" icon={LayoutDashboard} title="Admin Center" />
           )}
-          <NavItem to="/settings" icon={Settings} active={false} className="md:hidden" />
+          <NavItem icon={theme === 'dark' ? Sun : Moon} onClick={toggleTheme} active={false} className="md:hidden" title="Toggle Theme" />
+          <NavItem to="/settings" icon={Settings} active={false} className="md:hidden" title="Settings" />
         </div>
 
         {/* Bottom/Right Navigation */}
         <div className="hidden md:flex flex-col gap-4 items-center">
-          <NavItem icon={Globe} onClick={toggleLanguage} active={false} />
-          <NavItem to="/settings" icon={Settings} />
+          <NavItem icon={theme === 'dark' ? Sun : Moon} onClick={toggleTheme} active={false} title="Toggle Dark/Light Mode" />
+          <NavItem icon={Globe} onClick={toggleLanguage} active={false} title="Switch Language" />
+          <NavItem to="/settings" icon={Settings} title="Settings" />
           <div className="w-10 h-10 rounded-full bg-brand-orange-light flex items-center justify-center text-brand-orange font-bold uppercase mt-2 shadow-sm border border-brand-orange/20">
             {user?.username?.charAt(0) || 'U'}
           </div>
-          <button onClick={handleLogout} className="text-text-muted hover:text-red-500 transition-colors mt-2 p-2">
+          <button onClick={handleLogout} className="text-text-muted hover:text-red-500 transition-colors mt-2 p-2" title="Logout">
             <LogOut size={22} />
           </button>
         </div>
       </nav>
 
-      {/* Main Content */}
+      {/* Main Content Area */}
       <main className="flex-1 h-[calc(100dvh-65px)] md:h-full overflow-hidden flex bg-bg-main relative">
         <Outlet />
       </main>

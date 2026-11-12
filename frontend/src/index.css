@@ -3,16 +3,37 @@
 @theme {
   --color-brand-orange: #f97316;
   --color-brand-orange-hover: #ea580c;
-  --color-brand-orange-light: #ffedd5;
-  --color-bg-main: #f4f6f9;
-  --color-surface: #ffffff;
-  --color-text-main: #111827;
-  --color-text-muted: #9ca3af;
-  --color-border-light: #f3f4f6;
+  --color-brand-orange-light: var(--brand-orange-light);
+  --color-bg-main: var(--bg-main);
+  --color-surface: var(--surface);
+  --color-surface-hover: var(--surface-hover);
+  --color-text-main: var(--text-main);
+  --color-text-muted: var(--text-muted);
+  --color-border-light: var(--border-light);
 
   /* Offline system fonts */
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     sans-serif;
+}
+
+:root {
+  --bg-main: #f4f6f9;
+  --surface: #ffffff;
+  --surface-hover: #f9fafb;
+  --text-main: #111827;
+  --text-muted: #6b7280;
+  --border-light: #e5e7eb;
+  --brand-orange-light: #ffedd5;
+}
+
+.dark {
+  --bg-main: #0c0a09;
+  --surface: #1c1917;
+  --surface-hover: #292524;
+  --text-main: #f5f5f4;
+  --text-muted: #a8a29e;
+  --border-light: #292524;
+  --brand-orange-light: #431407;
 }
 
 @layer base {
@@ -24,12 +45,32 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     overflow: hidden;
-    height: 100dvh; /* Use dvh for perfect mobile rendering */
+    height: 100dvh;
     width: 100vw;
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
 }
 
-/* Minimal, clean scrollbar */
+/* Dark mode helpers for tables, hover states, and inputs */
+.dark .bg-gray-50,
+.dark .bg-gray-100 {
+  background-color: #292524 !important;
+}
+
+.dark .bg-gray-200 {
+  background-color: #44403c !important;
+}
+
+.dark .hover\:bg-gray-50:hover,
+.dark .hover\:bg-gray-100:hover {
+  background-color: #292524 !important;
+}
+
+.dark .hover\:bg-gray-200:hover {
+  background-color: #44403c !important;
+}
+
+/* Minimal clean scrollbar */
 ::-webkit-scrollbar {
   width: 5px;
   height: 5px;
@@ -38,11 +79,18 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #e5e7eb;
+  background: #d1d5db;
   border-radius: 10px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #d1d5db;
+  background: #9ca3af;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: #44403c;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #57534e;
 }
 
 @keyframes scale-in-center {
@@ -60,18 +108,15 @@
 }
 
 @media print {
-  /* Hide the entire standard app UI */
   body > div > *:not(#print-root) {
     display: none !important;
   }
 
-  /* Reset margins for printing */
   @page {
     margin: 0;
-    size: 80mm auto; /* Standard 80mm thermal receipt size */
+    size: 80mm auto;
   }
 
-  /* Show and format the print-root div */
   #print-root {
     display: block !important;
     position: absolute;
@@ -85,7 +130,6 @@
     background: white !important;
   }
 
-  /* Remove all background colors and shadows */
   * {
     background: transparent !important;
     box-shadow: none !important;
