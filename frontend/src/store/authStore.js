@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { jwtDecode } from 'jwt-decode';
+import useCartStore from './cartStore';
 
 const getInitialToken = () => {
   if (typeof localStorage !== 'undefined') {
@@ -18,7 +19,15 @@ const useAuthStore = create((set) => ({
       localStorage.setItem('access_token', token);
     }
     const decoded = jwtDecode(token);
-    set({ token, user: { id: decoded.user_id, username: decoded.username, role: decoded.role }, isInitialized: true });
+
+    // Clear any abandoned cart from previous staff sessions
+    useCartStore.getState().clearCart();
+
+    set({
+      token,
+      user: { id: decoded.user_id, username: decoded.username, role: decoded.role },
+      isInitialized: true
+    });
   },
 
   logout: () => {
@@ -26,6 +35,10 @@ const useAuthStore = create((set) => ({
       localStorage.removeItem('access_token');
       localStorage.removeItem('refresh_token');
     }
+
+    // Clear cart upon logging out
+    useCartStore.getState().clearCart();
+
     set({ user: null, token: null, isInitialized: true });
   },
 

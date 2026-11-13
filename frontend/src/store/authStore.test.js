@@ -1,22 +1,21 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-// Mock jwt-decode
 vi.mock('jwt-decode', () => ({
   jwtDecode: vi.fn()
 }));
 
 import { jwtDecode } from 'jwt-decode';
 import useAuthStore from './authStore';
+import useCartStore from './cartStore';
 
 describe('useAuthStore', () => {
-  // Capture initial state including the action methods (login, logout, initializeAuth)
   const initialStoreState = useAuthStore.getState();
 
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
-    // Reset state while preserving store action methods
     useAuthStore.setState(initialStoreState, true);
+    useCartStore.getState().clearCart();
   });
 
   it('initializes with default unauthenticated state', () => {
@@ -26,7 +25,11 @@ describe('useAuthStore', () => {
     expect(state.isInitialized).toBe(false);
   });
 
-  it('logs in successfully and populates user info', () => {
+  it('logs in successfully, populates user info, and clears previous abandoned cart', () => {
+    // Populate cart beforehand
+    useCartStore.getState().addToCart({ id: 1, name: 'Gin', price: '100' });
+    expect(useCartStore.getState().items).toHaveLength(1);
+
     const mockToken = 'mock.jwt.token';
     jwtDecode.mockReturnValue({
       user_id: 42,
@@ -46,11 +49,16 @@ describe('useAuthStore', () => {
       role: 'bartender'
     });
     expect(state.isInitialized).toBe(true);
+
+    // Cart must be emptied
+    expect(useCartStore.getState().items).toHaveLength(0);
   });
 
-  it('logs out and wipes tokens and user state', () => {
-    useAuthStore.setState({ user: { id: 1 }, token: 'xyz', isInitialized: true });
+  it('logs out, wipes tokens and user state, and clears active cart', () => {
+    useCartStore.getState().addToCart({ id: 1, name: 'Beer', price: '50' });
+    expect(useCartStore.getState().items).toHaveLength(1);
 
+    useAuthStore.setState({ user: { id: 1 }, token: 'xyz', isInitialized: true });
     useAuthStore.getState().logout();
 
     const state = useAuthStore.getState();
@@ -58,6 +66,9 @@ describe('useAuthStore', () => {
     expect(state.user).toBeNull();
     expect(state.token).toBeNull();
     expect(state.isInitialized).toBe(true);
+
+    // Cart must be emptied
+    expect(useCartStore.getState().items).toHaveLength(0);
   });
 
   it('initializeAuth handles valid stored token', () => {
