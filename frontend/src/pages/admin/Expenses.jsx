@@ -44,6 +44,7 @@ export default function Expenses() {
       setFormData({ description: '', category: 'Supplies', amount: '', payment_method: 'Cash' });
       fetchData();
     } catch (error) {
+      console.log(error)
       toast.error('Error recording expense');
     }
   };

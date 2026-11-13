@@ -112,6 +112,7 @@ export default function HR() {
       setShowAdjModal(false);
       fetchUsers();
     } catch (error) {
+      console.log(error);
       toast.error('Error recording adjustment');
     }
   };
