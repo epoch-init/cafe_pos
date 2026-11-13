@@ -4,6 +4,7 @@ from rest_framework_simplejwt.views import TokenRefreshView
 from api import views
 
 router = DefaultRouter()
+router.register(r'kitchens', views.KitchenViewSet, basename='kitchen')
 router.register(r'hr-users', views.HRUserViewSet, basename='hr-user')
 router.register(r'categories', views.CategoryViewSet, basename='category')
 router.register(r'products', views.ProductViewSet, basename='product')

@@ -11,7 +11,7 @@ class User(AbstractUser):
         ('manager', 'Manager'),
     )
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='cashier')
-    pin = models.CharField(max_length=4, default='1234') # Default PIN is 1234
+    pin = models.CharField(max_length=4, default='1234')
     is_active_user = models.BooleanField(default=True)
 
     def __str__(self):
@@ -27,14 +27,29 @@ class AccountingDay(models.Model):
     active_status = models.BooleanField(default=True)
     z_report_printed = models.BooleanField(default=False)
 
+    def __str__(self):
+        return f"Day #{self.id} - {'Active' if self.active_status else 'Closed'}"
+
+class Kitchen(models.Model):
+    name = models.CharField(max_length=100)
+    printer_target = models.CharField(max_length=255, blank=True, null=True, default='') # e.g. \\localhost\Bar or 192.168.1.100
+    active = models.BooleanField(default=True)
+
+    def __str__(self):
+        return self.name
+
 class Category(models.Model):
     name = models.CharField(max_length=255)
     name_ti = models.CharField(max_length=255, blank=True, null=True)
     sort_order = models.IntegerField(default=0)
     active = models.BooleanField(default=True)
 
+    def __str__(self):
+        return self.name
+
 class Product(models.Model):
     category = models.ForeignKey(Category, on_delete=models.SET_NULL, null=True, related_name='products')
+    kitchen = models.ForeignKey(Kitchen, on_delete=models.SET_NULL, null=True, blank=True, related_name='products')
     name = models.CharField(max_length=255)
     name_ti = models.CharField(max_length=255, blank=True, null=True)
     price = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
@@ -45,17 +60,26 @@ class Product(models.Model):
     active = models.BooleanField(default=True)
     image = models.ImageField(upload_to='products/', blank=True, null=True)
 
+    def __str__(self):
+        return self.name
+
 class ProductVariant(models.Model):
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='variants')
     variant_name = models.CharField(max_length=255)
     variant_price = models.DecimalField(max_digits=10, decimal_places=2)
     shots_per_variant = models.DecimalField(max_digits=10, decimal_places=2, default=1.00)
 
+    def __str__(self):
+        return f"{self.product.name} - {self.variant_name}"
+
 class InventoryItem(models.Model):
     item_name = models.CharField(max_length=255)
     category = models.CharField(max_length=255, blank=True, null=True)
     stock_quantity = models.DecimalField(max_digits=12, decimal_places=4, default=0)
     unit_cost = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    def __str__(self):
+        return self.item_name
 
 class InventoryMapping(models.Model):
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='inventory_mappings')
@@ -74,22 +98,31 @@ class Table(models.Model):
     last_update = models.DateTimeField(auto_now=True)
     active_order_id = models.IntegerField(null=True, blank=True)
 
+    def __str__(self):
+        return self.name
+
 class Sale(models.Model):
     user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
     accounting_day = models.ForeignKey(AccountingDay, on_delete=models.SET_NULL, null=True)
+    table = models.ForeignKey(Table, on_delete=models.SET_NULL, null=True, blank=True, related_name='sales')
     total = models.DecimalField(max_digits=10, decimal_places=2)
     total_cost = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     payment_method = models.CharField(max_length=50, default='cash')
     paid_amount = models.DecimalField(max_digits=10, decimal_places=2)
     change_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     created_at = models.DateTimeField(default=timezone.now)
+    is_paid = models.BooleanField(default=True) # False for open table rounds until final settlement
     is_void = models.BooleanField(default=False)
     printed = models.BooleanField(default=False)
+
+    def __str__(self):
+        return f"Sale #{self.id} - {self.total} Nfk"
 
 class SaleItem(models.Model):
     sale = models.ForeignKey(Sale, on_delete=models.CASCADE, related_name='items')
     product = models.ForeignKey(Product, on_delete=models.SET_NULL, null=True, blank=True)
     variant = models.ForeignKey(ProductVariant, on_delete=models.SET_NULL, null=True, blank=True)
+    kitchen = models.ForeignKey(Kitchen, on_delete=models.SET_NULL, null=True, blank=True, related_name='sale_items')
     product_name = models.CharField(max_length=255) 
     unit_price = models.DecimalField(max_digits=10, decimal_places=2)
     qty = models.DecimalField(max_digits=10, decimal_places=2)
@@ -115,7 +148,6 @@ class Expense(models.Model):
     payment_method = models.CharField(max_length=50)
     voided = models.BooleanField(default=False)
 
-# HR & PAYROLL NOW TIED DIRECTLY TO USER
 class Salary(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='salary', null=True)
     base_salary = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)

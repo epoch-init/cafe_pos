@@ -1,5 +1,10 @@
 from rest_framework import serializers
-from api.models import Category, Product, ProductVariant, InventoryItem, InventoryMapping
+from api.models import Category, Product, ProductVariant, InventoryItem, InventoryMapping, Kitchen
+
+class KitchenSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Kitchen
+        fields = '__all__'
 
 class CategorySerializer(serializers.ModelSerializer):
     class Meta:
@@ -14,6 +19,7 @@ class ProductVariantSerializer(serializers.ModelSerializer):
 class ProductSerializer(serializers.ModelSerializer):
     variants = ProductVariantSerializer(many=True, read_only=True)
     category_name = serializers.ReadOnlyField(source='category.name')
+    kitchen_name = serializers.ReadOnlyField(source='kitchen.name')
 
     class Meta:
         model = Product

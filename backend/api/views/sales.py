@@ -2,7 +2,7 @@ from rest_framework import views, viewsets, status
 from rest_framework.response import Response
 from django.db import transaction
 from django.shortcuts import get_object_or_404
-from api.models import Sale, SaleItem, Product, ProductVariant, Table, TableOrder, AccountingDay
+from api.models import Sale, SaleItem, Product, ProductVariant, Table, TableOrder, AccountingDay, Kitchen
 from api.serializers.sales import SaleSerializer, CheckoutInputSerializer, BilliardsCheckoutSerializer
 from api.permissions import IsCashierOrAdmin, IsAdminUserRole
 
@@ -24,15 +24,27 @@ class CheckoutAPIView(views.APIView):
         if not active_day:
             return Response({"error": "No active accounting day. Admin must open a shift."}, status=status.HTTP_400_BAD_REQUEST)
 
+        table_id = data.get('table_id') or 0
+        is_table_order = table_id > 0
+        table = None
+
+        if is_table_order:
+            table = Table.objects.select_for_update().get(id=table_id)
+            if table.status == 'occupied' and table.opener_user != request.user and request.user.role != 'admin':
+                raise Exception("Permission Denied. Only the opener can add to this tab.")
+
         total = 0
         total_cost = 0
         sale_items_to_create = []
 
+        # Table orders are unpaid sub-orders until final settlement; walk-ins are paid immediately
         sale = Sale.objects.create(
             user=request.user,
             accounting_day=active_day,
+            table=table,
             total=0, total_cost=0, paid_amount=0,
-            payment_method=data.get('payment_method', 'cash')
+            payment_method=data.get('payment_method', 'cash'),
+            is_paid=not is_table_order
         )
 
         for item in data['items']:
@@ -53,6 +65,7 @@ class CheckoutAPIView(views.APIView):
                 except ProductVariant.DoesNotExist:
                     pass
             
+            # Stock is deducted immediately upon placing the round
             shots_used = qty * variant_shots if variant_shots > 0 else qty * product.shots_per_unit
             deduct_qty = shots_used / product.shots_per_unit if product.shots_per_unit > 0 else shots_used
             
@@ -63,29 +76,23 @@ class CheckoutAPIView(views.APIView):
                 sale=sale,
                 product=product,
                 variant=variant,
+                kitchen=product.kitchen,
                 product_name=item['receipt_name'],
                 unit_price=price,
                 qty=qty,
                 subtotal=subtotal,
-                stock_deducted=deduct_qty 
+                stock_deducted=deduct_qty
             ))
 
         SaleItem.objects.bulk_create(sale_items_to_create)
         
         sale.total = total
-        sale.paid_amount = total
+        sale.paid_amount = total if not is_table_order else 0
         sale.total_cost = total_cost
         sale.save()
 
-        # FIX: Safely fallback to 0 if table_id is explicitly sent as None from the frontend
-        table_id = data.get('table_id') or 0
-        
-        if table_id > 0:
-            table = Table.objects.select_for_update().get(id=table_id)
-            
-            if table.status == 'occupied' and table.opener_user != request.user and request.user.role != 'admin':
-                raise Exception("Permission Denied. Only the opener can add to this tab.")
-
+        # Update Table Tab
+        if is_table_order:
             table_order = TableOrder.objects.create(
                 table=table,
                 user=request.user,
@@ -99,7 +106,46 @@ class CheckoutAPIView(views.APIView):
             table.active_order_id = table_order.id
             table.save()
 
-        return Response({"status": "success", "sale_id": sale.id})
+        # Build Tickets for automatic printing/routing
+        server_ticket = {
+            "order_id": sale.id,
+            "server": request.user.username,
+            "destination": f"Table {table.name}" if is_table_order else "Walk-in",
+            "created_at": sale.created_at.strftime('%Y-%m-%d %H:%M'),
+            "items": [{"name": i.product_name, "qty": float(i.qty), "price": float(i.unit_price), "subtotal": float(i.subtotal)} for i in sale_items_to_create],
+            "total": float(total),
+            "is_paid": sale.is_paid
+        }
+
+        # Group items by kitchen station
+        kitchen_groups = {}
+        for item in sale_items_to_create:
+            k_id = item.kitchen.id if item.kitchen else 0
+            k_name = item.kitchen.name if item.kitchen else "General Prep"
+            k_printer = item.kitchen.printer_target if item.kitchen else ""
+
+            if k_id not in kitchen_groups:
+                kitchen_groups[k_id] = {
+                    "kitchen_id": k_id,
+                    "kitchen_name": k_name,
+                    "printer_target": k_printer,
+                    "destination": f"Table {table.name}" if is_table_order else "Walk-in",
+                    "server": request.user.username,
+                    "created_at": sale.created_at.strftime('%Y-%m-%d %H:%M'),
+                    "items": []
+                }
+            kitchen_groups[k_id]["items"].append({
+                "name": item.product_name,
+                "qty": float(item.qty)
+            })
+
+        return Response({
+            "status": "success",
+            "sale_id": sale.id,
+            "is_paid": sale.is_paid,
+            "server_ticket": server_ticket,
+            "kitchen_tickets": list(kitchen_groups.values())
+        })
 
 
 class BilliardsCheckoutAPIView(views.APIView):
@@ -120,7 +166,8 @@ class BilliardsCheckoutAPIView(views.APIView):
         sale = Sale.objects.create(
             user=request.user,
             accounting_day=active_day,
-            total=amount, paid_amount=amount, total_cost=0
+            total=amount, paid_amount=amount, total_cost=0,
+            is_paid=True
         )
 
         SaleItem.objects.create(

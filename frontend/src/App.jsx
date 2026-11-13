@@ -15,14 +15,13 @@ import AdminLayout from './pages/admin/AdminLayout';
 import Dashboard from './pages/admin/Dashboard';
 import Products from './pages/admin/Products';
 import Categories from './pages/admin/Categories';
+import Kitchens from './pages/admin/Kitchens';
 import ManageTables from './pages/admin/ManageTables';
 import Inventory from './pages/admin/Inventory';
 import HR from './pages/admin/HR';
 import Accounting from './pages/admin/Accounting';
 import Expenses from './pages/admin/Expenses';
 import Reports from './pages/admin/Reports';
-
-const ComingSoon = ({ title }) => <div className="p-10 text-center text-xl text-text-muted font-bold">{title} module coming in the next steps...</div>;
 
 function ProtectedRoute({ children, adminOnly = false }) {
   const { user, token, isInitialized } = useAuthStore();
@@ -61,6 +60,7 @@ export default function App() {
             <Route index element={<Dashboard />} />
             <Route path="products" element={<Products />} />
             <Route path="categories" element={<Categories />} />
+            <Route path="kitchens" element={<Kitchens />} /> {/* LINKED */}
             <Route path="floor" element={<ManageTables />} />
             <Route path="inventory" element={<Inventory />} />
             <Route path="hr" element={<HR />} />

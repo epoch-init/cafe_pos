@@ -3,7 +3,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Search, RotateCcw, Minus, Plus, Star, Coffee, Pizza, Wine,
-  GlassWater, MonitorSmartphone, ShoppingCart, X, Trash2, Printer
+  GlassWater, MonitorSmartphone, ShoppingCart, X, Trash2, Printer, ChefHat
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
@@ -11,6 +11,7 @@ import useCartStore from '../store/cartStore';
 import useAuthStore from '../store/authStore';
 import VariantModal from '../components/VariantModal';
 import ReceiptPreviewModal from '../components/ReceiptPreviewModal';
+import KitchenOrderPreviewModal from '../components/KitchenOrderPreviewModal';
 
 const getCategoryIcon = (index) => {
   const icons = [Star, GlassWater, Coffee, Pizza, Wine];
@@ -31,8 +32,11 @@ export default function POS() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedProductForVariant, setSelectedProductForVariant] = useState(null);
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
-  const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
-  const [checkoutLoading, setCheckoutLoading] = useState(false);
+
+  // Modals
+  const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false); // Walk-in instant pay
+  const [isKitchenOrderModalOpen, setIsKitchenOrderModalOpen] = useState(false); // Table sub-order round
+  const [actionLoading, setActionLoading] = useState(false);
 
   const initialTableId = parseInt(searchParams.get('table_id') || '0');
   const [selectedTableId, setSelectedTableId] = useState(initialTableId);
@@ -79,11 +83,9 @@ export default function POS() {
     }
   };
 
-  // 1. Send items to an open dining table tab
-  const handleSendToTable = async () => {
-    if (items.length === 0) return toast.error(t('cart_empty'));
-    if (!selectedTableId || selectedTableId === 0) return toast.error('Please select a table.');
-
+  // 1. Dispatch Table Sub-order to Kitchen Stations & Print Server Ticket
+  const handleConfirmTableOrder = async () => {
+    setActionLoading(true);
     const payload = {
       items: items.map(i => ({
         product_id: i.product_id,
@@ -98,26 +100,26 @@ export default function POS() {
     };
 
     try {
-      await api.post('pos/checkout/', payload);
-      toast.success(`Order assigned to Table!`);
+      const res = await api.post('pos/checkout/', payload);
+      toast.success(`Round sent to Kitchen & ${currentTableName}!`);
+
+      // Print tickets
+      window.print();
+
       clearCart();
+      setIsKitchenOrderModalOpen(false);
       setIsMobileCartOpen(false);
       navigate('/tables');
     } catch (error) {
-      toast.error(error.response?.data?.error || 'Failed to update table tab');
+      toast.error(error.response?.data?.error || 'Failed to dispatch order');
+    } finally {
+      setActionLoading(false);
     }
   };
 
-  // 2. Open Receipt Preview Modal
-  const handleCheckoutClick = () => {
-    if (items.length === 0) return toast.error(t('cart_empty'));
-    setIsReceiptModalOpen(true);
-  };
-
-  // 3. Confirm, Save as Paid in DB, and Print
-  const handleConfirmPrintAndPay = async () => {
-    setCheckoutLoading(true);
-
+  // 2. Walk-in Instant Checkout
+  const handleConfirmWalkInSale = async () => {
+    setActionLoading(true);
     const payload = {
       items: items.map(i => ({
         product_id: i.product_id,
@@ -127,28 +129,23 @@ export default function POS() {
         qty: i.qty,
         price: i.price
       })),
-      table_id: selectedTableId > 0 ? selectedTableId : null,
+      table_id: null,
       payment_method: 'cash'
     };
 
     try {
       const res = await api.post('pos/checkout/', payload);
-      toast.success(`Sale #${res.data.sale_id} saved as paid!`);
+      toast.success(`Walk-in Sale #${res.data.sale_id} Paid!`);
 
-      // Trigger standard thermal printer dialog
       window.print();
 
       clearCart();
       setIsReceiptModalOpen(false);
       setIsMobileCartOpen(false);
-
-      if (selectedTableId > 0) {
-        navigate('/tables');
-      }
     } catch (error) {
-      toast.error(error.response?.data?.error || 'Failed to complete sale');
+      toast.error(error.response?.data?.error || 'Checkout failed');
     } finally {
-      setCheckoutLoading(false);
+      setActionLoading(false);
     }
   };
 
@@ -181,7 +178,7 @@ export default function POS() {
 
           <div className="flex items-center gap-4">
             <div className="text-right hidden sm:block bg-brand-orange-light px-4 py-2 rounded-xl border border-brand-orange/30">
-              <div className="text-[10px] text-brand-orange font-bold uppercase tracking-wider">Server / Bartender</div>
+              <div className="text-[10px] text-brand-orange font-bold uppercase tracking-wider">Staff</div>
               <div className="font-bold text-brand-orange leading-none">{user?.username || 'Staff'}</div>
             </div>
 
@@ -230,6 +227,11 @@ export default function POS() {
                       <Coffee size={40} className="md:w-12 md:h-12" />
                     </div>
                   )}
+                  {product.kitchen_name && (
+                    <span className="absolute bottom-2 left-2 bg-black/60 backdrop-blur-sm text-white text-[10px] px-2 py-0.5 rounded-md font-semibold">
+                      {product.kitchen_name}
+                    </span>
+                  )}
                 </div>
                 <div className="flex flex-col flex-1">
                   <h3 className="font-bold text-text-main leading-tight mb-1 line-clamp-2 text-sm md:text-base">{product.name}</h3>
@@ -267,23 +269,25 @@ export default function POS() {
 
         {/* Cart Header */}
         <div className="p-4 md:p-6 pb-2 flex justify-between items-center border-b border-border-light lg:border-none shrink-0">
-          <h2 className="text-xl md:text-2xl font-bold text-text-main">Current Order</h2>
+          <h2 className="text-xl md:text-2xl font-bold text-text-main">
+            {selectedTableId > 0 ? `${currentTableName} Order` : 'Walk-in Order'}
+          </h2>
           <button onClick={() => setIsMobileCartOpen(false)} className="lg:hidden p-2 text-text-muted hover:text-text-main bg-gray-100 rounded-full">
             <X size={20} />
           </button>
         </div>
 
-        {/* 1. In-Cart Table Selector */}
+        {/* Table Selector */}
         <div className="px-4 md:px-6 py-2 border-b border-border-light shrink-0">
           <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">
-            Serving Destination
+            Order Destination
           </label>
           <select
             value={selectedTableId}
             onChange={(e) => setSelectedTableId(parseInt(e.target.value))}
             className="w-full p-2.5 bg-bg-main border border-border-light rounded-xl font-bold text-sm text-text-main outline-none focus:border-brand-orange cursor-pointer"
           >
-            <option value={0}>⚡ Walk-in (No Table)</option>
+            <option value={0}>⚡ Walk-in (Pay Now)</option>
             {tables.map(t => (
               <option key={t.id} value={t.id}>
                 Table {t.name} {t.status === 'occupied' ? `(Occupied - ${parseFloat(t.running_total).toFixed(2)} Nfk)` : '(Free)'}
@@ -328,30 +332,35 @@ export default function POS() {
         {/* Footer Actions */}
         <div className="p-4 md:p-6 bg-surface border-t border-border-light shrink-0">
           <div className="flex justify-between items-end mb-4">
-            <span className="text-text-muted font-medium text-base">Total</span>
+            <span className="text-text-muted font-medium text-base">Sub-Order Total</span>
             <span className="text-text-main font-extrabold text-2xl md:text-3xl">${subtotal.toFixed(2)}</span>
           </div>
 
           <div className="flex flex-col gap-2">
-            {/* If table is selected: Show Send to Table button */}
-            {selectedTableId > 0 && (
+            {selectedTableId > 0 ? (
+              // TABLE ORDER: Send to Kitchen and Table (CANNOT CHECKOUT DIRECTLY)
               <button
-                onClick={handleSendToTable}
-                className="w-full py-3.5 rounded-2xl bg-bg-main border border-border-light text-text-main font-bold text-base hover:bg-gray-100 flex items-center justify-center gap-2 transition-all active:scale-95 shadow-sm"
+                onClick={() => {
+                  if (items.length === 0) return toast.error(t('cart_empty'));
+                  setIsKitchenOrderModalOpen(true);
+                }}
+                className="w-full py-4 rounded-2xl bg-brand-orange text-white font-bold text-lg hover:bg-brand-orange-hover hover:shadow-lg hover:shadow-brand-orange/30 transition-all active:scale-95 flex items-center justify-center gap-2 shadow-md"
               >
-                <Coffee size={18} className="text-brand-orange" /> Send to {currentTableName}
+                <ChefHat size={22} /> Send Order & Print Tickets
+              </button>
+            ) : (
+              // WALK-IN: Instant Checkout & Print
+              <button
+                onClick={() => {
+                  if (items.length === 0) return toast.error(t('cart_empty'));
+                  setIsReceiptModalOpen(true);
+                }}
+                className="w-full py-4 rounded-2xl bg-brand-orange text-white font-bold text-lg hover:bg-brand-orange-hover hover:shadow-lg hover:shadow-brand-orange/30 transition-all active:scale-95 flex items-center justify-center gap-2 shadow-md"
+              >
+                <Printer size={20} /> Checkout & Pay
               </button>
             )}
 
-            {/* Checkout / Print Preview button */}
-            <button
-              onClick={handleCheckoutClick}
-              className="w-full py-4 rounded-2xl bg-brand-orange text-white font-bold text-lg hover:bg-brand-orange-hover hover:shadow-lg hover:shadow-brand-orange/30 transition-all active:scale-95 flex items-center justify-center gap-2"
-            >
-              <Printer size={20} /> Checkout
-            </button>
-
-            {/* Dedicated Clear Cart button */}
             <button
               onClick={clearCart}
               className="w-full py-2.5 rounded-xl text-text-muted hover:text-red-500 hover:bg-red-50 text-sm font-bold flex items-center justify-center gap-1.5 transition-colors mt-1"
@@ -362,7 +371,7 @@ export default function POS() {
         </div>
       </aside>
 
-      {/* Variant Selection Modal */}
+      {/* Variant Modal */}
       {selectedProductForVariant && (
         <VariantModal
           product={selectedProductForVariant}
@@ -375,18 +384,30 @@ export default function POS() {
         />
       )}
 
-      {/* Receipt Print Preview & Confirmation Modal */}
+      {/* Walk-in Checkout Modal */}
       <ReceiptPreviewModal
         isOpen={isReceiptModalOpen}
         onClose={() => setIsReceiptModalOpen(false)}
-        onConfirmPrint={handleConfirmPrintAndPay}
+        onConfirmPrint={handleConfirmWalkInSale}
         items={items}
         subtotal={subtotal}
         tax={tax}
         total={grandTotal}
+        tableName="Walk-in"
+        serverName={user?.username || 'Staff'}
+        loading={actionLoading}
+      />
+
+      {/* Table Sub-Order Dispatch Modal */}
+      <KitchenOrderPreviewModal
+        isOpen={isKitchenOrderModalOpen}
+        onClose={() => setIsKitchenOrderModalOpen(false)}
+        onConfirmSend={handleConfirmTableOrder}
+        items={items}
         tableName={currentTableName}
         serverName={user?.username || 'Staff'}
-        loading={checkoutLoading}
+        total={subtotal}
+        loading={actionLoading}
       />
 
     </div>

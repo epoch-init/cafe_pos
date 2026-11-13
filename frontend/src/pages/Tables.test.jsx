@@ -37,6 +37,7 @@ describe('Tables Page Component', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.spyOn(window, 'print').mockImplementation(() => { });
     useAuthStore.setState({
       user: { id: 10, username: 'cashier_bob', role: 'cashier' },
       token: 'valid.token',
@@ -48,7 +49,6 @@ describe('Tables Page Component', () => {
   it('fetches and renders tables and quick walk-in option', async () => {
     render(<Tables />);
 
-    // Use regex to match across <br/>
     expect(screen.getByText(/Quick/i)).toBeInTheDocument();
 
     await waitFor(() => {
@@ -83,8 +83,6 @@ describe('Tables Page Component', () => {
 
     expect(screen.getByText('Table 2')).toBeInTheDocument();
     expect(screen.getByText('cashier_bob')).toBeInTheDocument();
-
-    // There are 2 instances (on the table card in background and in the modal)
     expect(screen.getAllByText(/350\.00\s*Nfk/)).toHaveLength(2);
   });
 
@@ -94,7 +92,7 @@ describe('Tables Page Component', () => {
     await waitFor(() => screen.getByText('2'));
     fireEvent.click(screen.getByText('2'));
 
-    const addBtn = screen.getByRole('button', { name: /Add/i });
+    const addBtn = screen.getByRole('button', { name: /Add Round/i });
     expect(addBtn).not.toBeDisabled();
 
     fireEvent.click(addBtn);
@@ -111,13 +109,12 @@ describe('Tables Page Component', () => {
     await waitFor(() => screen.getByText('2'));
     fireEvent.click(screen.getByText('2'));
 
-    expect(screen.getByText(/Permission Denied/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Add/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Close & Pay/i })).toBeDisabled();
+    expect(screen.getByText(/Only the server who opened this tab/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Add Round/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Settle & Pay/i })).toBeDisabled();
   });
 
-  it('closes an occupied table when close button is clicked', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+  it('opens settlement modal and finalizes payment on submit', async () => {
     api.post.mockResolvedValueOnce({ data: { status: 'success' } });
 
     render(<Tables />);
@@ -125,12 +122,24 @@ describe('Tables Page Component', () => {
     await waitFor(() => screen.getByText('2'));
     fireEvent.click(screen.getByText('2'));
 
-    const closeBtn = screen.getByRole('button', { name: /Close & Pay/i });
-    fireEvent.click(closeBtn);
+    // 1. Open the payment settlement modal
+    const settleBtn = screen.getByRole('button', { name: /Settle & Pay/i });
+    fireEvent.click(settleBtn);
+
+    // 2. Verify settlement form is rendered
+    expect(screen.getByText('Settle Table 2')).toBeInTheDocument();
+    expect(screen.getByText('Total Bill Due:')).toBeInTheDocument();
+
+    // 3. Confirm settlement
+    const confirmBtn = screen.getByRole('button', { name: /Confirm Settle & Close/i });
+    fireEvent.click(confirmBtn);
 
     await waitFor(() => {
-      expect(api.post).toHaveBeenCalledWith('tables/2/close_table/');
-      expect(toast.success).toHaveBeenCalledWith('Table 2 closed successfully!');
+      expect(api.post).toHaveBeenCalledWith('tables/2/settle_payment/', {
+        payment_method: 'cash',
+        paid_amount: '350.00'
+      });
+      expect(toast.success).toHaveBeenCalledWith('Table 2 settled and closed!');
     });
   });
 });

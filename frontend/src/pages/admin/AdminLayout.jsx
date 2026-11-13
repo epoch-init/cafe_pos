@@ -1,11 +1,12 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { LayoutDashboard, Package, Tags, Grid2X2, Receipt, Users, CalendarDays, Wallet, FileBarChart } from 'lucide-react';
+import { LayoutDashboard, Package, Tags, Grid2X2, Receipt, Users, CalendarDays, Wallet, FileBarChart, ChefHat } from 'lucide-react';
 
 export default function AdminLayout() {
   const navItems = [
     { to: "/admin", icon: LayoutDashboard, label: "Dashboard", end: true },
     { to: "/admin/products", icon: Package, label: "Products" },
     { to: "/admin/categories", icon: Tags, label: "Categories" },
+    { to: "/admin/kitchens", icon: ChefHat, label: "Kitchens" }, // NEW
     { to: "/admin/floor", icon: Grid2X2, label: "Tables" },
     { to: "/admin/inventory", icon: Receipt, label: "Inventory" },
     { to: "/admin/hr", icon: Users, label: "HR" },

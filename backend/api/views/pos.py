@@ -1,22 +1,30 @@
 from rest_framework import viewsets
-from api.models import Category, Product, ProductVariant, InventoryItem, InventoryMapping
-from api.serializers import (CategorySerializer, ProductSerializer, 
-                            ProductVariantSerializer, InventoryItemSerializer, 
-                            InventoryMappingSerializer)
+from api.models import Category, Product, ProductVariant, InventoryItem, InventoryMapping, Kitchen
+from api.serializers.pos import (CategorySerializer, ProductSerializer, 
+                                ProductVariantSerializer, InventoryItemSerializer, 
+                                InventoryMappingSerializer, KitchenSerializer)
 from api.permissions import IsCashierOrAdmin, IsAdminUserRole
+
+class KitchenViewSet(viewsets.ModelViewSet):
+    queryset = Kitchen.objects.all().order_by('name')
+    serializer_class = KitchenSerializer
+
+    def get_permissions(self):
+        if self.action in ['list', 'retrieve']:
+            return [IsCashierOrAdmin()]
+        return [IsAdminUserRole()]
 
 class CategoryViewSet(viewsets.ModelViewSet):
     queryset = Category.objects.all().order_by('sort_order')
     serializer_class = CategorySerializer
     
     def get_permissions(self):
-        # Anyone logged in can read, only admin can write
         if self.action in ['list', 'retrieve']:
             return [IsCashierOrAdmin()]
         return [IsAdminUserRole()]
 
 class ProductViewSet(viewsets.ModelViewSet):
-    queryset = Product.objects.all().select_related('category').prefetch_related('variants')
+    queryset = Product.objects.all().select_related('category', 'kitchen').prefetch_related('variants')
     serializer_class = ProductSerializer
 
     def get_permissions(self):
