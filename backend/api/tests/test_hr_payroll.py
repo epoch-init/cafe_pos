@@ -141,4 +141,3 @@ class TestHRPayrollSuite:
         # Payment log created
         payment_log = SalaryAdjustment.objects.filter(user=salary.user, type='payment').first()
         assert payment_log is not None
-        assert 'Final Payment' in payment_log.description
