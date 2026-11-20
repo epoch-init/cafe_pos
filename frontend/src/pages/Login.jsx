@@ -8,12 +8,10 @@ import {
   ShieldCheck,
   Sparkles,
   UtensilsCrossed,
-  Coffee,
   UserCheck,
   Layers,
   Sun,
-  Moon,
-  ChefHat
+  Moon
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
@@ -108,12 +106,11 @@ export default function Login() {
 
   const getInitials = (name) => (name || 'U').substring(0, 2).toUpperCase();
 
+  // Strictly the 4 user classes
   const roleConfigs = {
     admin: { label: 'Admin', icon: ShieldCheck, color: 'text-amber-500', border: 'border-amber-500/30', bg: 'bg-amber-500/10' },
     manager: { label: 'Manager', icon: Sparkles, color: 'text-orange-500', border: 'border-orange-500/30', bg: 'bg-orange-500/10' },
     waitstaff: { label: 'Waitstaff', icon: UtensilsCrossed, color: 'text-emerald-500', border: 'border-emerald-500/30', bg: 'bg-emerald-500/10' },
-    server: { label: 'Server', icon: Coffee, color: 'text-teal-500', border: 'border-teal-500/30', bg: 'bg-teal-500/10' },
-    kitchen: { label: 'Kitchen', icon: ChefHat, color: 'text-rose-500', border: 'border-rose-500/30', bg: 'bg-rose-500/10' },
     cashier: { label: 'Cashier', icon: UserCheck, color: 'text-sky-500', border: 'border-sky-500/30', bg: 'bg-sky-500/10' }
   };
 
@@ -158,51 +155,60 @@ export default function Login() {
   return (
     <div className={`relative h-[100dvh] w-screen overflow-hidden flex flex-col items-center justify-between p-3 sm:p-6 md:p-8 select-none transition-colors duration-300 ${isDark ? 'bg-[#090807] text-stone-100' : 'bg-slate-100 text-stone-800'}`}>
 
-      {/* Background Decor Layer */}
-      {isDark ? (
+      {/* ====================================================================
+          FULL BACKGROUND IMAGE (Entire Page)
+          ==================================================================== */}
+      <div
+        className="absolute inset-0 bg-cover bg-center transition-all opacity-30 duration-700 pointer-events-none scale-105"
+        style={{ backgroundImage: `url('/background.jpg')` }}
+      />
+
+      {/* ====================================================================
+          DIMMING OVERLAY (Reduces glare for bar / low-light environments)
+          ==================================================================== */}
+      <div
+        className={`absolute inset-0 pointer-events-none transition-colors duration-500 ${isDark
+            ? 'bg-gradient-to-b from-black/85 via-black/75 to-black/90 backdrop-blur-[1px]'
+            : 'bg-gradient-to-b from-slate-950/70 via-slate-900/60 to-slate-950/75 backdrop-blur-[1px]'
+          }`}
+      />
+
+      {/* Ambient Radial Glows */}
+      {isDark && (
         <>
-          <div className="absolute inset-0 flex items-center justify-center pointer-events-none overflow-hidden opacity-10">
-            <div className="w-[750px] h-[750px] rounded-full border border-dashed border-amber-500/40 animate-dial-slow" />
-            <div className="absolute w-[540px] h-[540px] rounded-full border border-dotted border-stone-400/30 animate-dial-reverse" />
-          </div>
-          <div className="absolute top-1/4 left-0 right-0 h-[1.5px] bg-gradient-to-r from-transparent via-amber-500/30 to-transparent pointer-events-none animate-anamorphic" />
-          <div className="absolute -top-32 -left-32 w-80 sm:w-[480px] h-80 sm:h-[480px] bg-amber-600/10 rounded-full blur-[140px] pointer-events-none animate-ambient" />
-        </>
-      ) : (
-        <>
-          <div className="absolute -top-32 -left-32 w-80 sm:w-[480px] h-80 sm:h-[480px] bg-orange-200/40 rounded-full blur-[140px] pointer-events-none" />
-          <div className="absolute -bottom-32 -right-32 w-80 sm:w-[480px] h-80 sm:h-[480px] bg-amber-100/60 rounded-full blur-[140px] pointer-events-none" />
+          <div className="absolute -top-32 -left-32 w-80 sm:w-[480px] h-80 sm:h-[480px] bg-amber-600/15 rounded-full blur-[140px] pointer-events-none animate-ambient" />
+          <div className="absolute -bottom-32 -right-32 w-80 sm:w-[480px] h-80 sm:h-[480px] bg-orange-700/10 rounded-full blur-[140px] pointer-events-none animate-ambient" />
         </>
       )}
 
-      {/* Top Status & Controls Header */}
+      {/* Header Bar */}
       <header className="relative z-20 w-full max-w-6xl flex items-center justify-between py-1.5 shrink-0 px-2">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-orange to-amber-700 flex items-center justify-center font-serif font-extrabold text-white text-lg shadow-md border border-brand-orange/30">
             LP
           </div>
           <div>
-            <div className="font-bold text-sm tracking-wide flex items-center gap-2">
-              LODI POS <span className="text-[9px] text-brand-orange font-mono tracking-widest px-1.5 py-0.5 rounded bg-brand-orange-light border border-brand-orange/25">SYSTEM</span>
+            <div className="font-bold text-sm tracking-wide flex items-center gap-2 text-white">
+              LODI POS <span className="text-[9px] text-brand-orange font-mono tracking-widest px-1.5 py-0.5 rounded bg-brand-orange-light border border-brand-orange/25">TERMINAL</span>
             </div>
-            <div className="text-[10px] text-text-muted tracking-wider font-mono flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> RESTAURANT & CAFE TERMINAL
+            <div className="text-[10px] text-stone-300 tracking-wider font-mono flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> OFFLINE ACCESS ACTIVE
             </div>
           </div>
         </div>
 
-        {/* Right Status + Light/Dark Switcher */}
+        {/* Header Right: Clock + Light/Dark Switcher */}
         <div className="flex items-center gap-2 sm:gap-3">
           <button
             type="button"
             onClick={toggleTheme}
-            className={`p-2 rounded-xl transition-all border ${isDark ? 'bg-stone-900 border-white/10 text-amber-300 hover:bg-stone-800' : 'bg-white border-slate-200 text-stone-700 hover:bg-slate-50 shadow-sm'}`}
+            className={`p-2 rounded-xl transition-all border ${isDark ? 'bg-stone-900/90 border-white/10 text-amber-300 hover:bg-stone-800' : 'bg-white/90 border-slate-200 text-stone-700 hover:bg-white shadow-sm'}`}
             title="Toggle Light / Dark Mode"
           >
             {isDark ? <Sun size={16} /> : <Moon size={16} />}
           </button>
 
-          <div className={`px-3 sm:px-4 py-1.5 rounded-full text-xs font-mono flex items-center gap-2 border ${isDark ? 'bg-stone-900/90 border-white/10 text-stone-300' : 'bg-white border-slate-200 text-stone-600 shadow-sm'}`}>
+          <div className={`px-3 sm:px-4 py-1.5 rounded-full text-xs font-mono flex items-center gap-2 border ${isDark ? 'bg-stone-900/90 border-white/10 text-stone-300' : 'bg-white/90 border-slate-200 text-stone-700 shadow-sm'}`}>
             <Clock size={13} className="text-brand-orange" />
             <span className="hidden sm:inline">{currentTime.toLocaleDateString([], { month: 'short', day: 'numeric', weekday: 'short' })}</span>
             <span className="hidden sm:inline opacity-40">|</span>
@@ -213,20 +219,20 @@ export default function Login() {
         </div>
       </header>
 
-      {/* Main Roster Deck / PIN Safe */}
+      {/* Main Glass Card sitting on top of the dimmed image */}
       <main className="relative z-20 my-auto w-full max-w-5xl flex flex-col items-center justify-center py-2 sm:py-4">
 
         {!selectedUser ? (
           /* SCREEN A: STAFF ROSTER DECK */
-          <div className={`w-full rounded-[2rem] sm:rounded-[2.5rem] p-5 sm:p-8 md:p-10 scale-in-vault flex flex-col border ${isDark ? 'glass-vault border-white/10' : 'bg-white/95 border-slate-200/90 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.06)] backdrop-blur-xl'}`}>
+          <div className={`w-full rounded-[2rem] sm:rounded-[2.5rem] p-5 sm:p-8 md:p-10 scale-in-vault flex flex-col border ${isDark ? 'glass-vault border-white/10 shadow-[0_30px_100px_rgba(0,0,0,0.9)]' : 'bg-white/95 border-slate-200/90 shadow-[0_25px_80px_rgba(0,0,0,0.45)] backdrop-blur-xl'}`}>
 
             {/* Header & Search HUD */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6 shrink-0">
               <div>
                 <h1 className="text-2xl sm:text-3xl font-bold tracking-wide">
-                  Staff Deployment Deck
+                  Staff Sign In
                 </h1>
-                <p className="text-xs text-text-muted font-mono mt-0.5">SELECT PROFILE FOR SYSTEM CLEARANCE</p>
+                <p className="text-xs text-text-muted font-mono mt-0.5">SELECT PROFILE TO LOG IN</p>
               </div>
 
               <div className="relative w-full md:w-72">
@@ -245,13 +251,11 @@ export default function Login() {
               </div>
             </div>
 
-            {/* Role Filter Pills */}
+            {/* Role Filter: Strictly 4 User Classes */}
             <div className="flex items-center gap-2 overflow-x-auto pb-3 mb-4 shrink-0 hide-scrollbar border-b border-border-light">
               {[
                 { id: 'all', label: 'All Personnel', icon: Layers },
                 { id: 'waitstaff', label: 'Waitstaff', icon: UtensilsCrossed },
-                { id: 'server', label: 'Server', icon: Coffee },
-                { id: 'kitchen', label: 'Kitchen', icon: ChefHat },
                 { id: 'cashier', label: 'Cashier', icon: UserCheck },
                 { id: 'manager', label: 'Manager', icon: Sparkles },
                 { id: 'admin', label: 'Admin', icon: ShieldCheck }
@@ -281,7 +285,7 @@ export default function Login() {
               })}
             </div>
 
-            {/* Dynamic Staff Grid */}
+            {/* Staff Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 max-h-[48dvh] sm:max-h-[52dvh] overflow-y-auto pr-1">
               {filteredUsers.map(u => (
                 <button
@@ -325,7 +329,7 @@ export default function Login() {
 
           </div>
         ) : (
-          /* SCREEN B: PIN PAD */
+          /* SCREEN B: PIN SAFE */
           <div className={`w-full max-w-sm rounded-[2.5rem] p-6 sm:p-8 shadow-2xl scale-in-vault relative flex flex-col border ${isDark ? 'glass-vault border-brand-orange/30' : 'bg-white border-slate-200'}`}>
 
             <button
@@ -406,7 +410,7 @@ export default function Login() {
       </main>
 
       {/* Footer */}
-      <footer className="relative z-20 w-full max-w-5xl flex items-center justify-between text-[10px] text-text-muted font-mono tracking-widest py-1 px-2 border-t border-border-light">
+      <footer className="relative z-20 w-full max-w-5xl flex items-center justify-between text-[10px] text-stone-300 font-mono tracking-widest py-1 px-2 border-t border-white/10">
         <div>LODI POS ARCHITECTURE</div>
         <div className="hidden sm:inline">HOSPITALITY MANAGEMENT SYSTEM</div>
         <div>UNIVERSAL TERMINAL</div>

@@ -38,11 +38,12 @@ class TestPermissionsSuite:
         request.user = None
         assert perm.has_permission(request, None) is False
 
-        for role in ['cashier', 'waitstaff', 'server', 'manager', 'admin']:
+        # Strictly the 4 valid user classes
+        for role in ['cashier', 'waitstaff', 'manager', 'admin']:
             staff = User.objects.create_user(username=f'u_{role}', role=role)
             request.user = staff
             assert perm.has_permission(request, None) is True
 
-        intruder = User.objects.create_user(username='guest', role='customer')
+        intruder = User.objects.create_user(username='guest', role='other')
         request.user = intruder
         assert perm.has_permission(request, None) is False

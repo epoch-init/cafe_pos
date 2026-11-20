@@ -255,7 +255,7 @@ export default function HR() {
         </div>
       )}
 
-      {/* Onboard Modal */}
+      {/* Onboard Modal - ONLY the 4 allowed classes */}
       {showModal && (
         <div className="fixed inset-0 bg-text-main/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-surface p-6 sm:p-8 rounded-2xl w-full max-w-md shadow-2xl border border-border-light scale-in-center">
@@ -269,9 +269,7 @@ export default function HR() {
                 <label className="text-sm font-bold text-text-muted mb-1 block">Role</label>
                 <select required value={formData.role} onChange={e => setFormData({ ...formData, role: e.target.value })} className="w-full p-3 bg-bg-main border border-border-light rounded-xl outline-none focus:border-brand-orange text-text-main shadow-sm">
                   <option value="waitstaff">Waitstaff</option>
-                  <option value="server">Server</option>
                   <option value="cashier">Cashier</option>
-                  <option value="kitchen">Kitchen Staff</option>
                   <option value="manager">Manager</option>
                   <option value="admin">Admin</option>
                 </select>

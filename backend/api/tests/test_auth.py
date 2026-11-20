@@ -21,7 +21,7 @@ def users_fixture():
     waitstaff.save()
 
     disabled_staff = User.objects.create_user(username='inactive_ian', password='password123', pin='0000')
-    disabled_staff.role = 'server'
+    disabled_staff.role = 'cashier'
     disabled_staff.is_active_user = False
     disabled_staff.save()
 

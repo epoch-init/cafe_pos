@@ -6,10 +6,8 @@ class User(AbstractUser):
     ROLE_CHOICES = (
         ('admin', 'Admin'),
         ('manager', 'Manager'),
-        ('cashier', 'Cashier'),
         ('waitstaff', 'Waitstaff'),
-        ('server', 'Server'),
-        ('kitchen', 'Kitchen Staff'),
+        ('cashier', 'Cashier'),
     )
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='cashier')
     pin = models.CharField(max_length=4, default='1234')
@@ -32,7 +30,7 @@ class AccountingDay(models.Model):
         return f"Shift #{self.id} - {'Active' if self.active_status else 'Closed'}"
 
 class Kitchen(models.Model):
-    name = models.CharField(max_length=100) # e.g. Kitchen, Beverage Station, Grill, Bakery
+    name = models.CharField(max_length=100)
     printer_target = models.CharField(max_length=255, blank=True, null=True, default='')
     active = models.BooleanField(default=True)
 
@@ -56,7 +54,7 @@ class Product(models.Model):
     price = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     cost_price = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     stock_quantity = models.DecimalField(max_digits=12, decimal_places=4, default=0.0000)
-    shots_per_unit = models.DecimalField(max_digits=10, decimal_places=2, default=1.00) # Unit portions (e.g. servings per bottle, kg, or pack)
+    shots_per_unit = models.DecimalField(max_digits=10, decimal_places=2, default=1.00)
     low_stock_threshold = models.DecimalField(max_digits=10, decimal_places=2, default=5.00)
     active = models.BooleanField(default=True)
     image = models.ImageField(upload_to='products/', blank=True, null=True)
@@ -150,7 +148,7 @@ class Expense(models.Model):
     voided = models.BooleanField(default=False)
 
 class Salary(models.Model):
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='salary')
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='salary', null=True)
     base_salary = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     join_date = models.DateField(default=timezone.now)
     pay_day = models.IntegerField(default=30)
@@ -163,7 +161,7 @@ class SalaryAdjustment(models.Model):
         ('bonus', 'Bonus'),
         ('payment', 'Payment'),
     )
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='adjustments')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='adjustments', null=True)
     adjustment_date = models.DateTimeField(default=timezone.now)
     type = models.CharField(max_length=20, choices=ADJUSTMENT_TYPES)
     amount = models.DecimalField(max_digits=10, decimal_places=2)

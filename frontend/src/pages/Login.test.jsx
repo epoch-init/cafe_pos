@@ -25,13 +25,12 @@ vi.mock('../lib/axios', () => ({
   },
 }));
 
-describe('Login Page (Generic Hospitality with Light Mode & Waitstaff)', () => {
+describe('Login Page (Generic Hospitality with Light Mode & 4 Roles)', () => {
   const mockUsers = [
     { id: 1, username: 'admin_boss', role: 'admin' },
     { id: 2, username: 'waitstaff_bob', role: 'waitstaff' },
-    { id: 3, username: 'server_sally', role: 'server' },
-    { id: 4, username: 'cashier_charlie', role: 'cashier' },
-    { id: 5, username: 'manager_mary', role: 'manager' },
+    { id: 3, username: 'cashier_charlie', role: 'cashier' },
+    { id: 4, username: 'manager_mary', role: 'manager' },
   ];
 
   beforeEach(() => {
@@ -49,13 +48,14 @@ describe('Login Page (Generic Hospitality with Light Mode & Waitstaff)', () => {
     render(<Login />);
 
     expect(screen.getByText(/LODI POS/i)).toBeInTheDocument();
-    expect(screen.getByText(/Staff Deployment Deck/i)).toBeInTheDocument();
+    expect(screen.getByText(/Staff Sign In/i)).toBeInTheDocument();
 
     await waitFor(() => {
       expect(api.get).toHaveBeenCalledWith('auth/public-users/');
       expect(screen.getByText('admin_boss')).toBeInTheDocument();
       expect(screen.getByText('waitstaff_bob')).toBeInTheDocument();
-      expect(screen.getByText('server_sally')).toBeInTheDocument();
+      expect(screen.getByText('cashier_charlie')).toBeInTheDocument();
+      expect(screen.getByText('manager_mary')).toBeInTheDocument();
     });
   });
 
@@ -89,9 +89,9 @@ describe('Login Page (Generic Hospitality with Light Mode & Waitstaff)', () => {
     await waitFor(() => screen.getByText('admin_boss'));
 
     const searchInput = screen.getByPlaceholderText(/Find staff/i);
-    fireEvent.change(searchInput, { target: { value: 'sally' } });
+    fireEvent.change(searchInput, { target: { value: 'charlie' } });
 
-    expect(screen.getByText('server_sally')).toBeInTheDocument();
+    expect(screen.getByText('cashier_charlie')).toBeInTheDocument();
     expect(screen.queryByText('admin_boss')).not.toBeInTheDocument();
   });
 
@@ -114,7 +114,7 @@ describe('Login Page (Generic Hospitality with Light Mode & Waitstaff)', () => {
     const backBtn = screen.getByTitle('Change Account');
     fireEvent.click(backBtn);
 
-    expect(screen.getByText('Staff Deployment Deck')).toBeInTheDocument();
+    expect(screen.getByText('Staff Sign In')).toBeInTheDocument();
   });
 
   it('enters digits via virtual keypad and auto-submits on 4 digits (Success)', async () => {
@@ -178,6 +178,6 @@ describe('Login Page (Generic Hospitality with Light Mode & Waitstaff)', () => {
     fireEvent.keyDown(window, { key: 'c' });
     fireEvent.keyDown(window, { key: 'Escape' });
 
-    expect(screen.getByText('Staff Deployment Deck')).toBeInTheDocument();
+    expect(screen.getByText('Staff Sign In')).toBeInTheDocument();
   });
 });

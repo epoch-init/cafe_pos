@@ -7,29 +7,20 @@ from api.models import (
     Expense, Salary, SalaryAdjustment, Log
 )
 
-# ==============================================================================
-# SITE BRANDING
-# ==============================================================================
-admin.site.site_header = "🍸 Bar Lodi POS — Admin Center"
-admin.site.site_title = "Bar Lodi POS Admin"
+admin.site.site_header = "🍸 Lodi POS — Admin Center"
+admin.site.site_title = "Lodi POS Admin"
 admin.site.index_title = "Back-Office Administration"
 
-
-# ==============================================================================
-# INLINES
-# ==============================================================================
 class ProductVariantInline(admin.TabularInline):
     model = ProductVariant
     extra = 1
     fields = ('variant_name', 'variant_price', 'shots_per_variant')
-
 
 class InventoryMappingInline(admin.TabularInline):
     model = InventoryMapping
     extra = 1
     fields = ('inventory_item', 'consumption_rate')
     autocomplete_fields = ('inventory_item',)
-
 
 class SaleItemInline(admin.TabularInline):
     model = SaleItem
@@ -40,13 +31,11 @@ class SaleItemInline(admin.TabularInline):
     def has_add_permission(self, request, obj=None):
         return False
 
-
 class SalaryInline(admin.StackedInline):
     model = Salary
     can_delete = False
     extra = 0
     fields = ('base_salary', 'join_date', 'pay_day', ('current_debt', 'current_bonus'))
-
 
 class SalaryAdjustmentInline(admin.TabularInline):
     model = SalaryAdjustment
@@ -57,10 +46,6 @@ class SalaryAdjustmentInline(admin.TabularInline):
     def has_add_permission(self, request, obj=None):
         return False
 
-
-# ==============================================================================
-# USER & STAFF ADMIN
-# ==============================================================================
 @admin.register(User)
 class CustomUserAdmin(UserAdmin):
     inlines = [SalaryInline, SalaryAdjustmentInline]
@@ -71,7 +56,7 @@ class CustomUserAdmin(UserAdmin):
     fieldsets = UserAdmin.fieldsets + (
         ('POS & Role Configuration', {
             'fields': ('role', 'pin', 'is_active_user'),
-            'description': 'Configure employee role and 4-digit PIN for touch POS login.'
+            'description': 'Configure staff role (admin, manager, waitstaff, cashier) and 4-digit PIN.'
         }),
     )
 
@@ -86,9 +71,8 @@ class CustomUserAdmin(UserAdmin):
         colors = {
             'admin': 'background:#fee2e2;color:#991b1b;border:1px solid #f87171;',
             'manager': 'background:#ffedd5;color:#9a3412;border:1px solid #fb923c;',
-            'bartender': 'background:#e0e7ff;color:#3730a3;border:1px solid #818cf8;',
-            'server': 'background:#f3e8ff;color:#6b21a8;border:1px solid #c084fc;',
-            'cashier': 'background:#dcfce7;color:#166534;border:1px solid #4ade80;',
+            'waitstaff': 'background:#dcfce7;color:#166534;border:1px solid #4ade80;',
+            'cashier': 'background:#e0e7ff;color:#3730a3;border:1px solid #818cf8;',
         }
         style = colors.get(obj.role, 'background:#f3f4f6;color:#374151;')
         return format_html(
@@ -102,10 +86,6 @@ class CustomUserAdmin(UserAdmin):
             return format_html('<span style="color:#15803d;font-weight:bold;">● Active</span>')
         return format_html('<span style="color:#b91c1c;font-weight:bold;">○ Disabled</span>')
 
-
-# ==============================================================================
-# MENU & PRODUCT ADMIN
-# ==============================================================================
 @admin.register(Category)
 class CategoryAdmin(admin.ModelAdmin):
     list_display = ('name', 'name_ti', 'sort_order', 'status_badge')
@@ -119,7 +99,6 @@ class CategoryAdmin(admin.ModelAdmin):
             return format_html('<span style="background:#dcfce7;color:#15803d;padding:2px 8px;border-radius:10px;font-weight:bold;font-size:11px;">Active</span>')
         return format_html('<span style="background:#fee2e2;color:#b91c1c;padding:2px 8px;border-radius:10px;font-weight:bold;font-size:11px;">Hidden</span>')
 
-
 @admin.register(Kitchen)
 class KitchenAdmin(admin.ModelAdmin):
     list_display = ('name', 'printer_target', 'status_badge')
@@ -131,7 +110,6 @@ class KitchenAdmin(admin.ModelAdmin):
         if obj.active:
             return format_html('<span style="color:#15803d;font-weight:bold;">Active</span>')
         return format_html('<span style="color:#b91c1c;font-weight:bold;">Disabled</span>')
-
 
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
@@ -151,7 +129,6 @@ class ProductAdmin(admin.ModelAdmin):
         }),
         ('Inventory & Unit Conversion', {
             'fields': (('stock_quantity', 'low_stock_threshold'), 'shots_per_unit'),
-            'description': 'Define base bottle stock and how many shots are in one full unit.'
         }),
     )
 
@@ -181,10 +158,6 @@ class ProductAdmin(admin.ModelAdmin):
             return format_html('<span style="color:#15803d;font-weight:bold;">✓</span>')
         return format_html('<span style="color:#b91c1c;font-weight:bold;">✗</span>')
 
-
-# ==============================================================================
-# INVENTORY ADMIN
-# ==============================================================================
 @admin.register(InventoryItem)
 class InventoryItemAdmin(admin.ModelAdmin):
     list_display = ('item_name', 'category', 'stock_quantity', 'unit_cost_display')
@@ -195,10 +168,6 @@ class InventoryItemAdmin(admin.ModelAdmin):
     def unit_cost_display(self, obj):
         return f"{obj.unit_cost:.2f} Nfk"
 
-
-# ==============================================================================
-# FLOOR & TABLE ADMIN
-# ==============================================================================
 @admin.register(Table)
 class TableAdmin(admin.ModelAdmin):
     list_display = ('name', 'status_badge', 'running_total_display', 'opener_user', 'last_update')
@@ -214,7 +183,6 @@ class TableAdmin(admin.ModelAdmin):
     @admin.display(description="Running Total")
     def running_total_display(self, obj):
         return f"{obj.running_total:.2f} Nfk"
-
 
 @admin.register(TableOrder)
 class TableOrderAdmin(admin.ModelAdmin):
@@ -232,10 +200,6 @@ class TableOrderAdmin(admin.ModelAdmin):
             return format_html('<span style="color:#ea580c;font-weight:bold;">● Active Round</span>')
         return format_html('<span style="color:#6b7280;">Closed</span>')
 
-
-# ==============================================================================
-# SALES & BILLING ADMIN
-# ==============================================================================
 @admin.register(Sale)
 class SaleAdmin(admin.ModelAdmin):
     inlines = [SaleItemInline]
@@ -261,10 +225,6 @@ class SaleAdmin(admin.ModelAdmin):
             return format_html('<span style="background:#fee2e2;color:#991b1b;padding:2px 8px;border-radius:10px;font-weight:bold;font-size:11px;">VOIDED</span>')
         return format_html('<span style="color:#15803d;font-weight:bold;">Valid</span>')
 
-
-# ==============================================================================
-# ACCOUNTING & EXPENSES ADMIN
-# ==============================================================================
 @admin.register(AccountingDay)
 class AccountingDayAdmin(admin.ModelAdmin):
     list_display = ('id', 'datetime_opened', 'datetime_closed', 'status_badge', 'z_report_badge')
@@ -282,7 +242,6 @@ class AccountingDayAdmin(admin.ModelAdmin):
             return format_html('<span style="color:#15803d;font-weight:bold;">✓ Printed</span>')
         return format_html('<span style="color:#6b7280;">—</span>')
 
-
 @admin.register(Expense)
 class ExpenseAdmin(admin.ModelAdmin):
     list_display = ('expense_date', 'description', 'category', 'amount_display', 'payment_method', 'created_by', 'status_badge')
@@ -299,10 +258,6 @@ class ExpenseAdmin(admin.ModelAdmin):
             return format_html('<span style="color:#b91c1c;font-weight:bold;">Voided</span>')
         return format_html('<span style="color:#15803d;font-weight:bold;">Active</span>')
 
-
-# ==============================================================================
-# SALARIES & AUDIT LOGS
-# ==============================================================================
 @admin.register(Salary)
 class SalaryAdmin(admin.ModelAdmin):
     list_display = ('user', 'base_salary_display', 'join_date', 'pay_day', 'debt_display', 'bonus_display')
@@ -319,7 +274,6 @@ class SalaryAdmin(admin.ModelAdmin):
     @admin.display(description="Current Bonus")
     def bonus_display(self, obj):
         return format_html('<span style="color:#15803d;font-weight:bold;">+{} Nfk</span>', f"{obj.current_bonus:.2f}")
-
 
 @admin.register(SalaryAdjustment)
 class SalaryAdjustmentAdmin(admin.ModelAdmin):
@@ -344,7 +298,6 @@ class SalaryAdjustmentAdmin(admin.ModelAdmin):
     def amount_display(self, obj):
         return f"{obj.amount:.2f} Nfk"
 
-
 @admin.register(Log)
 class LogAdmin(admin.ModelAdmin):
     list_display = ('created_at', 'user', 'action', 'meta_preview')
@@ -360,7 +313,6 @@ class LogAdmin(admin.ModelAdmin):
         if not obj.meta:
             return "—"
         return obj.meta[:80] + ("..." if len(obj.meta) > 80 else "")
-
 
 @admin.register(Setting)
 class SettingAdmin(admin.ModelAdmin):

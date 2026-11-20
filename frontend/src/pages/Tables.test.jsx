@@ -101,7 +101,7 @@ describe('Tables Page Component', () => {
 
   it('blocks non-opener non-admin from modifying tab', async () => {
     useAuthStore.setState({
-      user: { id: 99, username: 'server_sally', role: 'server' },
+      user: { id: 99, username: 'waitstaff_sally', role: 'waitstaff' },
     });
 
     render(<Tables />);
@@ -122,15 +122,12 @@ describe('Tables Page Component', () => {
     await waitFor(() => screen.getByText('2'));
     fireEvent.click(screen.getByText('2'));
 
-    // 1. Open the payment settlement modal
     const settleBtn = screen.getByRole('button', { name: /Settle & Pay/i });
     fireEvent.click(settleBtn);
 
-    // 2. Verify settlement form is rendered
     expect(screen.getByText('Settle Table 2')).toBeInTheDocument();
     expect(screen.getByText('Total Bill Due:')).toBeInTheDocument();
 
-    // 3. Confirm settlement
     const confirmBtn = screen.getByRole('button', { name: /Confirm Settle & Close/i });
     fireEvent.click(confirmBtn);
 
