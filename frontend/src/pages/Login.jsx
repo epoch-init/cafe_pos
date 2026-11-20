@@ -11,12 +11,16 @@ import {
   UserCheck,
   Layers,
   Sun,
-  Moon
+  Moon,
+  KeyRound,
+  X,
+  LogIn
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
 import useAuthStore from '../store/authStore';
 import useThemeStore from '../store/themeStore';
+import useVenueStore from '../store/venueStore';
 
 export default function Login() {
   const [users, setUsers] = useState([]);
@@ -25,8 +29,16 @@ export default function Login() {
   const [selectedUser, setSelectedUser] = useState(null);
   const [pin, setPin] = useState('');
   const [currentTime, setCurrentTime] = useState(new Date());
+
+  // Super-Admin Alphanumeric Modal
+  const [isSuperAdminModalOpen, setIsSuperAdminModalOpen] = useState(false);
+  const [superUsername, setSuperUsername] = useState('');
+  const [superPassword, setSuperPassword] = useState('');
+  const [superLoading, setSuperLoading] = useState(false);
+
   const login = useAuthStore((state) => state.login);
   const { theme, toggleTheme, initTheme } = useThemeStore();
+  const venueName = useVenueStore((state) => state.venueName);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -46,6 +58,8 @@ export default function Login() {
 
   useEffect(() => {
     const handleKeyDown = (e) => {
+      if (isSuperAdminModalOpen) return;
+
       if (!selectedUser) {
         if (e.key === '/') {
           e.preventDefault();
@@ -70,7 +84,7 @@ export default function Login() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedUser]);
+  }, [selectedUser, isSuperAdminModalOpen]);
 
   useEffect(() => {
     if (pin.length === 4 && selectedUser) {
@@ -104,9 +118,27 @@ export default function Login() {
     }
   };
 
+  const handleSuperAdminLogin = async (e) => {
+    e.preventDefault();
+    setSuperLoading(true);
+    try {
+      const res = await api.post('auth/login/', {
+        username: superUsername.trim(),
+        password: superPassword
+      });
+      login(res.data.access);
+      localStorage.setItem('refresh_token', res.data.refresh);
+      toast.success(`Master Session Authorized: ${superUsername}`);
+      navigate('/');
+    } catch (err) {
+      toast.error('Invalid Super-Admin credentials');
+    } finally {
+      setSuperLoading(false);
+    }
+  };
+
   const getInitials = (name) => (name || 'U').substring(0, 2).toUpperCase();
 
-  // Strictly the 4 user classes
   const roleConfigs = {
     admin: { label: 'Admin', icon: ShieldCheck, color: 'text-amber-500', border: 'border-amber-500/30', bg: 'bg-amber-500/10' },
     manager: { label: 'Manager', icon: Sparkles, color: 'text-orange-500', border: 'border-orange-500/30', bg: 'bg-orange-500/10' },
@@ -155,17 +187,13 @@ export default function Login() {
   return (
     <div className={`relative h-[100dvh] w-screen overflow-hidden flex flex-col items-center justify-between p-3 sm:p-6 md:p-8 select-none transition-colors duration-300 ${isDark ? 'bg-[#090807] text-stone-100' : 'bg-slate-100 text-stone-800'}`}>
 
-      {/* ====================================================================
-          FULL BACKGROUND IMAGE (Entire Page)
-          ==================================================================== */}
+      {/* Background Image Layer */}
       <div
-        className="absolute inset-0 bg-cover bg-center transition-all opacity-30 duration-700 pointer-events-none scale-105"
-        style={{ backgroundImage: `url('/background.jpg')` }}
+        className="absolute inset-0 bg-cover bg-center transition-all duration-700 pointer-events-none scale-105"
+        style={{ backgroundImage: `url('/screen/1.png')` }}
       />
 
-      {/* ====================================================================
-          DIMMING OVERLAY (Reduces glare for bar / low-light environments)
-          ==================================================================== */}
+      {/* Dimming Overlay to prevent glare */}
       <div
         className={`absolute inset-0 pointer-events-none transition-colors duration-500 ${isDark
             ? 'bg-gradient-to-b from-black/85 via-black/75 to-black/90 backdrop-blur-[1px]'
@@ -173,23 +201,15 @@ export default function Login() {
           }`}
       />
 
-      {/* Ambient Radial Glows */}
-      {isDark && (
-        <>
-          <div className="absolute -top-32 -left-32 w-80 sm:w-[480px] h-80 sm:h-[480px] bg-amber-600/15 rounded-full blur-[140px] pointer-events-none animate-ambient" />
-          <div className="absolute -bottom-32 -right-32 w-80 sm:w-[480px] h-80 sm:h-[480px] bg-orange-700/10 rounded-full blur-[140px] pointer-events-none animate-ambient" />
-        </>
-      )}
-
-      {/* Header Bar */}
+      {/* Top Header */}
       <header className="relative z-20 w-full max-w-6xl flex items-center justify-between py-1.5 shrink-0 px-2">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-orange to-amber-700 flex items-center justify-center font-serif font-extrabold text-white text-lg shadow-md border border-brand-orange/30">
-            LP
+            {venueName.substring(0, 2).toUpperCase()}
           </div>
           <div>
             <div className="font-bold text-sm tracking-wide flex items-center gap-2 text-white">
-              LODI POS <span className="text-[9px] text-brand-orange font-mono tracking-widest px-1.5 py-0.5 rounded bg-brand-orange-light border border-brand-orange/25">TERMINAL</span>
+              {venueName.toUpperCase()} <span className="text-[9px] text-brand-orange font-mono tracking-widest px-1.5 py-0.5 rounded bg-brand-orange-light border border-brand-orange/25">TERMINAL</span>
             </div>
             <div className="text-[10px] text-stone-300 tracking-wider font-mono flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> OFFLINE ACCESS ACTIVE
@@ -197,7 +217,6 @@ export default function Login() {
           </div>
         </div>
 
-        {/* Header Right: Clock + Light/Dark Switcher */}
         <div className="flex items-center gap-2 sm:gap-3">
           <button
             type="button"
@@ -219,14 +238,13 @@ export default function Login() {
         </div>
       </header>
 
-      {/* Main Glass Card sitting on top of the dimmed image */}
+      {/* Main Glass Card */}
       <main className="relative z-20 my-auto w-full max-w-5xl flex flex-col items-center justify-center py-2 sm:py-4">
 
         {!selectedUser ? (
-          /* SCREEN A: STAFF ROSTER DECK */
+          /* SCREEN A: STAFF CARDS */
           <div className={`w-full rounded-[2rem] sm:rounded-[2.5rem] p-5 sm:p-8 md:p-10 scale-in-vault flex flex-col border ${isDark ? 'glass-vault border-white/10 shadow-[0_30px_100px_rgba(0,0,0,0.9)]' : 'bg-white/95 border-slate-200/90 shadow-[0_25px_80px_rgba(0,0,0,0.45)] backdrop-blur-xl'}`}>
 
-            {/* Header & Search HUD */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6 shrink-0">
               <div>
                 <h1 className="text-2xl sm:text-3xl font-bold tracking-wide">
@@ -251,7 +269,7 @@ export default function Login() {
               </div>
             </div>
 
-            {/* Role Filter: Strictly 4 User Classes */}
+            {/* Role Filter */}
             <div className="flex items-center gap-2 overflow-x-auto pb-3 mb-4 shrink-0 hide-scrollbar border-b border-border-light">
               {[
                 { id: 'all', label: 'All Personnel', icon: Layers },
@@ -322,14 +340,25 @@ export default function Login() {
 
               {filteredUsers.length === 0 && (
                 <div className="col-span-full py-16 text-center text-text-muted font-mono text-xs sm:text-sm">
-                  {users.length === 0 ? 'SYNCHRONIZING PERSONNEL ROSTER...' : 'NO STAFF PROFILE MATCHES CRITERIA.'}
+                  {users.length === 0 ? 'NO STAFF ONBOARDED YET.' : 'NO STAFF PROFILE MATCHES CRITERIA.'}
                 </div>
               )}
             </div>
 
+            {/* Bottom Discreet Master Super-Admin Access Button */}
+            <div className="pt-4 border-t border-white/10 flex justify-center">
+              <button
+                type="button"
+                onClick={() => setIsSuperAdminModalOpen(true)}
+                className="text-xs text-text-muted hover:text-brand-orange flex items-center gap-1.5 font-mono py-1 px-3 rounded-lg hover:bg-white/5 transition-colors"
+              >
+                <KeyRound size={13} /> Master Super-Admin Console
+              </button>
+            </div>
+
           </div>
         ) : (
-          /* SCREEN B: PIN SAFE */
+          /* SCREEN B: PIN PAD */
           <div className={`w-full max-w-sm rounded-[2.5rem] p-6 sm:p-8 shadow-2xl scale-in-vault relative flex flex-col border ${isDark ? 'glass-vault border-brand-orange/30' : 'bg-white border-slate-200'}`}>
 
             <button
@@ -356,7 +385,7 @@ export default function Login() {
               {getRoleBadge(selectedUser.role)}
             </div>
 
-            {/* Glowing PIN Dots */}
+            {/* PIN Dots */}
             <div className="flex justify-center items-center gap-3.5 mb-6 h-8">
               {[...Array(4)].map((_, i) => {
                 const filled = i < pin.length;
@@ -409,9 +438,63 @@ export default function Login() {
 
       </main>
 
+      {/* Super-Admin Alphanumeric Modal */}
+      {isSuperAdminModalOpen && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-md z-[999] flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-surface p-6 sm:p-8 rounded-[2rem] w-full max-w-sm shadow-2xl border border-border-light scale-in-vault relative">
+            <button
+              onClick={() => setIsSuperAdminModalOpen(false)}
+              className="absolute top-4 right-4 p-2 text-text-muted hover:text-text-main bg-gray-100 dark:bg-stone-800 rounded-full"
+            >
+              <X size={18} />
+            </button>
+
+            <div className="text-center mb-6">
+              <div className="w-14 h-14 bg-purple-500/10 text-purple-400 rounded-2xl flex items-center justify-center mx-auto mb-3 border border-purple-500/20">
+                <ShieldCheck size={28} />
+              </div>
+              <h2 className="text-xl font-bold text-text-main">Master Console</h2>
+              <p className="text-xs text-text-muted mt-1">Super-admin credentials with alphanumeric password.</p>
+            </div>
+
+            <form onSubmit={handleSuperAdminLogin} className="space-y-4">
+              <div>
+                <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">Username</label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={superUsername}
+                  onChange={(e) => setSuperUsername(e.target.value)}
+                  className="w-full p-3 bg-bg-main border border-border-light rounded-xl outline-none focus:border-brand-orange text-sm font-bold text-text-main"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">Password</label>
+                <input
+                  type="password"
+                  required
+                  value={superPassword}
+                  onChange={(e) => setSuperPassword(e.target.value)}
+                  className="w-full p-3 bg-bg-main border border-border-light rounded-xl outline-none focus:border-brand-orange text-sm text-text-main"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={superLoading}
+                className="w-full py-3.5 bg-brand-orange hover:bg-brand-orange-hover text-white rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-brand-orange/30 transition-all active:scale-95 disabled:opacity-50 mt-2"
+              >
+                <LogIn size={16} /> {superLoading ? 'Verifying...' : 'Authenticate'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Footer */}
-      <footer className="relative z-20 w-full max-w-5xl flex items-center justify-between text-[10px] text-stone-300 font-mono tracking-widest py-1 px-2 border-t border-white/10">
-        <div>LODI POS ARCHITECTURE</div>
+      <footer className="relative z-20 w-full max-w-5xl flex items-center justify-between text-[10px] text-stone-400 font-mono tracking-widest py-1 px-2 border-t border-white/10">
+        <div>{venueName.toUpperCase()} ARCHITECTURE</div>
         <div className="hidden sm:inline">HOSPITALITY MANAGEMENT SYSTEM</div>
         <div>UNIVERSAL TERMINAL</div>
       </footer>

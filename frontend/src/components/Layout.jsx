@@ -3,6 +3,7 @@ import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import useAuthStore from '../store/authStore';
 import useThemeStore from '../store/themeStore';
+import useVenueStore from '../store/venueStore';
 import {
   LogOut,
   LayoutDashboard,
@@ -19,6 +20,7 @@ export default function Layout() {
   const { i18n } = useTranslation();
   const { user, logout } = useAuthStore();
   const { theme, toggleTheme, initTheme } = useThemeStore();
+  const venueName = useVenueStore((state) => state.venueName);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -54,15 +56,19 @@ export default function Layout() {
     );
   };
 
+  const venueInitials = (venueName || 'LP').substring(0, 2).toUpperCase();
+
   return (
     <div className="h-[100dvh] w-screen flex flex-col md:flex-row bg-bg-main overflow-hidden">
 
       <nav className="order-last md:order-first w-full h-[65px] md:h-full md:w-[80px] bg-surface border-t md:border-t-0 md:border-r border-border-light flex flex-row md:flex-col items-center justify-around md:py-6 shrink-0 z-50 transition-colors">
 
+        {/* Dynamic Venue Initials */}
         <div className="hidden md:flex w-12 h-12 bg-border-light rounded-2xl items-center justify-center text-text-main font-bold text-xl mb-8">
-          LP
+          {venueInitials}
         </div>
 
+        {/* Primary Navigation */}
         <div className="flex flex-row md:flex-col gap-2 md:gap-4 flex-1 justify-center md:justify-start w-full md:w-auto px-2 md:px-0">
           <NavItem icon={PlusSquare} onClick={() => { }} className="hidden sm:flex" title="New Quick Order" />
           <NavItem to="/" icon={MonitorSmartphone} title="POS Terminal" />
@@ -74,6 +80,7 @@ export default function Layout() {
           <NavItem to="/settings" icon={Settings} active={false} className="md:hidden" title="Settings" />
         </div>
 
+        {/* Bottom Navigation */}
         <div className="hidden md:flex flex-col gap-4 items-center">
           <NavItem icon={theme === 'dark' ? Sun : Moon} onClick={toggleTheme} active={false} title="Toggle Dark/Light Mode" />
           <NavItem icon={Globe} onClick={toggleLanguage} active={false} title="Switch Language" />

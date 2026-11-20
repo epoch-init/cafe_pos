@@ -4,21 +4,27 @@ from django.utils import timezone
 
 class User(AbstractUser):
     ROLE_CHOICES = (
+        ('superadmin', 'Super Admin'),
         ('admin', 'Admin'),
         ('manager', 'Manager'),
         ('waitstaff', 'Waitstaff'),
         ('cashier', 'Cashier'),
     )
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='cashier')
-    pin = models.CharField(max_length=4, default='1234')
+    pin = models.CharField(max_length=4, blank=True, null=True, default='1234')
     is_active_user = models.BooleanField(default=True)
 
     def __str__(self):
-        return self.username
+        return f"{self.username} ({self.role})"
 
 class Setting(models.Model):
+    venue_name = models.CharField(max_length=255, default='Bar Lodi')
     logo = models.ImageField(upload_to='settings/', blank=True, null=True)
     footer_text = models.TextField(default="Thank you for dining with us!")
+    is_setup_completed = models.BooleanField(default=False)
+
+    def __str__(self):
+        return self.venue_name
 
 class AccountingDay(models.Model):
     datetime_opened = models.DateTimeField(default=timezone.now)

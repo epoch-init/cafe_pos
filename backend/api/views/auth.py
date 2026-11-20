@@ -1,40 +1,34 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from rest_framework import status, viewsets
+from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import get_user_model
 from django.db.models import Q
-from api.serializers.auth import CustomTokenObtainPairSerializer, UserSerializer
-from api.permissions import IsAdminUserRole
+from api.serializers.auth import CustomTokenObtainPairSerializer
 
 User = get_user_model()
 
 class CustomTokenObtainPairView(TokenObtainPairView):
     serializer_class = CustomTokenObtainPairSerializer
 
-class UserViewSet(viewsets.ModelViewSet):
-    """Admin endpoint to manage system users and set their PINs."""
-    queryset = User.objects.all().order_by('-is_active_user', 'username')
-    serializer_class = UserSerializer
-    permission_classes = [IsAdminUserRole]
-
-    def perform_create(self, serializer):
-        user = serializer.save()
-        user.set_unusable_password()
-        user.save()
-
 class PublicUserListView(APIView):
-    """Public endpoint for the login screen to show active staff cards."""
+    """Returns active staff for the card login screen, strictly hiding super-admins."""
     permission_classes = [] 
 
     def get(self, request):
-        users = User.objects.filter(is_active_user=True, is_active=True).values('id', 'username', 'role')
+        # Excludes superusers and superadmins from appearing on the touch grid
+        users = (
+            User.objects.filter(is_active_user=True, is_active=True)
+            .exclude(is_superuser=True)
+            .exclude(role='superadmin')
+            .values('id', 'username', 'role')
+        )
         return Response(users)
 
 class PinLoginView(APIView):
-    """Authenticates a user via ID and 4-digit PIN."""
+    """Authenticates staff via user ID and 4-digit PIN."""
     permission_classes = [] 
 
     def post(self, request):
@@ -46,7 +40,7 @@ class PinLoginView(APIView):
             
             refresh = RefreshToken.for_user(user)
             refresh['username'] = user.username
-            refresh['role'] = 'admin' if user.is_superuser else user.role
+            refresh['role'] = 'admin' if (user.is_superuser or user.role in ['admin', 'superadmin']) else user.role
 
             return Response({
                 'refresh': str(refresh),
@@ -56,7 +50,7 @@ class PinLoginView(APIView):
             return Response({'error': 'Invalid PIN'}, status=status.HTTP_401_UNAUTHORIZED)
 
 class VerifyManagerPinView(APIView):
-    """Checks if a provided PIN belongs strictly to an active Admin, Manager, or Superuser."""
+    """Validates manager or super-admin clearance for overrides."""
     permission_classes = [] 
 
     def post(self, request):
@@ -64,13 +58,12 @@ class VerifyManagerPinView(APIView):
         if not pin:
             return Response({'error': 'PIN required'}, status=status.HTTP_400_BAD_REQUEST)
 
-        # FIXED: Explicitly filter only admin, manager, or superusers
         is_manager = User.objects.filter(
             pin=pin, 
             is_active_user=True, 
             is_active=True
         ).filter(
-            Q(role__in=['admin', 'manager']) | Q(is_superuser=True)
+            Q(role__in=['admin', 'manager', 'superadmin']) | Q(is_superuser=True)
         ).exists()
         
         if is_manager:

@@ -19,6 +19,10 @@ router.register(r'tables', views.TableViewSet, basename='table')
 router.register(r'sales', views.SaleViewSet, basename='sale')
 
 urlpatterns = [
+    # System Setup / Onboarding
+    path('setup/status/', views.SetupStatusView.as_view(), name='setup-status'),
+    path('setup/initialize/', views.SetupInitializeView.as_view(), name='setup-initialize'),
+
     # Auth endpoints
     path('auth/login/', views.CustomTokenObtainPairView.as_view(), name='token_obtain_pair'),
     path('auth/refresh/', TokenRefreshView.as_view(), name='token_refresh'),

@@ -69,6 +69,7 @@ class CustomUserAdmin(UserAdmin):
     @admin.display(description="Role")
     def role_badge(self, obj):
         colors = {
+            'superadmin': 'background:#581c87;color:#f3e8ff;border:1px solid #a855f7;',
             'admin': 'background:#fee2e2;color:#991b1b;border:1px solid #f87171;',
             'manager': 'background:#ffedd5;color:#9a3412;border:1px solid #fb923c;',
             'waitstaff': 'background:#dcfce7;color:#166534;border:1px solid #4ade80;',
@@ -316,4 +317,4 @@ class LogAdmin(admin.ModelAdmin):
 
 @admin.register(Setting)
 class SettingAdmin(admin.ModelAdmin):
-    list_display = ('id', 'footer_text')
+    list_display = ('venue_name', 'is_setup_completed', 'footer_text')
