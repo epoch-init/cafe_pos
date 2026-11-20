@@ -33,9 +33,8 @@ export default function POS() {
   const [selectedProductForVariant, setSelectedProductForVariant] = useState(null);
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
 
-  // Modals
-  const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false); // Walk-in instant pay
-  const [isKitchenOrderModalOpen, setIsKitchenOrderModalOpen] = useState(false); // Table sub-order round
+  const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
+  const [isKitchenOrderModalOpen, setIsKitchenOrderModalOpen] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
 
   const initialTableId = parseInt(searchParams.get('table_id') || '0');
@@ -83,7 +82,6 @@ export default function POS() {
     }
   };
 
-  // 1. Dispatch Table Sub-order to Kitchen Stations & Print Server Ticket
   const handleConfirmTableOrder = async () => {
     setActionLoading(true);
     const payload = {
@@ -100,10 +98,9 @@ export default function POS() {
     };
 
     try {
-      const res = await api.post('pos/checkout/', payload);
-      toast.success(`Round sent to Kitchen & ${currentTableName}!`);
+      await api.post('pos/checkout/', payload);
+      toast.success(`Order sent to Kitchen & ${currentTableName}!`);
 
-      // Print tickets
       window.print();
 
       clearCart();
@@ -117,7 +114,6 @@ export default function POS() {
     }
   };
 
-  // 2. Walk-in Instant Checkout
   const handleConfirmWalkInSale = async () => {
     setActionLoading(true);
     const payload = {
@@ -160,16 +156,14 @@ export default function POS() {
   return (
     <div className="flex w-full h-full relative overflow-hidden">
 
-      {/* Center Main Area */}
       <div className="flex-1 flex flex-col h-full bg-bg-main min-w-0">
 
-        {/* Header Bar */}
         <header className="h-[70px] md:h-[80px] px-4 md:px-8 flex items-center justify-between shrink-0">
           <div className="relative w-full max-w-md">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" size={20} />
             <input
               type="text"
-              placeholder="Search drinks, dishes..."
+              placeholder="Search menu items..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full bg-surface pl-12 pr-4 py-2.5 md:py-3 rounded-xl outline-none border border-border-light focus:border-brand-orange transition-colors text-text-main shadow-sm text-sm md:text-base"
@@ -178,7 +172,7 @@ export default function POS() {
 
           <div className="flex items-center gap-4">
             <div className="text-right hidden sm:block bg-brand-orange-light px-4 py-2 rounded-xl border border-brand-orange/30">
-              <div className="text-[10px] text-brand-orange font-bold uppercase tracking-wider">Staff</div>
+              <div className="text-[10px] text-brand-orange font-bold uppercase tracking-wider">Server / Waitstaff</div>
               <div className="font-bold text-brand-orange leading-none">{user?.username || 'Staff'}</div>
             </div>
 
@@ -188,7 +182,6 @@ export default function POS() {
           </div>
         </header>
 
-        {/* Categories Pills */}
         <div className="px-4 md:px-8 py-3 md:py-4 flex gap-2 md:gap-3 overflow-x-auto shrink-0 hide-scrollbar">
           <button
             onClick={() => setActiveCategory(0)}
@@ -210,7 +203,6 @@ export default function POS() {
           ))}
         </div>
 
-        {/* Product Grid */}
         <div className="flex-1 overflow-y-auto px-4 md:px-8 pb-24 md:pb-8">
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-5">
             {filteredProducts.map(product => (
@@ -219,7 +211,7 @@ export default function POS() {
                 onClick={() => handleProductClick(product)}
                 className="bg-surface rounded-2xl p-3 md:p-4 shadow-[0_2px_10px_rgba(0,0,0,0.02)] border border-border-light cursor-pointer hover:-translate-y-1 hover:shadow-lg transition-all active:scale-95 flex flex-col h-full group"
               >
-                <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-gray-100 mb-3 md:mb-4 relative">
+                <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-gray-100 dark:bg-stone-800 mb-3 md:mb-4 relative">
                   {product.image ? (
                     <img src={product.image} alt={product.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                   ) : (
@@ -247,7 +239,6 @@ export default function POS() {
         </div>
       </div>
 
-      {/* Floating Mobile Cart Button */}
       <button
         onClick={() => setIsMobileCartOpen(true)}
         className="lg:hidden fixed bottom-6 right-6 z-30 bg-brand-orange text-white p-4 rounded-full shadow-2xl shadow-brand-orange/40 flex items-center justify-center hover:bg-brand-orange-hover active:scale-95 transition-all"
@@ -260,24 +251,21 @@ export default function POS() {
         )}
       </button>
 
-      {/* Cart Sidebar */}
       <aside className={`
         fixed inset-y-0 right-0 z-40 w-full sm:w-[400px] bg-surface shadow-2xl flex flex-col shrink-0 transition-transform duration-300 ease-in-out
         lg:relative lg:translate-x-0 lg:w-[380px] lg:shadow-[-10px_0_30px_rgba(0,0,0,0.02)]
         ${isMobileCartOpen ? 'translate-x-0' : 'translate-x-full'}
       `}>
 
-        {/* Cart Header */}
         <div className="p-4 md:p-6 pb-2 flex justify-between items-center border-b border-border-light lg:border-none shrink-0">
           <h2 className="text-xl md:text-2xl font-bold text-text-main">
             {selectedTableId > 0 ? `${currentTableName} Order` : 'Walk-in Order'}
           </h2>
-          <button onClick={() => setIsMobileCartOpen(false)} className="lg:hidden p-2 text-text-muted hover:text-text-main bg-gray-100 rounded-full">
+          <button onClick={() => setIsMobileCartOpen(false)} className="lg:hidden p-2 text-text-muted hover:text-text-main bg-gray-100 dark:bg-stone-800 rounded-full">
             <X size={20} />
           </button>
         </div>
 
-        {/* Table Selector */}
         <div className="px-4 md:px-6 py-2 border-b border-border-light shrink-0">
           <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">
             Order Destination
@@ -296,7 +284,6 @@ export default function POS() {
           </select>
         </div>
 
-        {/* Cart Items List */}
         <div className="flex-1 overflow-y-auto px-4 md:px-6 py-2">
           {items.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-text-muted gap-4 opacity-60">
@@ -307,7 +294,7 @@ export default function POS() {
             <div className="flex flex-col gap-4">
               {items.map(item => (
                 <div key={item.key} className="flex gap-3 items-center">
-                  <div className="w-12 h-12 md:w-14 md:h-14 rounded-lg bg-gray-100 overflow-hidden shrink-0 border border-border-light">
+                  <div className="w-12 h-12 md:w-14 md:h-14 rounded-lg bg-gray-100 dark:bg-stone-800 overflow-hidden shrink-0 border border-border-light">
                     {item.img ? <img src={item.img} className="w-full h-full object-cover" /> : <div className="w-full h-full bg-brand-orange-light"></div>}
                   </div>
                   <div className="flex-1 min-w-0">
@@ -329,7 +316,6 @@ export default function POS() {
           )}
         </div>
 
-        {/* Footer Actions */}
         <div className="p-4 md:p-6 bg-surface border-t border-border-light shrink-0">
           <div className="flex justify-between items-end mb-4">
             <span className="text-text-muted font-medium text-base">Sub-Order Total</span>
@@ -338,7 +324,6 @@ export default function POS() {
 
           <div className="flex flex-col gap-2">
             {selectedTableId > 0 ? (
-              // TABLE ORDER: Send to Kitchen and Table (CANNOT CHECKOUT DIRECTLY)
               <button
                 onClick={() => {
                   if (items.length === 0) return toast.error(t('cart_empty'));
@@ -349,7 +334,6 @@ export default function POS() {
                 <ChefHat size={22} /> Send Order & Print Tickets
               </button>
             ) : (
-              // WALK-IN: Instant Checkout & Print
               <button
                 onClick={() => {
                   if (items.length === 0) return toast.error(t('cart_empty'));
@@ -371,7 +355,6 @@ export default function POS() {
         </div>
       </aside>
 
-      {/* Variant Modal */}
       {selectedProductForVariant && (
         <VariantModal
           product={selectedProductForVariant}
@@ -384,7 +367,6 @@ export default function POS() {
         />
       )}
 
-      {/* Walk-in Checkout Modal */}
       <ReceiptPreviewModal
         isOpen={isReceiptModalOpen}
         onClose={() => setIsReceiptModalOpen(false)}
@@ -398,7 +380,6 @@ export default function POS() {
         loading={actionLoading}
       />
 
-      {/* Table Sub-Order Dispatch Modal */}
       <KitchenOrderPreviewModal
         isOpen={isKitchenOrderModalOpen}
         onClose={() => setIsKitchenOrderModalOpen(false)}

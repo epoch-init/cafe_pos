@@ -5,10 +5,11 @@ from django.utils import timezone
 class User(AbstractUser):
     ROLE_CHOICES = (
         ('admin', 'Admin'),
-        ('cashier', 'Cashier'),
-        ('bartender', 'Bartender'),
-        ('server', 'Server'),
         ('manager', 'Manager'),
+        ('cashier', 'Cashier'),
+        ('waitstaff', 'Waitstaff'),
+        ('server', 'Server'),
+        ('kitchen', 'Kitchen Staff'),
     )
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='cashier')
     pin = models.CharField(max_length=4, default='1234')
@@ -19,7 +20,7 @@ class User(AbstractUser):
 
 class Setting(models.Model):
     logo = models.ImageField(upload_to='settings/', blank=True, null=True)
-    footer_text = models.TextField(default="Bar Lodi Since 1938!")
+    footer_text = models.TextField(default="Thank you for dining with us!")
 
 class AccountingDay(models.Model):
     datetime_opened = models.DateTimeField(default=timezone.now)
@@ -28,11 +29,11 @@ class AccountingDay(models.Model):
     z_report_printed = models.BooleanField(default=False)
 
     def __str__(self):
-        return f"Day #{self.id} - {'Active' if self.active_status else 'Closed'}"
+        return f"Shift #{self.id} - {'Active' if self.active_status else 'Closed'}"
 
 class Kitchen(models.Model):
-    name = models.CharField(max_length=100)
-    printer_target = models.CharField(max_length=255, blank=True, null=True, default='') # e.g. \\localhost\Bar or 192.168.1.100
+    name = models.CharField(max_length=100) # e.g. Kitchen, Beverage Station, Grill, Bakery
+    printer_target = models.CharField(max_length=255, blank=True, null=True, default='')
     active = models.BooleanField(default=True)
 
     def __str__(self):
@@ -55,7 +56,7 @@ class Product(models.Model):
     price = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     cost_price = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     stock_quantity = models.DecimalField(max_digits=12, decimal_places=4, default=0.0000)
-    shots_per_unit = models.DecimalField(max_digits=10, decimal_places=2, default=1.00)
+    shots_per_unit = models.DecimalField(max_digits=10, decimal_places=2, default=1.00) # Unit portions (e.g. servings per bottle, kg, or pack)
     low_stock_threshold = models.DecimalField(max_digits=10, decimal_places=2, default=5.00)
     active = models.BooleanField(default=True)
     image = models.ImageField(upload_to='products/', blank=True, null=True)
@@ -111,7 +112,7 @@ class Sale(models.Model):
     paid_amount = models.DecimalField(max_digits=10, decimal_places=2)
     change_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     created_at = models.DateTimeField(default=timezone.now)
-    is_paid = models.BooleanField(default=True) # False for open table rounds until final settlement
+    is_paid = models.BooleanField(default=True)
     is_void = models.BooleanField(default=False)
     printed = models.BooleanField(default=False)
 
@@ -149,7 +150,7 @@ class Expense(models.Model):
     voided = models.BooleanField(default=False)
 
 class Salary(models.Model):
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='salary', null=True)
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='salary')
     base_salary = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     join_date = models.DateField(default=timezone.now)
     pay_day = models.IntegerField(default=30)
@@ -162,7 +163,7 @@ class SalaryAdjustment(models.Model):
         ('bonus', 'Bonus'),
         ('payment', 'Payment'),
     )
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='adjustments', null=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='adjustments')
     adjustment_date = models.DateTimeField(default=timezone.now)
     type = models.CharField(max_length=20, choices=ADJUSTMENT_TYPES)
     amount = models.DecimalField(max_digits=10, decimal_places=2)

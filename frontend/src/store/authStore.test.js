@@ -26,15 +26,14 @@ describe('useAuthStore', () => {
   });
 
   it('logs in successfully, populates user info, and clears previous abandoned cart', () => {
-    // Populate cart beforehand
-    useCartStore.getState().addToCart({ id: 1, name: 'Gin', price: '100' });
+    useCartStore.getState().addToCart({ id: 1, name: 'Coffee', price: '30' });
     expect(useCartStore.getState().items).toHaveLength(1);
 
     const mockToken = 'mock.jwt.token';
     jwtDecode.mockReturnValue({
       user_id: 42,
-      username: 'habibi_bartender',
-      role: 'bartender',
+      username: 'sam_waitstaff',
+      role: 'waitstaff',
       exp: Math.floor(Date.now() / 1000) + 3600
     });
 
@@ -45,17 +44,16 @@ describe('useAuthStore', () => {
     expect(state.token).toBe(mockToken);
     expect(state.user).toEqual({
       id: 42,
-      username: 'habibi_bartender',
-      role: 'bartender'
+      username: 'sam_waitstaff',
+      role: 'waitstaff'
     });
     expect(state.isInitialized).toBe(true);
 
-    // Cart must be emptied
     expect(useCartStore.getState().items).toHaveLength(0);
   });
 
   it('logs out, wipes tokens and user state, and clears active cart', () => {
-    useCartStore.getState().addToCart({ id: 1, name: 'Beer', price: '50' });
+    useCartStore.getState().addToCart({ id: 1, name: 'Burger', price: '120' });
     expect(useCartStore.getState().items).toHaveLength(1);
 
     useAuthStore.setState({ user: { id: 1 }, token: 'xyz', isInitialized: true });
@@ -67,7 +65,6 @@ describe('useAuthStore', () => {
     expect(state.token).toBeNull();
     expect(state.isInitialized).toBe(true);
 
-    // Cart must be emptied
     expect(useCartStore.getState().items).toHaveLength(0);
   });
 

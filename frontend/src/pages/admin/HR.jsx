@@ -12,7 +12,7 @@ export default function HR() {
   const [selectedId, setSelectedId] = useState(null);
 
   const [formData, setFormData] = useState({
-    username: '', role: 'cashier', base_salary: '', join_date: '', pay_day: 30
+    username: '', role: 'waitstaff', base_salary: '', join_date: '', pay_day: 30
   });
 
   const [showAdjModal, setShowAdjModal] = useState(false);
@@ -112,7 +112,6 @@ export default function HR() {
       setShowAdjModal(false);
       fetchUsers();
     } catch (error) {
-      console.log(error);
       toast.error('Error recording adjustment');
     }
   };
@@ -132,11 +131,10 @@ export default function HR() {
   return (
     <div className="max-w-7xl mx-auto flex flex-col h-full">
 
-      {/* Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6 shrink-0">
         <div>
           <h1 className="text-2xl font-bold text-text-main">Team & Payroll</h1>
-          <p className="text-text-muted text-sm">Manage staff logins, roles, and salaries</p>
+          <p className="text-text-muted text-sm">Manage staff logins, operational roles, and salaries</p>
         </div>
         <div className="flex bg-surface p-1 rounded-xl border border-border-light shadow-sm w-full md:w-auto">
           <button onClick={() => setActiveTab('roster')} className={`flex-1 md:w-32 py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-colors ${activeTab === 'roster' ? 'bg-brand-orange text-white shadow-sm' : 'text-text-muted hover:text-text-main'}`}>
@@ -148,14 +146,13 @@ export default function HR() {
         </div>
       </div>
 
-      {/* Roster Tab */}
       {activeTab === 'roster' && (
         <div className="bg-surface border border-border-light rounded-2xl shadow-sm overflow-hidden flex-1 flex flex-col">
-          <div className="p-4 border-b border-border-light flex justify-end bg-gray-50 shrink-0">
+          <div className="p-4 border-b border-border-light flex justify-end bg-gray-50 dark:bg-stone-800 shrink-0">
             <button
               onClick={() => {
                 setIsEditing(false);
-                setFormData({ username: '', role: 'cashier', base_salary: '', join_date: '', pay_day: 30 });
+                setFormData({ username: '', role: 'waitstaff', base_salary: '', join_date: '', pay_day: 30 });
                 setShowModal(true);
               }}
               className="flex items-center gap-2 bg-brand-orange text-white px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-brand-orange-hover shadow-sm active:scale-95 transition-all"
@@ -176,7 +173,7 @@ export default function HR() {
               </thead>
               <tbody className="divide-y divide-border-light">
                 {users.map(u => (
-                  <tr key={u.id} className="hover:bg-gray-50 transition-colors">
+                  <tr key={u.id} className="hover:bg-gray-50 dark:hover:bg-stone-800/50 transition-colors">
                     <td className="p-4 font-bold text-text-main">{u.username}</td>
                     <td className="p-4 capitalize text-text-muted">{u.role}</td>
                     <td className="p-4 font-bold text-text-main">{parseFloat(u.salary?.base_salary || 0).toFixed(2)} Nfk</td>
@@ -197,16 +194,12 @@ export default function HR() {
                     </td>
                   </tr>
                 ))}
-                {users.length === 0 && (
-                  <tr><td colSpan="5" className="p-8 text-center text-text-muted">No staff found.</td></tr>
-                )}
               </tbody>
             </table>
           </div>
         </div>
       )}
 
-      {/* Payroll Tab */}
       {activeTab === 'payroll' && (
         <div className="bg-surface border border-border-light rounded-2xl shadow-sm overflow-hidden flex-1 flex flex-col">
           <div className="overflow-x-auto flex-1 p-4">
@@ -231,7 +224,7 @@ export default function HR() {
                   const netDue = proRatedSalary - debt + bonus;
 
                   return (
-                    <tr key={u.id} className="hover:bg-gray-50 transition-colors">
+                    <tr key={u.id} className="hover:bg-gray-50 dark:hover:bg-stone-800/50 transition-colors">
                       <td className="p-4 font-bold text-text-main">{u.username}</td>
                       <td className="p-4 text-text-muted">{workingDays} Days</td>
                       <td className="p-4 text-text-muted">{proRatedSalary.toFixed(2)}</td>
@@ -248,7 +241,7 @@ export default function HR() {
                           <button onClick={() => { setSelectedId(u.id); setAdjType('bonus'); setAdjAmount(''); setAdjDesc(''); setShowAdjModal(true); }} className="px-3 py-1.5 bg-green-50 text-green-600 border border-green-100 rounded-lg text-xs font-bold hover:bg-green-100 transition-colors">
                             + Bonus
                           </button>
-                          <button onClick={() => handleFinalize(u)} className="px-4 py-1.5 bg-text-main text-white rounded-lg text-xs font-bold hover:bg-black transition-colors shadow-sm ml-2">
+                          <button onClick={() => handleFinalize(u)} className="px-4 py-1.5 bg-text-main text-surface rounded-lg text-xs font-bold hover:opacity-90 transition-colors shadow-sm ml-2">
                             Finalize
                           </button>
                         </div>
@@ -275,10 +268,12 @@ export default function HR() {
               <div>
                 <label className="text-sm font-bold text-text-muted mb-1 block">Role</label>
                 <select required value={formData.role} onChange={e => setFormData({ ...formData, role: e.target.value })} className="w-full p-3 bg-bg-main border border-border-light rounded-xl outline-none focus:border-brand-orange text-text-main shadow-sm">
-                  <option value="cashier">Cashier</option>
-                  <option value="admin">Admin</option>
-                  <option value="bartender">Bartender</option>
+                  <option value="waitstaff">Waitstaff</option>
                   <option value="server">Server</option>
+                  <option value="cashier">Cashier</option>
+                  <option value="kitchen">Kitchen Staff</option>
+                  <option value="manager">Manager</option>
+                  <option value="admin">Admin</option>
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-4">
@@ -296,13 +291,13 @@ export default function HR() {
                 <div className="bg-brand-orange-light/50 p-3 rounded-xl border border-brand-orange/20 flex gap-2 items-start mt-2">
                   <Key size={16} className="text-brand-orange shrink-0 mt-0.5" />
                   <p className="text-xs text-brand-orange font-semibold">
-                    The default PIN for this user is <strong>1234</strong>. They can change it securely via the Settings menu after logging in.
+                    Default PIN is set to <strong>1234</strong>. Staff can change it in the Settings menu.
                   </p>
                 </div>
               )}
 
               <div className="flex gap-3 pt-4">
-                <button type="button" onClick={() => setShowModal(false)} className="flex-1 py-3 bg-gray-100 text-text-muted rounded-xl font-bold hover:bg-gray-200 transition-colors">Cancel</button>
+                <button type="button" onClick={() => setShowModal(false)} className="flex-1 py-3 bg-gray-100 dark:bg-stone-800 text-text-muted rounded-xl font-bold hover:bg-gray-200 transition-colors">Cancel</button>
                 <button type="submit" className="flex-[2] bg-brand-orange text-white rounded-xl font-bold hover:bg-brand-orange-hover transition-colors shadow-md active:scale-95">
                   {isEditing ? 'Save Changes' : 'Onboard User'}
                 </button>
@@ -339,7 +334,7 @@ export default function HR() {
                 />
               </div>
               <div className="flex gap-3 pt-4">
-                <button type="button" onClick={() => setShowAdjModal(false)} className="flex-1 py-3 bg-gray-100 text-text-muted rounded-xl font-bold hover:bg-gray-200 transition-colors">Cancel</button>
+                <button type="button" onClick={() => setShowAdjModal(false)} className="flex-1 py-3 bg-gray-100 dark:bg-stone-800 text-text-muted rounded-xl font-bold hover:bg-gray-200 transition-colors">Cancel</button>
                 <button type="submit" className={`flex-[2] text-white font-bold py-3 rounded-xl transition-colors shadow-md active:scale-95 ${adjType === 'debt' ? 'bg-red-500 hover:bg-red-600' : 'bg-green-500 hover:bg-green-600'}`}>
                   Confirm
                 </button>

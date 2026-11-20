@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
 import {
-  LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area
+  XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area, BarChart, Bar
 } from 'recharts';
-import { Calendar, DollarSign, ShoppingBag, Ban, Printer, FileText, Wine, Users } from 'lucide-react';
+import { Calendar, DollarSign, ShoppingBag, Ban, Printer, FileText, PackageCheck, Users } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../lib/axios';
 import useAuthStore from '../../store/authStore';
@@ -12,13 +12,11 @@ export default function Reports() {
   const [loading, setLoading] = useState(false);
   const { user } = useAuthStore();
 
-  // Date Range State
   const [dateRange, setDateRange] = useState({
     start_date: new Date(new Date().setDate(new Date().getDate() - 30)).toISOString().split('T')[0],
     end_date: new Date().toISOString().split('T')[0]
   });
 
-  // Data States
   const [dashboardData, setDashboardData] = useState({ summary: {}, trend: [], top_products: [], hourly: [] });
   const [shifts, setShifts] = useState([]);
   const [selectedShift, setSelectedShift] = useState('');
@@ -37,7 +35,6 @@ export default function Reports() {
     if (activeTab === 'zreports' && selectedShift) fetchZReport(selectedShift);
   }, [selectedShift]);
 
-  // --- API FETCHERS ---
   const fetchDashboard = async () => {
     setLoading(true);
     try {
@@ -69,7 +66,7 @@ export default function Reports() {
     try {
       const res = await api.get('reports/bottle-equivalent/', { params: dateRange });
       setBottleData(res.data);
-    } catch (e) { toast.error('Error loading bottle equivalents'); }
+    } catch (e) { toast.error('Error loading inventory portion usage'); }
     setLoading(false);
   };
 
@@ -82,7 +79,6 @@ export default function Reports() {
     setLoading(false);
   };
 
-  // --- UI COMPONENTS ---
   const StatCard = ({ title, value, icon: Icon, colorClass, prefix = '' }) => (
     <div className="bg-surface p-6 rounded-2xl border border-border-light shadow-sm flex items-center gap-5">
       <div className={`w-14 h-14 rounded-2xl flex items-center justify-center text-white shadow-md ${colorClass}`}>
@@ -90,7 +86,7 @@ export default function Reports() {
       </div>
       <div>
         <div className="text-text-muted text-sm font-semibold mb-1">{title}</div>
-        <div className="text-text-main text-2xl font-bold">{prefix}{value}</div>
+        <div className="text-text-main text-2xl md:text-3xl font-bold">{prefix}{value}</div>
       </div>
     </div>
   );
@@ -98,18 +94,17 @@ export default function Reports() {
   return (
     <div className="max-w-7xl mx-auto flex flex-col h-full space-y-6 pb-8">
 
-      {/* Header & Tabs */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shrink-0">
         <div>
           <h1 className="text-2xl font-bold text-text-main">Reporting & Analytics</h1>
-          <p className="text-text-muted text-sm">Actionable insights and financial compliance</p>
+          <p className="text-text-muted text-sm">Actionable insights and financial compliance across all stations</p>
         </div>
 
         <div className="flex bg-surface p-1 rounded-xl border border-border-light shadow-sm w-full md:w-auto overflow-x-auto hide-scrollbar">
           {[
             { id: 'dashboard', icon: FileText, label: 'Dashboard' },
             { id: 'zreports', icon: Printer, label: 'Z-Reports' },
-            { id: 'bottles', icon: Wine, label: 'Pour Costs' },
+            { id: 'bottles', icon: PackageCheck, label: 'Portion Usage' },
             { id: 'staff', icon: Users, label: 'Staff' }
           ].map(tab => (
             <button
@@ -122,7 +117,6 @@ export default function Reports() {
         </div>
       </div>
 
-      {/* Date Filters (Hidden on Z-Report Tab) */}
       {activeTab !== 'zreports' && (
         <div className="flex flex-wrap items-center gap-3 bg-surface p-2 rounded-xl border border-border-light shadow-sm w-max shrink-0">
           <div className="flex items-center gap-2 px-2">
@@ -136,7 +130,6 @@ export default function Reports() {
 
       {loading && <div className="text-brand-orange font-bold animate-pulse">Loading data...</div>}
 
-      {/* --- TAB 1: DASHBOARD --- */}
       {activeTab === 'dashboard' && !loading && (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 md:gap-6 shrink-0">
@@ -146,7 +139,6 @@ export default function Reports() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1 min-h-[400px]">
-            {/* Revenue Area Chart */}
             <div className="bg-surface p-6 rounded-2xl border border-border-light shadow-sm flex flex-col h-[400px]">
               <h3 className="text-lg font-bold text-text-main mb-6">Revenue Trend</h3>
               <ResponsiveContainer width="100%" height="100%">
@@ -166,7 +158,6 @@ export default function Reports() {
               </ResponsiveContainer>
             </div>
 
-            {/* Busiest Hours Bar Chart */}
             <div className="bg-surface p-6 rounded-2xl border border-border-light shadow-sm flex flex-col h-[400px]">
               <h3 className="text-lg font-bold text-text-main mb-6">Busiest Hours</h3>
               <ResponsiveContainer width="100%" height="100%">
@@ -183,12 +174,10 @@ export default function Reports() {
         </>
       )}
 
-      {/* --- TAB 2: Z-REPORTS --- */}
       {activeTab === 'zreports' && (
         <div className="flex flex-col md:flex-row gap-6 h-full min-h-[500px]">
-          {/* Shift Selector */}
           <div className="w-full md:w-1/3 bg-surface border border-border-light rounded-2xl shadow-sm overflow-hidden flex flex-col">
-            <h3 className="p-4 font-bold border-b border-border-light bg-gray-50">Select Shift</h3>
+            <h3 className="p-4 font-bold border-b border-border-light bg-gray-50 dark:bg-stone-800">Select Shift</h3>
             <div className="flex-1 overflow-y-auto p-2 space-y-2">
               {shifts.map(shift => (
                 <button
@@ -205,7 +194,6 @@ export default function Reports() {
             </div>
           </div>
 
-          {/* Z-Report Visualizer */}
           <div className="w-full md:w-2/3 bg-surface border border-border-light rounded-2xl shadow-sm p-6 relative">
             {!loading && zReportData ? (
               <>
@@ -215,7 +203,7 @@ export default function Reports() {
 
                 <div className="max-w-md mx-auto font-mono text-sm leading-relaxed" id="thermal-preview">
                   <div className="text-center border-b-2 border-dashed border-gray-300 pb-4 mb-4">
-                    <h2 className="text-2xl font-bold tracking-widest mb-1">BAR LODI</h2>
+                    <h2 className="text-2xl font-bold tracking-widest mb-1">LODI POS</h2>
                     <p className="font-bold uppercase tracking-widest">Z-Report Snapshot</p>
                   </div>
 
@@ -233,12 +221,12 @@ export default function Reports() {
                     <div className="flex justify-between text-blue-500 mt-2"><span>Cash Expenses:</span><span>-${zReportData.financials.expenses.toFixed(2)}</span></div>
                   </div>
 
-                  <div className="flex justify-between font-bold text-lg p-2 bg-gray-100 rounded mb-4">
+                  <div className="flex justify-between font-bold text-lg p-2 bg-gray-100 dark:bg-stone-800 rounded mb-4">
                     <span>EXPECTED DRAWER:</span>
                     <span>${zReportData.financials.expected_drawer.toFixed(2)}</span>
                   </div>
 
-                  <p className="font-bold text-center mb-2 uppercase">-- Category Breakdown --</p>
+                  <p className="font-bold text-center mb-2 uppercase">-- Station Breakdown --</p>
                   {zReportData.category_breakdown.map((cat, i) => (
                     <div key={i} className="flex justify-between"><span>{cat.name}</span><span>${cat.revenue.toFixed(2)}</span></div>
                   ))}
@@ -253,25 +241,24 @@ export default function Reports() {
         </div>
       )}
 
-      {/* --- TAB 3: BOTTLE EQUIVALENT --- */}
       {activeTab === 'bottles' && !loading && (
         <div className="bg-surface border border-border-light rounded-2xl shadow-sm overflow-hidden flex-1 flex flex-col">
-          <div className="p-4 bg-gray-50 border-b border-border-light">
-            <h3 className="font-bold text-text-main">Theoretical Pour Cost & Consumption</h3>
-            <p className="text-xs text-text-muted">Fractional shot sales converted back to full bottles for inventory auditing.</p>
+          <div className="p-4 bg-gray-50 dark:bg-stone-800 border-b border-border-light">
+            <h3 className="font-bold text-text-main">Theoretical Portion & Stock Consumption</h3>
+            <p className="text-xs text-text-muted">Fractional portion sales converted back to whole base inventory units for audits.</p>
           </div>
           <div className="overflow-x-auto flex-1">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-bg-main border-b border-border-light text-text-muted text-sm uppercase">
-                  <th className="p-4">Product Name</th>
+                  <th className="p-4">Item Name</th>
                   <th className="p-4 text-right">Revenue Generated</th>
-                  <th className="p-4 text-right">Bottles Consumed</th>
+                  <th className="p-4 text-right">Units Consumed</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-light">
                 {bottleData.map((b, i) => (
-                  <tr key={i} className="hover:bg-gray-50">
+                  <tr key={i} className="hover:bg-gray-50 dark:hover:bg-stone-800/50">
                     <td className="p-4 font-bold">{b.product}</td>
                     <td className="p-4 text-right text-brand-orange font-bold">${b.revenue.toFixed(2)}</td>
                     <td className="p-4 text-right font-bold text-blue-600 bg-blue-50/30">
@@ -286,7 +273,6 @@ export default function Reports() {
         </div>
       )}
 
-      {/* --- TAB 4: STAFF PERFORMANCE --- */}
       {activeTab === 'staff' && !loading && (
         <div className="bg-surface border border-border-light rounded-2xl shadow-sm overflow-hidden flex-1 flex flex-col">
           <div className="overflow-x-auto flex-1">
@@ -302,7 +288,7 @@ export default function Reports() {
               </thead>
               <tbody className="divide-y divide-border-light">
                 {staffData.map((s, i) => (
-                  <tr key={i} className="hover:bg-gray-50">
+                  <tr key={i} className="hover:bg-gray-50 dark:hover:bg-stone-800/50">
                     <td className="p-4 font-bold flex items-center gap-3">
                       <div className="w-8 h-8 rounded-full bg-brand-orange-light text-brand-orange flex items-center justify-center text-xs font-bold uppercase">{s.username.charAt(0)}</div>
                       {s.username}
@@ -328,11 +314,10 @@ export default function Reports() {
         </div>
       )}
 
-      {/* Hiden Print Portal for Thermal Printer */}
       <div id="print-root" className="hidden">
         {activeTab === 'zreports' && zReportData && (
           <div style={{ fontFamily: 'monospace', fontSize: '12px', width: '100%', maxWidth: '300px', margin: '0 auto', textAlign: 'center' }}>
-            <h2 style={{ fontSize: '18px', margin: '0 0 5px 0' }}>BAR LODI</h2>
+            <h2 style={{ fontSize: '18px', margin: '0 0 5px 0' }}>LODI POS</h2>
             <p style={{ margin: '0 0 10px 0' }}>Z-REPORT #{zReportData.shift_id}</p>
             <p style={{ margin: '0 0 5px 0', fontSize: '10px' }}>Opened: {new Date(zReportData.opened_at).toLocaleString()}</p>
             <p style={{ margin: '0 0 10px 0', fontSize: '10px' }}>Printed By: {user?.username}</p>

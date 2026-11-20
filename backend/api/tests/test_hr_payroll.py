@@ -20,9 +20,9 @@ def hr_setup():
     cashier.role = 'cashier'
     cashier.save()
 
-    bartender = User.objects.create_user(username='bartender_sam', role='bartender', pin='1234')
+    waitstaff = User.objects.create_user(username='waitstaff_sam', role='waitstaff', pin='1234')
     salary = Salary.objects.create(
-        user=bartender,
+        user=waitstaff,
         base_salary=Decimal('4500.00'),
         pay_day=30,
         current_debt=Decimal('100.00'),
@@ -32,7 +32,7 @@ def hr_setup():
     return {
         'admin': admin,
         'cashier': cashier,
-        'bartender': bartender,
+        'waitstaff': waitstaff,
         'salary': salary
     }
 
@@ -40,7 +40,6 @@ def hr_setup():
 class TestHRPayrollSuite:
 
     def test_hr_permissions(self, client, hr_setup):
-        """Non-admin users cannot access HR or Salary endpoints."""
         client.force_authenticate(user=hr_setup['cashier'])
 
         res_users = client.get('/api/hr-users/')
@@ -50,7 +49,6 @@ class TestHRPayrollSuite:
         assert res_salaries.status_code == 403
 
     def test_onboard_staff_creates_user(self, client, hr_setup):
-        """Admin can onboard a new staff user via HR."""
         client.force_authenticate(user=hr_setup['admin'])
 
         payload = {
@@ -64,14 +62,12 @@ class TestHRPayrollSuite:
 
         user = User.objects.get(id=user_id)
         assert user.role == 'server'
-        assert user.has_usable_password() is False # Staff use PINs
+        assert user.has_usable_password() is False
 
     def test_salary_adjust_bonus_and_debt(self, client, hr_setup):
-        """Adjusting bonus and debt accurately modifies balances and creates logs."""
         client.force_authenticate(user=hr_setup['admin'])
         salary = hr_setup['salary']
 
-        # Add Bonus
         res_bonus = client.post(f'/api/salaries/{salary.id}/adjust/', {
             'type': 'bonus',
             'amount': '150.00',
@@ -80,9 +76,8 @@ class TestHRPayrollSuite:
         assert res_bonus.status_code == 200
 
         salary.refresh_from_db()
-        assert salary.current_bonus == Decimal('200.00') # 50 + 150
+        assert salary.current_bonus == Decimal('200.00')
 
-        # Add Debt
         res_debt = client.post(f'/api/salaries/{salary.id}/adjust/', {
             'type': 'debt',
             'amount': '50.00',
@@ -91,32 +86,27 @@ class TestHRPayrollSuite:
         assert res_debt.status_code == 200
 
         salary.refresh_from_db()
-        assert salary.current_debt == Decimal('150.00') # 100 + 50
+        assert salary.current_debt == Decimal('150.00')
 
-        # Verify SalaryAdjustment logs
         adjustments = SalaryAdjustment.objects.filter(user=salary.user)
         assert adjustments.count() == 2
 
     def test_salary_adjust_validation(self, client, hr_setup):
-        """Rejects invalid adjustment types and non-positive or corrupted amounts."""
         client.force_authenticate(user=hr_setup['admin'])
         salary = hr_setup['salary']
 
-        # Negative amount
         res_neg = client.post(f'/api/salaries/{salary.id}/adjust/', {
             'type': 'bonus',
             'amount': '-50.00'
         }, format='json')
         assert res_neg.status_code == 400
 
-        # Invalid type
         res_bad_type = client.post(f'/api/salaries/{salary.id}/adjust/', {
             'type': 'stipend',
             'amount': '100.00'
         }, format='json')
         assert res_bad_type.status_code == 400
 
-        # Non-numeric amount
         res_bad_val = client.post(f'/api/salaries/{salary.id}/adjust/', {
             'type': 'bonus',
             'amount': 'one_hundred'
@@ -124,7 +114,6 @@ class TestHRPayrollSuite:
         assert res_bad_val.status_code == 400
 
     def test_salary_finalize_payout(self, client, hr_setup):
-        """Finalizing payout resets debt and bonus to 0.00 and logs payment action."""
         client.force_authenticate(user=hr_setup['admin'])
         salary = hr_setup['salary']
 
@@ -138,6 +127,6 @@ class TestHRPayrollSuite:
         assert salary.current_debt == Decimal('0.00')
         assert salary.current_bonus == Decimal('0.00')
 
-        # Payment log created
         payment_log = SalaryAdjustment.objects.filter(user=salary.user, type='payment').first()
         assert payment_log is not None
+        assert 'Final Payment' in payment_log.description

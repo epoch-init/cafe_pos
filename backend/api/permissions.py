@@ -8,16 +8,16 @@ class IsAdminUserRole(permissions.BasePermission):
         return bool(
             request.user and 
             request.user.is_authenticated and 
-            (request.user.role == 'admin' or request.user.is_superuser)
+            (request.user.role in ['admin', 'manager'] or request.user.is_superuser)
         )
 
 class IsCashierOrAdmin(permissions.BasePermission):
     """
-    Allows access to all operational staff (admins, managers, cashiers, bartenders, servers).
+    Allows access to all operational staff across cafes, restaurants, and lounges.
     """
     def has_permission(self, request, view):
         return bool(
             request.user and 
             request.user.is_authenticated and 
-            (request.user.role in ['admin', 'manager', 'cashier', 'bartender', 'server'] or request.user.is_superuser)
+            (request.user.role in ['admin', 'manager', 'cashier', 'waitstaff', 'server', 'kitchen'] or request.user.is_superuser)
         )

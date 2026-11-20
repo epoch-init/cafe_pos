@@ -57,15 +57,12 @@ export default function Layout() {
   return (
     <div className="h-[100dvh] w-screen flex flex-col md:flex-row bg-bg-main overflow-hidden">
 
-      {/* Navigation Bar - Bottom on Mobile, Left on Desktop */}
       <nav className="order-last md:order-first w-full h-[65px] md:h-full md:w-[80px] bg-surface border-t md:border-t-0 md:border-r border-border-light flex flex-row md:flex-col items-center justify-around md:py-6 shrink-0 z-50 transition-colors">
 
-        {/* Brand */}
         <div className="hidden md:flex w-12 h-12 bg-border-light rounded-2xl items-center justify-center text-text-main font-bold text-xl mb-8">
-          BL
+          LP
         </div>
 
-        {/* Primary Navigation */}
         <div className="flex flex-row md:flex-col gap-2 md:gap-4 flex-1 justify-center md:justify-start w-full md:w-auto px-2 md:px-0">
           <NavItem icon={PlusSquare} onClick={() => { }} className="hidden sm:flex" title="New Quick Order" />
           <NavItem to="/" icon={MonitorSmartphone} title="POS Terminal" />
@@ -77,7 +74,6 @@ export default function Layout() {
           <NavItem to="/settings" icon={Settings} active={false} className="md:hidden" title="Settings" />
         </div>
 
-        {/* Bottom/Right Navigation */}
         <div className="hidden md:flex flex-col gap-4 items-center">
           <NavItem icon={theme === 'dark' ? Sun : Moon} onClick={toggleTheme} active={false} title="Toggle Dark/Light Mode" />
           <NavItem icon={Globe} onClick={toggleLanguage} active={false} title="Switch Language" />
@@ -91,7 +87,6 @@ export default function Layout() {
         </div>
       </nav>
 
-      {/* Main Content Area */}
       <main className="flex-1 h-[calc(100dvh-65px)] md:h-full overflow-hidden flex bg-bg-main relative">
         <Outlet />
       </main>

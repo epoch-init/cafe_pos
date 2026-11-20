@@ -25,10 +25,10 @@ vi.mock('../lib/axios', () => ({
   },
 }));
 
-describe('Login Page (Nolan Chronograph Architecture)', () => {
+describe('Login Page (Generic Hospitality with Light Mode & Waitstaff)', () => {
   const mockUsers = [
     { id: 1, username: 'admin_boss', role: 'admin' },
-    { id: 2, username: 'bartender_bob', role: 'bartender' },
+    { id: 2, username: 'waitstaff_bob', role: 'waitstaff' },
     { id: 3, username: 'server_sally', role: 'server' },
     { id: 4, username: 'cashier_charlie', role: 'cashier' },
     { id: 5, username: 'manager_mary', role: 'manager' },
@@ -48,31 +48,39 @@ describe('Login Page (Nolan Chronograph Architecture)', () => {
   it('fetches and renders staff cards, telemetry bar, and role filters on mount', async () => {
     render(<Login />);
 
-    expect(screen.getByText(/BAR LODI/i)).toBeInTheDocument();
+    expect(screen.getByText(/LODI POS/i)).toBeInTheDocument();
     expect(screen.getByText(/Staff Deployment Deck/i)).toBeInTheDocument();
 
     await waitFor(() => {
       expect(api.get).toHaveBeenCalledWith('auth/public-users/');
       expect(screen.getByText('admin_boss')).toBeInTheDocument();
-      expect(screen.getByText('bartender_bob')).toBeInTheDocument();
+      expect(screen.getByText('waitstaff_bob')).toBeInTheDocument();
       expect(screen.getByText('server_sally')).toBeInTheDocument();
     });
   });
 
-  it('filters personnel using the Role Sector Deck pills', async () => {
+  it('toggles theme between light and dark mode from login header', async () => {
     render(<Login />);
 
-    await waitFor(() => screen.getByText('bartender_bob'));
+    const themeToggleBtn = screen.getByTitle('Toggle Light / Dark Mode');
+    expect(themeToggleBtn).toBeInTheDocument();
 
-    // Filter by Bar
-    fireEvent.click(screen.getByText('Bar'));
-    expect(screen.getByText('bartender_bob')).toBeInTheDocument();
+    fireEvent.click(themeToggleBtn);
+    expect(localStorage.getItem('theme')).toBeDefined();
+  });
+
+  it('filters personnel using the Role Sector Deck pills (Waitstaff)', async () => {
+    render(<Login />);
+
+    await waitFor(() => screen.getByText('waitstaff_bob'));
+
+    fireEvent.click(screen.getByText('Waitstaff'));
+    expect(screen.getByText('waitstaff_bob')).toBeInTheDocument();
     expect(screen.queryByText('admin_boss')).not.toBeInTheDocument();
 
-    // Filter by All Personnel
     fireEvent.click(screen.getByText('All Personnel'));
     expect(screen.getByText('admin_boss')).toBeInTheDocument();
-    expect(screen.getByText('bartender_bob')).toBeInTheDocument();
+    expect(screen.getByText('waitstaff_bob')).toBeInTheDocument();
   });
 
   it('filters personnel when typing into search HUD', async () => {
@@ -90,8 +98,8 @@ describe('Login Page (Nolan Chronograph Architecture)', () => {
   it('opens kinetic tumbler (PIN pad) when staff member is selected', async () => {
     render(<Login />);
 
-    await waitFor(() => screen.getByText('bartender_bob'));
-    fireEvent.click(screen.getByText('bartender_bob'));
+    await waitFor(() => screen.getByText('waitstaff_bob'));
+    fireEvent.click(screen.getByText('waitstaff_bob'));
 
     expect(screen.getByRole('button', { name: '1' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'CLR' })).toBeInTheDocument();
@@ -100,8 +108,8 @@ describe('Login Page (Nolan Chronograph Architecture)', () => {
   it('clicking the back arrow returns to staff deployment deck', async () => {
     render(<Login />);
 
-    await waitFor(() => screen.getByText('bartender_bob'));
-    fireEvent.click(screen.getByText('bartender_bob'));
+    await waitFor(() => screen.getByText('waitstaff_bob'));
+    fireEvent.click(screen.getByText('waitstaff_bob'));
 
     const backBtn = screen.getByTitle('Change Account');
     fireEvent.click(backBtn);
@@ -116,10 +124,9 @@ describe('Login Page (Nolan Chronograph Architecture)', () => {
 
     render(<Login />);
 
-    await waitFor(() => screen.getByText('bartender_bob'));
-    fireEvent.click(screen.getByText('bartender_bob'));
+    await waitFor(() => screen.getByText('waitstaff_bob'));
+    fireEvent.click(screen.getByText('waitstaff_bob'));
 
-    // Enter 1, 2, 3, 4
     fireEvent.click(screen.getByRole('button', { name: '1' }));
     fireEvent.click(screen.getByRole('button', { name: '2' }));
     fireEvent.click(screen.getByRole('button', { name: '3' }));
@@ -130,7 +137,7 @@ describe('Login Page (Nolan Chronograph Architecture)', () => {
         user_id: 2,
         pin: '1234'
       });
-      expect(toast.success).toHaveBeenCalledWith('Access Granted: bartender_bob');
+      expect(toast.success).toHaveBeenCalledWith('Welcome back, waitstaff_bob!');
       expect(mockNavigate).toHaveBeenCalledWith('/');
     });
   });
@@ -140,10 +147,9 @@ describe('Login Page (Nolan Chronograph Architecture)', () => {
 
     render(<Login />);
 
-    await waitFor(() => screen.getByText('bartender_bob'));
-    fireEvent.click(screen.getByText('bartender_bob'));
+    await waitFor(() => screen.getByText('waitstaff_bob'));
+    fireEvent.click(screen.getByText('waitstaff_bob'));
 
-    // Enter 9, 9, 9, 9
     fireEvent.click(screen.getByRole('button', { name: '9' }));
     fireEvent.click(screen.getByRole('button', { name: '9' }));
     fireEvent.click(screen.getByRole('button', { name: '9' }));
@@ -161,24 +167,17 @@ describe('Login Page (Nolan Chronograph Architecture)', () => {
   it('accepts physical keyboard inputs (0-9, Backspace, Escape, / hotkey)', async () => {
     render(<Login />);
 
-    // Hotkey: press '/' to focus search input in roster view
     fireEvent.keyDown(window, { key: '/' });
 
-    await waitFor(() => screen.getByText('bartender_bob'));
-    fireEvent.click(screen.getByText('bartender_bob'));
+    await waitFor(() => screen.getByText('waitstaff_bob'));
+    fireEvent.click(screen.getByText('waitstaff_bob'));
 
-    // Type 7, 8
     fireEvent.keyDown(window, { key: '7' });
     fireEvent.keyDown(window, { key: '8' });
-
-    // Backspace
     fireEvent.keyDown(window, { key: 'Backspace' });
-
-    // Clear with 'c'
     fireEvent.keyDown(window, { key: 'c' });
-
-    // Escape returns to roster
     fireEvent.keyDown(window, { key: 'Escape' });
+
     expect(screen.getByText('Staff Deployment Deck')).toBeInTheDocument();
   });
 });
