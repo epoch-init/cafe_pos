@@ -25,7 +25,7 @@ vi.mock('../lib/axios', () => ({
   },
 }));
 
-describe('Login Page (Atmospheric Redesign)', () => {
+describe('Login Page (Nolan Chronograph Architecture)', () => {
   const mockUsers = [
     { id: 1, username: 'admin_boss', role: 'admin' },
     { id: 2, username: 'bartender_bob', role: 'bartender' },
@@ -45,11 +45,11 @@ describe('Login Page (Atmospheric Redesign)', () => {
     vi.restoreAllMocks();
   });
 
-  it('fetches and renders staff cards and system status bar on mount', async () => {
+  it('fetches and renders staff cards, telemetry bar, and role filters on mount', async () => {
     render(<Login />);
 
     expect(screen.getByText(/BAR LODI/i)).toBeInTheDocument();
-    expect(screen.getByText(/ASMARA • OFFLINE TERMINAL/i)).toBeInTheDocument();
+    expect(screen.getByText(/Staff Deployment Deck/i)).toBeInTheDocument();
 
     await waitFor(() => {
       expect(api.get).toHaveBeenCalledWith('auth/public-users/');
@@ -59,30 +59,45 @@ describe('Login Page (Atmospheric Redesign)', () => {
     });
   });
 
-  it('filters staff profiles when typing into the search input', async () => {
+  it('filters personnel using the Role Sector Deck pills', async () => {
+    render(<Login />);
+
+    await waitFor(() => screen.getByText('bartender_bob'));
+
+    // Filter by Bar
+    fireEvent.click(screen.getByText('Bar'));
+    expect(screen.getByText('bartender_bob')).toBeInTheDocument();
+    expect(screen.queryByText('admin_boss')).not.toBeInTheDocument();
+
+    // Filter by All Personnel
+    fireEvent.click(screen.getByText('All Personnel'));
+    expect(screen.getByText('admin_boss')).toBeInTheDocument();
+    expect(screen.getByText('bartender_bob')).toBeInTheDocument();
+  });
+
+  it('filters personnel when typing into search HUD', async () => {
     render(<Login />);
 
     await waitFor(() => screen.getByText('admin_boss'));
 
-    const searchInput = screen.getByPlaceholderText(/Find staff.../i);
-    fireEvent.change(searchInput, { target: { value: 'bartender' } });
+    const searchInput = screen.getByPlaceholderText(/Find staff/i);
+    fireEvent.change(searchInput, { target: { value: 'sally' } });
 
-    expect(screen.getByText('bartender_bob')).toBeInTheDocument();
+    expect(screen.getByText('server_sally')).toBeInTheDocument();
     expect(screen.queryByText('admin_boss')).not.toBeInTheDocument();
   });
 
-  it('selecting a staff card opens the PIN pad overlay', async () => {
+  it('opens kinetic tumbler (PIN pad) when staff member is selected', async () => {
     render(<Login />);
 
     await waitFor(() => screen.getByText('bartender_bob'));
     fireEvent.click(screen.getByText('bartender_bob'));
 
-    expect(screen.getByText('BB')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '1' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'CLR' })).toBeInTheDocument();
   });
 
-  it('clicking the back arrow returns to the staff grid', async () => {
+  it('clicking the back arrow returns to staff deployment deck', async () => {
     render(<Login />);
 
     await waitFor(() => screen.getByText('bartender_bob'));
@@ -91,7 +106,7 @@ describe('Login Page (Atmospheric Redesign)', () => {
     const backBtn = screen.getByTitle('Change Account');
     fireEvent.click(backBtn);
 
-    expect(screen.getByText('Staff Sign In')).toBeInTheDocument();
+    expect(screen.getByText('Staff Deployment Deck')).toBeInTheDocument();
   });
 
   it('enters digits via virtual keypad and auto-submits on 4 digits (Success)', async () => {
@@ -104,7 +119,7 @@ describe('Login Page (Atmospheric Redesign)', () => {
     await waitFor(() => screen.getByText('bartender_bob'));
     fireEvent.click(screen.getByText('bartender_bob'));
 
-    // Press: 1, 2, 3, 4
+    // Enter 1, 2, 3, 4
     fireEvent.click(screen.getByRole('button', { name: '1' }));
     fireEvent.click(screen.getByRole('button', { name: '2' }));
     fireEvent.click(screen.getByRole('button', { name: '3' }));
@@ -115,12 +130,12 @@ describe('Login Page (Atmospheric Redesign)', () => {
         user_id: 2,
         pin: '1234'
       });
-      expect(toast.success).toHaveBeenCalledWith('Welcome back, bartender_bob!');
+      expect(toast.success).toHaveBeenCalledWith('Access Granted: bartender_bob');
       expect(mockNavigate).toHaveBeenCalledWith('/');
     });
   });
 
-  it('handles invalid PIN with error toast and clears PIN', async () => {
+  it('handles invalid PIN with error toast and clears tumbler dots', async () => {
     api.post.mockRejectedValueOnce(new Error('Invalid PIN'));
 
     render(<Login />);
@@ -128,7 +143,7 @@ describe('Login Page (Atmospheric Redesign)', () => {
     await waitFor(() => screen.getByText('bartender_bob'));
     fireEvent.click(screen.getByText('bartender_bob'));
 
-    // Press wrong digits: 9, 9, 9, 9
+    // Enter 9, 9, 9, 9
     fireEvent.click(screen.getByRole('button', { name: '9' }));
     fireEvent.click(screen.getByRole('button', { name: '9' }));
     fireEvent.click(screen.getByRole('button', { name: '9' }));
@@ -139,26 +154,31 @@ describe('Login Page (Atmospheric Redesign)', () => {
         user_id: 2,
         pin: '9999'
       });
-      expect(toast.error).toHaveBeenCalledWith('Invalid Security PIN');
+      expect(toast.error).toHaveBeenCalledWith('Security Clearance Denied');
     });
   });
 
-  it('accepts physical keyboard inputs (0-9, Backspace, Escape)', async () => {
+  it('accepts physical keyboard inputs (0-9, Backspace, Escape, / hotkey)', async () => {
     render(<Login />);
+
+    // Hotkey: press '/' to focus search input in roster view
+    fireEvent.keyDown(window, { key: '/' });
 
     await waitFor(() => screen.getByText('bartender_bob'));
     fireEvent.click(screen.getByText('bartender_bob'));
 
-    // Keydown physical digits
-    fireEvent.keyDown(window, { key: '5' });
-    fireEvent.keyDown(window, { key: '6' });
+    // Type 7, 8
+    fireEvent.keyDown(window, { key: '7' });
+    fireEvent.keyDown(window, { key: '8' });
 
-    // Keydown Backspace
+    // Backspace
     fireEvent.keyDown(window, { key: 'Backspace' });
 
-    // Keydown Escape (closes overlay)
-    fireEvent.keyDown(window, { key: 'Escape' });
+    // Clear with 'c'
+    fireEvent.keyDown(window, { key: 'c' });
 
-    expect(screen.getByText('Staff Sign In')).toBeInTheDocument();
+    // Escape returns to roster
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByText('Staff Deployment Deck')).toBeInTheDocument();
   });
 });
