@@ -190,7 +190,7 @@ export default function Login() {
       {/* Background Image Layer */}
       <div
         className="absolute inset-0 bg-cover bg-center transition-all duration-700 pointer-events-none scale-105"
-        style={{ backgroundImage: `url('/screen/1.png')` }}
+        style={{ backgroundImage: `url('/background.jpg')` }}
       />
 
       {/* Dimming Overlay to prevent glare */}

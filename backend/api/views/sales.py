@@ -30,8 +30,18 @@ class CheckoutAPIView(views.APIView):
 
         if is_table_order:
             table = Table.objects.select_for_update().get(id=table_id)
-            if table.status == 'occupied' and table.opener_user != request.user and request.user.role != 'admin':
-                raise Exception("Permission Denied. Only the opener can add to this tab.")
+            if table.status == 'occupied':
+                is_authorized = (
+                    table.opener_user == request.user or
+                    request.user.role in ['admin', 'manager'] or
+                    request.user.is_superuser
+                )
+                if not is_authorized:
+                    opener_name = table.opener_user.username if table.opener_user else "another server"
+                    return Response(
+                        {"error": f"Permission Denied: Table {table.name} is currently assigned to @{opener_name}."},
+                        status=status.HTTP_403_FORBIDDEN
+                    )
 
         total = 0
         total_cost = 0

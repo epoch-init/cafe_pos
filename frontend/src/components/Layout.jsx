@@ -13,7 +13,11 @@ import {
   Settings,
   PlusSquare,
   Sun,
-  Moon
+  Moon,
+  ShieldCheck,
+  Sparkles,
+  UtensilsCrossed,
+  UserCheck
 } from 'lucide-react';
 
 export default function Layout() {
@@ -58,6 +62,17 @@ export default function Layout() {
 
   const venueInitials = (venueName || 'LP').substring(0, 2).toUpperCase();
 
+  const isPrivileged = user?.role === 'admin' || user?.role === 'manager' || user?.role === 'superadmin';
+
+  const roleConfigs = {
+    admin: { label: 'Admin', icon: ShieldCheck, color: 'text-amber-500' },
+    manager: { label: 'Manager', icon: Sparkles, color: 'text-orange-500' },
+    waitstaff: { label: 'Waitstaff', icon: UtensilsCrossed, color: 'text-emerald-500' },
+    cashier: { label: 'Cashier', icon: UserCheck, color: 'text-sky-500' }
+  };
+  const roleInfo = roleConfigs[user?.role] || { label: user?.role || 'Staff', icon: UserCheck, color: 'text-stone-400' };
+  const RoleIcon = roleInfo.icon;
+
   return (
     <div className="h-[100dvh] w-screen flex flex-col md:flex-row bg-bg-main overflow-hidden">
 
@@ -70,10 +85,9 @@ export default function Layout() {
 
         {/* Primary Navigation */}
         <div className="flex flex-row md:flex-col gap-2 md:gap-4 flex-1 justify-center md:justify-start w-full md:w-auto px-2 md:px-0">
-          <NavItem icon={PlusSquare} onClick={() => { }} className="hidden sm:flex" title="New Quick Order" />
           <NavItem to="/" icon={MonitorSmartphone} title="POS Terminal" />
           <NavItem to="/tables" icon={Coffee} title="Dining Floor / Tabs" />
-          {user?.role === 'admin' && (
+          {isPrivileged && (
             <NavItem to="/admin" icon={LayoutDashboard} title="Admin Center" />
           )}
           <NavItem icon={theme === 'dark' ? Sun : Moon} onClick={toggleTheme} active={false} className="md:hidden" title="Toggle Theme" />
@@ -85,9 +99,18 @@ export default function Layout() {
           <NavItem icon={theme === 'dark' ? Sun : Moon} onClick={toggleTheme} active={false} title="Toggle Dark/Light Mode" />
           <NavItem icon={Globe} onClick={toggleLanguage} active={false} title="Switch Language" />
           <NavItem to="/settings" icon={Settings} title="Settings" />
-          <div className="w-10 h-10 rounded-full bg-brand-orange-light flex items-center justify-center text-brand-orange font-bold uppercase mt-2 shadow-sm border border-brand-orange/20">
+
+          {/* User Profile Avatar with Role Indicator */}
+          <div
+            className="w-10 h-10 rounded-full bg-brand-orange-light flex items-center justify-center text-brand-orange font-bold uppercase mt-2 shadow-sm border border-brand-orange/20 relative group cursor-pointer"
+            title={`${user?.username || 'Staff'} (${roleInfo.label})`}
+          >
             {user?.username?.charAt(0) || 'U'}
+            <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-surface border border-border-light flex items-center justify-center text-[10px]">
+              <RoleIcon size={10} className={roleInfo.color} />
+            </span>
           </div>
+
           <button onClick={handleLogout} className="text-text-muted hover:text-red-500 transition-colors mt-2 p-2" title="Logout">
             <LogOut size={22} />
           </button>

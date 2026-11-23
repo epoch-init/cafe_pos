@@ -47,10 +47,20 @@ export default function POS() {
   }, []);
 
   useEffect(() => {
-    if (initialTableId > 0) {
+    if (initialTableId > 0 && tables.length > 0) {
+      const targetTable = tables.find(t => t.id === initialTableId);
+      if (targetTable && targetTable.status === 'occupied') {
+        const isOpener = targetTable.opener_id === user?.id || targetTable.opener_username === user?.username;
+        const isPrivileged = user?.role === 'admin' || user?.role === 'manager';
+        if (!isOpener && !isPrivileged && user?.role === 'waitstaff') {
+          toast.error(`Table ${targetTable.name} is assigned to @${targetTable.opener_username}. Selecting Walk-in.`);
+          setSelectedTableId(0);
+          return;
+        }
+      }
       setSelectedTableId(initialTableId);
     }
-  }, [initialTableId]);
+  }, [initialTableId, tables, user]);
 
   const fetchInitialData = async () => {
     try {
@@ -172,7 +182,7 @@ export default function POS() {
 
           <div className="flex items-center gap-4">
             <div className="text-right hidden sm:block bg-brand-orange-light px-4 py-2 rounded-xl border border-brand-orange/30">
-              <div className="text-[10px] text-brand-orange font-bold uppercase tracking-wider">Server / Waitstaff</div>
+              <div className="text-[10px] text-brand-orange font-bold uppercase tracking-wider capitalize">{user?.role || 'Staff'}</div>
               <div className="font-bold text-brand-orange leading-none">{user?.username || 'Staff'}</div>
             </div>
 
@@ -266,6 +276,7 @@ export default function POS() {
           </button>
         </div>
 
+        {/* Order Destination Selector with Waiter Protection */}
         <div className="px-4 md:px-6 py-2 border-b border-border-light shrink-0">
           <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">
             Order Destination
@@ -276,11 +287,26 @@ export default function POS() {
             className="w-full p-2.5 bg-bg-main border border-border-light rounded-xl font-bold text-sm text-text-main outline-none focus:border-brand-orange cursor-pointer"
           >
             <option value={0}>⚡ Walk-in (Pay Now)</option>
-            {tables.map(t => (
-              <option key={t.id} value={t.id}>
-                Table {t.name} {t.status === 'occupied' ? `(Occupied - ${parseFloat(t.running_total).toFixed(2)} Nfk)` : '(Free)'}
-              </option>
-            ))}
+            {tables.map(t => {
+              const isFree = t.status === 'free';
+              const isMyTable = t.opener_id === user?.id || t.opener_username === user?.username;
+              const isPrivileged = user?.role === 'admin' || user?.role === 'manager';
+              const isLocked = !isFree && !isMyTable && !isPrivileged && user?.role === 'waitstaff';
+
+              return (
+                <option
+                  key={t.id}
+                  value={t.id}
+                  disabled={isLocked}
+                >
+                  {isFree
+                    ? `Table ${t.name} (Free)`
+                    : isLocked
+                      ? `🔒 Table ${t.name} (Assigned to @${t.opener_username})`
+                      : `Table ${t.name} (${isMyTable ? 'My Table' : '@' + t.opener_username} - ${parseFloat(t.running_total).toFixed(2)} Nfk)`}
+                </option>
+              );
+            })}
           </select>
         </div>
 

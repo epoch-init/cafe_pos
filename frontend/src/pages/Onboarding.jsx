@@ -67,7 +67,7 @@ export default function Onboarding() {
       {/* Background Decorative Ambient Layers */}
       <div
         className="absolute inset-0 bg-cover bg-center opacity-15 pointer-events-none scale-105"
-        style={{ backgroundImage: `url('/screen/1.png')` }}
+        style={{ backgroundImage: `url('/background.jpg')` }}
       />
       <div className="absolute top-1/4 left-0 right-0 h-[1.5px] bg-gradient-to-r from-transparent via-amber-500/30 to-transparent pointer-events-none animate-anamorphic" />
       <div className="absolute -top-32 -left-32 w-96 h-96 bg-amber-600/15 rounded-full blur-[140px] pointer-events-none animate-ambient" />

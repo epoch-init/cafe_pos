@@ -1,6 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Coffee, Plus, Banknote, X, AlertCircle, MonitorSmartphone, CheckCircle } from 'lucide-react';
+import {
+  Coffee, Plus, Banknote, X, AlertCircle, MonitorSmartphone,
+  CheckCircle, Lock, ArrowRightLeft, User, ShieldCheck
+} from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
 import useAuthStore from '../store/authStore';
@@ -9,11 +12,14 @@ export default function Tables() {
   const navigate = useNavigate();
   const { user } = useAuthStore();
   const [tables, setTables] = useState([]);
+  const [staffUsers, setStaffUsers] = useState([]);
   const [selectedTable, setSelectedTable] = useState(null);
 
   // Modals
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
   const [isSettleModalOpen, setIsSettleModalOpen] = useState(false);
+  const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
+  const [selectedTransferUserId, setSelectedTransferUserId] = useState('');
 
   // Settlement Form State
   const [paymentMethod, setPaymentMethod] = useState('cash');
@@ -22,7 +28,8 @@ export default function Tables() {
 
   useEffect(() => {
     fetchTables();
-    const interval = setInterval(fetchTables, 10000);
+    fetchStaff();
+    const interval = setInterval(fetchTables, 8000);
     return () => clearInterval(interval);
   }, []);
 
@@ -35,14 +42,35 @@ export default function Tables() {
     }
   };
 
+  const fetchStaff = async () => {
+    try {
+      const res = await api.get('auth/public-users/');
+      setStaffUsers(res.data);
+    } catch (e) { }
+  };
+
+  const isUserPrivileged = user?.role === 'admin' || user?.role === 'manager' || user?.role === 'superadmin';
+
   const handleTableClick = (table) => {
     if (table.status === 'free') {
       navigate(`/?table_id=${table.id}`);
-    } else {
-      setSelectedTable(table);
-      setAmountTendered(parseFloat(table.running_total).toFixed(2));
-      setIsDetailModalOpen(true);
+      return;
     }
+
+    const isOpener = table.opener_id === user?.id || table.opener_username === user?.username;
+    const canAccess = isOpener || isUserPrivileged || user?.role === 'cashier';
+
+    if (!canAccess) {
+      toast.error(`Table ${table.name} is occupied and assigned to @${table.opener_username}. Only they or a manager can open this tab.`, {
+        icon: '🔒',
+        duration: 3500
+      });
+      return;
+    }
+
+    setSelectedTable(table);
+    setAmountTendered(parseFloat(table.running_total).toFixed(2));
+    setIsDetailModalOpen(true);
   };
 
   const handleConfirmSettle = async (e) => {
@@ -55,7 +83,6 @@ export default function Tables() {
       });
       toast.success(`Table ${selectedTable.name} settled and closed!`);
 
-      // Print final settlement receipt if desired
       window.print();
 
       setIsSettleModalOpen(false);
@@ -68,6 +95,28 @@ export default function Tables() {
     }
   };
 
+  const handleConfirmTransfer = async (e) => {
+    e.preventDefault();
+    if (!selectedTransferUserId) {
+      return toast.error('Select a staff member to receive this table.');
+    }
+
+    setLoading(true);
+    try {
+      const res = await api.post(`tables/${selectedTable.id}/transfer_table/`, {
+        target_user_id: selectedTransferUserId
+      });
+      toast.success(res.data.message || 'Table handed over successfully!');
+      setIsTransferModalOpen(false);
+      setIsDetailModalOpen(false);
+      fetchTables();
+    } catch (error) {
+      toast.error(error.response?.data?.error || 'Failed to transfer table');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const runningTotal = selectedTable ? parseFloat(selectedTable.running_total) : 0;
   const tendered = parseFloat(amountTendered) || 0;
   const changeDue = tendered >= runningTotal ? tendered - runningTotal : 0;
@@ -75,10 +124,23 @@ export default function Tables() {
   return (
     <div className="flex-1 flex flex-col h-full bg-bg-main">
 
-      <header className="px-6 md:px-8 py-6 shrink-0 border-b border-border-light bg-surface flex justify-between items-center">
+      <header className="px-6 md:px-8 py-5 shrink-0 border-b border-border-light bg-surface flex justify-between items-center">
         <div>
-          <h1 className="text-2xl font-bold text-text-main">Dining Floor & Tabs</h1>
-          <p className="text-text-muted text-sm">Add rounds to active tables or settle customer bills.</p>
+          <h1 className="text-2xl font-bold text-text-main flex items-center gap-2">
+            Dining Floor & Tabs
+          </h1>
+          <p className="text-text-muted text-xs md:text-sm mt-0.5">
+            {user?.role === 'waitstaff'
+              ? 'Your active tabs are unlocked in amber. Colleague tabs are locked to prevent collisions.'
+              : 'Add rounds, reassign servers, or finalize customer checkout.'}
+          </p>
+        </div>
+
+        {/* Role Status Tag */}
+        <div className="hidden sm:flex items-center gap-2 px-3.5 py-1.5 rounded-xl border border-border-light bg-bg-main text-xs font-mono font-bold">
+          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+          <span className="text-text-muted uppercase tracking-wider">{user?.role}:</span>
+          <span className="text-text-main">@{user?.username}</span>
         </div>
       </header>
 
@@ -88,46 +150,72 @@ export default function Tables() {
           {/* Quick Walk-in */}
           <div
             onClick={() => navigate('/')}
-            className="aspect-square bg-gradient-to-br from-gray-800 to-black rounded-2xl p-4 cursor-pointer hover:-translate-y-1 hover:shadow-xl transition-all active:scale-95 flex flex-col items-center justify-center text-white border-2 border-transparent hover:border-gray-600 shadow-sm group"
+            className="aspect-square bg-gradient-to-br from-stone-800 to-stone-950 rounded-2xl p-4 cursor-pointer hover:-translate-y-1 hover:shadow-xl transition-all active:scale-95 flex flex-col items-center justify-center text-white border-2 border-transparent hover:border-brand-orange/60 shadow-sm group"
           >
-            <MonitorSmartphone size={40} className="mb-2 opacity-80 group-hover:opacity-100 transition-opacity" />
-            <span className="font-bold text-center leading-tight">Quick<br />Walk-in</span>
+            <MonitorSmartphone size={38} className="mb-2 opacity-80 group-hover:opacity-100 group-hover:scale-110 transition-all text-amber-400" />
+            <span className="font-bold text-center leading-tight text-sm">Quick<br />Walk-in</span>
           </div>
 
           {/* Tables */}
-          {tables.map(table => (
-            <div
-              key={table.id}
-              onClick={() => handleTableClick(table)}
-              className={`aspect-square rounded-2xl p-4 cursor-pointer hover:-translate-y-1 hover:shadow-xl transition-all active:scale-95 flex flex-col items-center justify-center border-2 shadow-sm relative overflow-hidden group
-                ${table.status === 'free'
-                  ? 'bg-surface border-border-light hover:border-brand-orange text-text-main'
-                  : 'bg-brand-orange-light border-brand-orange text-brand-orange'
-                }`}
-            >
-              {table.status === 'occupied' && (
-                <div className="absolute top-2 right-2 w-2 h-2 rounded-full bg-brand-orange animate-pulse"></div>
-              )}
+          {tables.map(table => {
+            const isFree = table.status === 'free';
+            const isMyTable = table.opener_id === user?.id || table.opener_username === user?.username;
+            const isLocked = !isFree && !isMyTable && user?.role === 'waitstaff';
 
-              <span className="font-serif text-3xl md:text-4xl font-bold mb-1 group-hover:scale-110 transition-transform">
-                {table.name}
-              </span>
+            return (
+              <div
+                key={table.id}
+                onClick={() => handleTableClick(table)}
+                className={`aspect-square rounded-2xl p-4 flex flex-col items-center justify-center border-2 shadow-sm relative overflow-hidden select-none transition-all duration-200
+                  ${isFree
+                    ? 'bg-surface border-border-light hover:border-brand-orange text-text-main cursor-pointer hover:-translate-y-1 hover:shadow-lg active:scale-95'
+                    : isLocked
+                      ? 'bg-surface/50 border-stone-300 dark:border-stone-800 text-text-muted opacity-65 cursor-not-allowed hover:border-red-400/40'
+                      : 'bg-brand-orange-light border-brand-orange text-brand-orange cursor-pointer hover:-translate-y-1 hover:shadow-xl active:scale-95'
+                  }`}
+              >
+                {/* Status Indicator Badges */}
+                {!isFree && (
+                  <div className="absolute top-2.5 right-2.5 flex items-center gap-1">
+                    {isLocked ? (
+                      <span className="p-1 rounded-md bg-stone-200 dark:bg-stone-800 text-stone-500" title={`Locked by @${table.opener_username}`}>
+                        <Lock size={12} />
+                      </span>
+                    ) : (
+                      <span className="w-2.5 h-2.5 rounded-full bg-brand-orange animate-pulse shadow-[0_0_8px_#f97316]" />
+                    )}
+                  </div>
+                )}
 
-              {table.status === 'occupied' ? (
-                <span className="font-bold text-sm bg-white/50 dark:bg-black/30 px-2 py-1 rounded-md">
-                  {parseFloat(table.running_total).toFixed(2)} Nfk
+                {/* Table Name */}
+                <span className={`font-serif text-3xl md:text-4xl font-bold mb-1 transition-transform ${isLocked ? 'text-stone-400' : 'group-hover:scale-110'}`}>
+                  {table.name}
                 </span>
-              ) : (
-                <span className="text-text-muted font-medium text-sm">Free</span>
-              )}
-            </div>
-          ))}
+
+                {/* Status & Subtotal */}
+                {isFree ? (
+                  <span className="text-text-muted font-mono font-medium text-xs uppercase tracking-wider">Free</span>
+                ) : (
+                  <div className="flex flex-col items-center gap-0.5 text-center">
+                    <span className="font-extrabold text-xs sm:text-sm bg-white/70 dark:bg-black/40 px-2 py-0.5 rounded-md">
+                      {parseFloat(table.running_total).toFixed(2)} Nfk
+                    </span>
+                    <span className="text-[10px] font-mono truncate max-w-[95px] opacity-80">
+                      {isMyTable ? '● My Table' : `@${table.opener_username}`}
+                    </span>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
 
       {/* 1. Occupied Table Option Modal */}
       {isDetailModalOpen && selectedTable && (() => {
-        const hasPermission = user.role === 'admin' || user.username === selectedTable.opener_username;
+        const isOpener = selectedTable.opener_id === user?.id || selectedTable.opener_username === user?.username;
+        const canSettle = isOpener || isUserPrivileged || user?.role === 'cashier';
+        const canTransfer = isOpener || isUserPrivileged;
 
         return (
           <div className="fixed inset-0 bg-text-main/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in">
@@ -138,47 +226,113 @@ export default function Tables() {
               </button>
 
               <div className="text-center mb-6 mt-2">
-                <div className="w-16 h-16 bg-brand-orange-light rounded-full flex items-center justify-center mx-auto mb-3 text-brand-orange">
-                  <Coffee size={32} />
+                <div className="w-16 h-16 bg-brand-orange-light rounded-2xl flex items-center justify-center mx-auto mb-3 text-brand-orange shadow-md border border-brand-orange/30">
+                  <Coffee size={30} />
                 </div>
                 <h2 className="text-2xl font-bold text-text-main mb-1">Table {selectedTable.name}</h2>
-                <p className="text-sm text-text-muted">Server: <span className="font-bold text-text-main">{selectedTable.opener_username}</span></p>
+                <p className="text-xs text-text-muted flex items-center justify-center gap-1 font-mono">
+                  Assigned Waiter: <span className="font-bold text-text-main">@{selectedTable.opener_username}</span>
+                </p>
               </div>
 
-              <div className="bg-bg-main p-4 rounded-xl border border-border-light mb-6 flex justify-between items-center">
-                <span className="font-semibold text-text-muted">Total (All Rounds):</span>
+              <div className="bg-bg-main p-4 rounded-2xl border border-border-light mb-6 flex justify-between items-center">
+                <span className="font-semibold text-text-muted text-xs uppercase tracking-wider">Tab Balance:</span>
                 <span className="text-2xl font-extrabold text-brand-orange">{parseFloat(selectedTable.running_total).toFixed(2)} Nfk</span>
               </div>
 
-              {!hasPermission && (
-                <div className="mb-6 bg-red-50 text-red-600 p-3 rounded-xl border border-red-100 flex gap-3 items-start text-sm">
-                  <AlertCircle size={18} className="shrink-0 mt-0.5" />
-                  <p>Only the server who opened this tab ({selectedTable.opener_username}) or an Admin can manage it.</p>
-                </div>
-              )}
-
-              <div className="flex gap-3">
+              <div className="flex flex-col gap-2.5">
                 <button
                   onClick={() => navigate(`/?table_id=${selectedTable.id}`)}
-                  disabled={!hasPermission}
-                  className="flex-1 py-3.5 bg-bg-main border border-border-light text-text-main font-bold rounded-xl flex items-center justify-center gap-2 hover:bg-gray-100 disabled:opacity-50"
+                  className="w-full py-3.5 bg-brand-orange text-white font-bold rounded-xl flex items-center justify-center gap-2 hover:bg-brand-orange-hover shadow-md shadow-brand-orange/20 active:scale-95 transition-all text-sm"
                 >
-                  <Plus size={18} /> Add Round
+                  <Plus size={18} /> Add Drink / Food Round
                 </button>
-                <button
-                  onClick={() => setIsSettleModalOpen(true)}
-                  disabled={!hasPermission}
-                  className="flex-[2] py-3.5 bg-brand-orange text-white font-bold rounded-xl flex items-center justify-center gap-2 hover:bg-brand-orange-hover shadow-md shadow-brand-orange/30 disabled:opacity-50"
-                >
-                  <Banknote size={18} /> Settle & Pay
-                </button>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    onClick={() => setIsTransferModalOpen(true)}
+                    disabled={!canTransfer}
+                    className="py-3 bg-bg-main border border-border-light text-text-main font-bold rounded-xl flex items-center justify-center gap-1.5 hover:bg-gray-100 dark:hover:bg-stone-800 text-xs transition-colors disabled:opacity-40"
+                    title="Handover this table to another colleague"
+                  >
+                    <ArrowRightLeft size={15} /> Handover Tab
+                  </button>
+
+                  <button
+                    onClick={() => setIsSettleModalOpen(true)}
+                    disabled={!canSettle}
+                    className="py-3 bg-stone-900 dark:bg-white text-white dark:text-stone-900 font-bold rounded-xl flex items-center justify-center gap-1.5 hover:opacity-90 text-xs shadow-sm transition-all disabled:opacity-40"
+                  >
+                    <Banknote size={15} /> Settle & Pay
+                  </button>
+                </div>
               </div>
+
             </div>
           </div>
         );
       })()}
 
-      {/* 2. One-Step Settle Payment Modal */}
+      {/* 2. Table Handover / Transfer Modal */}
+      {isTransferModalOpen && selectedTable && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-surface p-6 sm:p-8 rounded-3xl w-full max-w-sm shadow-2xl border border-border-light scale-in-center relative">
+            <button onClick={() => setIsTransferModalOpen(false)} className="absolute top-4 right-4 p-2 text-text-muted hover:text-text-main bg-gray-100 dark:bg-stone-800 rounded-full">
+              <X size={18} />
+            </button>
+
+            <div className="text-center mb-5 mt-1">
+              <div className="w-14 h-14 bg-amber-500/10 text-brand-orange rounded-2xl flex items-center justify-center mx-auto mb-2 border border-brand-orange/25">
+                <ArrowRightLeft size={26} />
+              </div>
+              <h2 className="text-xl font-bold text-text-main">Handover Table {selectedTable.name}</h2>
+              <p className="text-xs text-text-muted mt-0.5">Transfer ownership and ticket routing to another server on duty.</p>
+            </div>
+
+            <form onSubmit={handleConfirmTransfer} className="space-y-4">
+              <div>
+                <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1.5">
+                  Select Colleague
+                </label>
+                <select
+                  required
+                  value={selectedTransferUserId}
+                  onChange={(e) => setSelectedTransferUserId(e.target.value)}
+                  className="w-full p-3 bg-bg-main border border-border-light rounded-xl font-bold text-sm text-text-main outline-none focus:border-brand-orange cursor-pointer"
+                >
+                  <option value="">-- Choose Staff Member --</option>
+                  {staffUsers
+                    .filter(s => s.id !== selectedTable.opener_id)
+                    .map(staff => (
+                      <option key={staff.id} value={staff.id}>
+                        {staff.username} ({staff.role})
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsTransferModalOpen(false)}
+                  className="flex-1 py-3 bg-gray-100 dark:bg-stone-800 text-text-muted rounded-xl font-bold text-xs hover:bg-gray-200 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="flex-[2] py-3 bg-brand-orange text-white rounded-xl font-bold text-xs hover:bg-brand-orange-hover shadow-md shadow-brand-orange/25 transition-all"
+                >
+                  {loading ? 'Transferring...' : 'Confirm Handover'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 3. One-Step Settle Payment Modal */}
       {isSettleModalOpen && selectedTable && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-surface p-6 sm:p-8 rounded-3xl w-full max-w-md shadow-2xl border border-border-light scale-in-center relative">
@@ -188,12 +342,12 @@ export default function Tables() {
             </button>
 
             <h2 className="text-2xl font-bold text-text-main mb-1">Settle Table {selectedTable.name}</h2>
-            <p className="text-text-muted text-sm mb-6">Finalize bill and free table for new customers.</p>
+            <p className="text-text-muted text-xs mb-6">Finalize bill and free table for new customers.</p>
 
             <form onSubmit={handleConfirmSettle} className="space-y-4">
 
               <div className="p-4 bg-brand-orange-light/40 border border-brand-orange/30 rounded-2xl flex justify-between items-center">
-                <span className="font-bold text-text-main">Total Bill Due:</span>
+                <span className="font-bold text-text-main text-sm">Total Bill Due:</span>
                 <span className="text-3xl font-extrabold text-brand-orange">${runningTotal.toFixed(2)}</span>
               </div>
 
@@ -202,7 +356,7 @@ export default function Tables() {
                 <select
                   value={paymentMethod}
                   onChange={(e) => setPaymentMethod(e.target.value)}
-                  className="w-full p-3 bg-bg-main border border-border-light rounded-xl font-bold text-text-main outline-none focus:border-brand-orange"
+                  className="w-full p-3 bg-bg-main border border-border-light rounded-xl font-bold text-text-main outline-none focus:border-brand-orange cursor-pointer"
                 >
                   <option value="cash">💵 Cash</option>
                   <option value="card">💳 Card</option>
@@ -228,8 +382,8 @@ export default function Tables() {
               )}
 
               <div className="flex gap-3 pt-4">
-                <button type="button" onClick={() => setIsSettleModalOpen(false)} className="flex-1 py-3 bg-gray-100 dark:bg-stone-800 text-text-muted rounded-xl font-bold">Cancel</button>
-                <button type="submit" disabled={loading} className="flex-[2] bg-brand-orange text-white rounded-xl font-bold py-3 hover:bg-brand-orange-hover shadow-md flex items-center justify-center gap-2">
+                <button type="button" onClick={() => setIsSettleModalOpen(false)} className="flex-1 py-3 bg-gray-100 dark:bg-stone-800 text-text-muted rounded-xl font-bold text-sm">Cancel</button>
+                <button type="submit" disabled={loading} className="flex-[2] bg-brand-orange text-white rounded-xl font-bold py-3 hover:bg-brand-orange-hover shadow-md flex items-center justify-center gap-2 text-sm">
                   <CheckCircle size={18} /> {loading ? 'Settling...' : 'Confirm Settle & Close'}
                 </button>
               </div>
