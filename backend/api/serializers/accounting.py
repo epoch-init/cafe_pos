@@ -1,7 +1,14 @@
 from rest_framework import serializers
-from api.models import AccountingDay, Expense
+from api.models import AccountingDay, Expense, ShiftSchedule
+
+class ShiftScheduleSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ShiftSchedule
+        fields = '__all__'
 
 class AccountingDaySerializer(serializers.ModelSerializer):
+    schedule_name = serializers.ReadOnlyField(source='schedule.name')
+
     class Meta:
         model = AccountingDay
         fields = '__all__'

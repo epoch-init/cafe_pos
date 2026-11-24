@@ -5,6 +5,7 @@ from django.shortcuts import get_object_or_404
 from api.models import Sale, SaleItem, Product, ProductVariant, Table, TableOrder, AccountingDay, Kitchen
 from api.serializers.sales import SaleSerializer, CheckoutInputSerializer, BilliardsCheckoutSerializer
 from api.permissions import IsCashierOrAdmin, IsAdminUserRole
+from api.services.shift_service import get_current_active_shift
 
 class SaleViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Sale.objects.all().order_by('-created_at')
@@ -20,9 +21,10 @@ class CheckoutAPIView(views.APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
-        active_day = AccountingDay.objects.filter(active_status=True).last()
+        # Automatically check and rotate shift if automatic schedules are configured
+        active_day = get_current_active_shift(auto_rotate=True)
         if not active_day:
-            return Response({"error": "No active accounting day. Admin must open a shift."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"error": "No active accounting day. Admin must open a shift or enable automatic shifts."}, status=status.HTTP_400_BAD_REQUEST)
 
         table_id = data.get('table_id') or 0
         is_table_order = table_id > 0
@@ -167,7 +169,7 @@ class BilliardsCheckoutAPIView(views.APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
-        active_day = AccountingDay.objects.filter(active_status=True).last()
+        active_day = get_current_active_shift(auto_rotate=True)
         if not active_day:
             return Response({"error": "No active accounting day."}, status=status.HTTP_400_BAD_REQUEST)
 

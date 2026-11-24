@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 from django.utils.html import format_html
 from api.models import (
-    User, Setting, AccountingDay, Kitchen, Category, Product, ProductVariant,
+    User, Setting, AccountingDay, ShiftSchedule, Kitchen, Category, Product, ProductVariant,
     InventoryItem, InventoryMapping, Table, TableOrder, Sale, SaleItem,
     Expense, Salary, SalaryAdjustment, Log
 )
@@ -86,6 +86,12 @@ class CustomUserAdmin(UserAdmin):
         if obj.is_active_user:
             return format_html('<span style="color:#15803d;font-weight:bold;">● Active</span>')
         return format_html('<span style="color:#b91c1c;font-weight:bold;">○ Disabled</span>')
+
+@admin.register(ShiftSchedule)
+class ShiftScheduleAdmin(admin.ModelAdmin):
+    list_display = ('name', 'start_time', 'end_time', 'is_active', 'created_at')
+    list_filter = ('is_active',)
+    search_fields = ('name',)
 
 @admin.register(Category)
 class CategoryAdmin(admin.ModelAdmin):
@@ -228,8 +234,8 @@ class SaleAdmin(admin.ModelAdmin):
 
 @admin.register(AccountingDay)
 class AccountingDayAdmin(admin.ModelAdmin):
-    list_display = ('id', 'datetime_opened', 'datetime_closed', 'status_badge', 'z_report_badge')
-    list_filter = ('active_status', 'z_report_printed')
+    list_display = ('id', 'name', 'shift_type', 'datetime_opened', 'datetime_closed', 'status_badge', 'z_report_badge')
+    list_filter = ('active_status', 'shift_type', 'z_report_printed')
 
     @admin.display(description="Shift State")
     def status_badge(self, obj):

@@ -14,6 +14,7 @@ router.register(r'inventory-mappings', views.InventoryMappingViewSet, basename='
 router.register(r'salaries', views.SalaryViewSet, basename='salary')
 router.register(r'salary-adjustments', views.SalaryAdjustmentViewSet, basename='salary-adjustment')
 router.register(r'accounting-days', views.AccountingDayViewSet, basename='accounting-day')
+router.register(r'shift-schedules', views.ShiftScheduleViewSet, basename='shift-schedule')
 router.register(r'expenses', views.ExpenseViewSet, basename='expense')
 router.register(r'tables', views.TableViewSet, basename='table')
 router.register(r'sales', views.SaleViewSet, basename='sale')

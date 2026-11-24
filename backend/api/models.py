@@ -26,14 +26,32 @@ class Setting(models.Model):
     def __str__(self):
         return self.venue_name
 
+class ShiftSchedule(models.Model):
+    name = models.CharField(max_length=100)
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self):
+        return f"{self.name} ({self.start_time.strftime('%H:%M')} - {self.end_time.strftime('%H:%M')})"
+
 class AccountingDay(models.Model):
+    SHIFT_TYPE_CHOICES = (
+        ('manual', 'Manual'),
+        ('automatic', 'Automatic'),
+        ('default', 'Default'),
+    )
+    name = models.CharField(max_length=100, default='General Shift')
+    shift_type = models.CharField(max_length=20, choices=SHIFT_TYPE_CHOICES, default='manual')
+    schedule = models.ForeignKey(ShiftSchedule, on_delete=models.SET_NULL, null=True, blank=True, related_name='accounting_days')
     datetime_opened = models.DateTimeField(default=timezone.now)
     datetime_closed = models.DateTimeField(blank=True, null=True)
     active_status = models.BooleanField(default=True)
     z_report_printed = models.BooleanField(default=False)
 
     def __str__(self):
-        return f"Shift #{self.id} - {'Active' if self.active_status else 'Closed'}"
+        return f"{self.name} #{self.id} ({self.shift_type}) - {'Active' if self.active_status else 'Closed'}"
 
 class Kitchen(models.Model):
     name = models.CharField(max_length=100)
