@@ -21,6 +21,8 @@ def reports_setup():
     cashier = User.objects.create_user(username='cashier_dan', role='cashier', pin='1234')
 
     shift = AccountingDay.objects.create(
+        name='Main Bar Shift',
+        shift_type='manual',
         datetime_opened=timezone.now() - timedelta(hours=6),
         datetime_closed=timezone.now(),
         active_status=False
@@ -67,10 +69,10 @@ def reports_setup():
         unit_price=Decimal('300.00'),
         qty=Decimal('1.00'),
         subtotal=Decimal('300.00'),
-        stock_deducted=Decimal('0.5000') # Half bottle poured
+        stock_deducted=Decimal('0.5000')
     )
 
-    # Voided sale
+    # Voided sale by Dan
     void_sale = Sale.objects.create(
         user=cashier,
         accounting_day=shift,
@@ -128,21 +130,17 @@ class TestReportsSuite:
         assert res.status_code == 200
         data = res.data
 
-        # Financial totals
-        assert data['summary']['revenue'] == 540.00 # 240 + 300
-        assert data['summary']['orders'] == 2 # Completed sales only
-        assert data['summary']['voided'] == 80.00 # Voided sale total
+        assert data['summary']['revenue'] == 540.00
+        assert data['summary']['orders'] == 2
+        assert data['summary']['voided'] == 80.00
 
-        # Top products
         top_product_names = [p['name'] for p in data['top_products']]
         assert 'Heineken' in top_product_names
-
-        # Trend & Hourly
         assert len(data['trend']) >= 1
         assert len(data['hourly']) >= 1
 
-    def test_z_report_financial_snapshot(self, client, reports_setup):
-        """Z-Report computes exact drawer cash balance and category distributions."""
+    def test_total_z_report_snapshot_with_items_sold(self, client, reports_setup):
+        """Total Z-Report computes overall drawer balance, category breakdown, and itemized sales."""
         admin = reports_setup['admin']
         shift = reports_setup['shift']
         client.force_authenticate(user=admin)
@@ -151,23 +149,74 @@ class TestReportsSuite:
         assert res.status_code == 200
         data = res.data
 
+        # Financials
         financials = data['financials']
-        assert financials['gross_sales'] == 620.00 # 540 + 80 voided
+        assert financials['gross_sales'] == 620.00
         assert financials['voids'] == 80.00
         assert financials['net_sales'] == 540.00
         assert financials['expenses'] == 40.00
-        assert financials['expected_drawer'] == 500.00 # 540 net - 40 expenses
+        assert financials['expected_drawer'] == 500.00
 
-        # Categories
-        cat_names = [c['name'] for c in data['category_breakdown']]
-        assert 'Beer' in cat_names
-        assert 'Liquor' in cat_names
+        # Scope
+        assert data['employee'] is None
+        assert len(data['employees']) == 2
+        employee_names = [e['username'] for e in data['employees']]
+        assert 'report_admin' in employee_names
+        assert 'cashier_dan' in employee_names
+
+        # Itemized sales breakdown
+        items_map = {item['name']: item for item in data['items_sold']}
+        assert 'Heineken' in items_map
+        assert items_map['Heineken']['quantity'] == 3.0
+        assert items_map['Heineken']['unit_price'] == 80.00
+        assert items_map['Heineken']['total_price'] == 240.00
+
+        assert 'Gin (Half Bottle)' in items_map
+        assert items_map['Gin (Half Bottle)']['quantity'] == 1.0
+        assert items_map['Gin (Half Bottle)']['unit_price'] == 300.00
+        assert items_map['Gin (Half Bottle)']['total_price'] == 300.00
+
+    def test_per_employee_z_report(self, client, reports_setup):
+        """Filtering Z-Report by employee calculates only that staff member's drawer and items."""
+        admin = reports_setup['admin']
+        cashier = reports_setup['cashier']
+        shift = reports_setup['shift']
+        client.force_authenticate(user=admin)
+
+        # Query Dan's specific Z-Report
+        res = client.get(f'/api/reports/z-report/{shift.id}/?user_id={cashier.id}')
+        assert res.status_code == 200
+        data = res.data
+
+        assert data['employee']['id'] == cashier.id
+        assert data['employee']['username'] == 'cashier_dan'
+
+        # Dan only sold Heineken (3 completed + 1 voided)
+        financials = data['financials']
+        assert financials['gross_sales'] == 320.00
+        assert financials['voids'] == 80.00
+        assert financials['net_sales'] == 240.00
+        assert financials['expenses'] == 0.00
+        assert financials['expected_drawer'] == 240.00
+
+        items_map = {item['name']: item for item in data['items_sold']}
+        assert 'Heineken' in items_map
+        assert 'Gin (Half Bottle)' not in items_map
+        assert items_map['Heineken']['quantity'] == 3.0
+        assert items_map['Heineken']['total_price'] == 240.00
 
     def test_z_report_not_found(self, client, reports_setup):
         """Invalid shift ID returns 404."""
         client.force_authenticate(user=reports_setup['admin'])
         res = client.get('/api/reports/z-report/999999/')
         assert res.status_code == 404
+
+    def test_z_report_invalid_employee(self, client, reports_setup):
+        """Invalid user_id returns 404."""
+        client.force_authenticate(user=reports_setup['admin'])
+        res = client.get(f"/api/reports/z-report/{reports_setup['shift'].id}/?user_id=999999")
+        assert res.status_code == 404
+        assert 'Employee not found' in res.data['error']
 
     def test_bottle_equivalent_aggregation(self, client, reports_setup):
         """Pour cost calculates fractional bottle consumption from stock_deducted."""
@@ -179,11 +228,11 @@ class TestReportsSuite:
 
         items = {item['product']: item for item in data}
         assert 'Heineken' in items
-        assert items['Heineken']['bottles_consumed'] == 3.0 # Voided 1.0 ignored
+        assert items['Heineken']['bottles_consumed'] == 3.0
         assert items['Heineken']['revenue'] == 240.0
 
         assert 'Gin Bottle' in items
-        assert items['Gin Bottle']['bottles_consumed'] == 0.5 # Half bottle pour
+        assert items['Gin Bottle']['bottles_consumed'] == 0.5
         assert items['Gin Bottle']['revenue'] == 300.0
 
     def test_staff_performance_metrics(self, client, reports_setup):

@@ -70,18 +70,70 @@ class ZReportView(APIView):
         except AccountingDay.DoesNotExist:
             return Response({"error": "Shift not found"}, status=404)
 
-        sales = Sale.objects.filter(accounting_day=shift)
-        expenses = Expense.objects.filter(accounting_day=shift, voided=False)
+        all_sales = Sale.objects.filter(accounting_day=shift)
+        all_expenses = Expense.objects.filter(accounting_day=shift, voided=False)
+
+        # Build list of employees with activity during this shift
+        staff_ids = all_sales.exclude(user__isnull=True).values_list('user_id', flat=True).distinct()
+        employees_list = []
+        if staff_ids:
+            users_qs = User.objects.filter(id__in=staff_ids)
+            for u in users_qs:
+                u_sales = all_sales.filter(user=u, is_void=False)
+                revenue = u_sales.aggregate(val=Sum('total'))['val'] or 0
+                employees_list.append({
+                    'id': u.id,
+                    'username': u.username,
+                    'role': u.role,
+                    'orders_count': u_sales.count(),
+                    'total_sales': float(revenue)
+                })
+        employees_list.sort(key=lambda x: x['total_sales'], reverse=True)
+
+        user_id = request.query_params.get('user_id')
+        selected_user = None
+        sales = all_sales
+        expenses = all_expenses
+
+        if user_id:
+            try:
+                selected_user = User.objects.get(id=user_id)
+                sales = sales.filter(user=selected_user)
+                expenses = expenses.filter(created_by=selected_user)
+            except User.DoesNotExist:
+                return Response({"error": "Employee not found"}, status=404)
 
         gross_sales = sales.aggregate(val=Sum('total'))['val'] or 0
         voids = sales.filter(is_void=True).aggregate(val=Sum('total'))['val'] or 0
         net_sales = gross_sales - voids
         total_expenses = expenses.aggregate(val=Sum('amount'))['val'] or 0
-        
         expected_drawer = net_sales - total_expenses
 
+        completed_sales = sales.filter(is_void=False)
+
+        # Itemized items sold breakdown
+        items_sold_qs = (
+            SaleItem.objects.filter(sale__in=completed_sales)
+            .values('product_name', 'unit_price')
+            .annotate(
+                total_qty=Sum('qty'),
+                total_price=Sum('subtotal')
+            )
+            .order_by('-total_price')
+        )
+        items_sold = [
+            {
+                "name": item['product_name'],
+                "unit_price": float(item['unit_price']),
+                "quantity": float(item['total_qty']),
+                "total_price": float(item['total_price'])
+            }
+            for item in items_sold_qs
+        ]
+
+        # Station/Category breakdown
         categories = (
-            SaleItem.objects.filter(sale__accounting_day=shift, sale__is_void=False)
+            SaleItem.objects.filter(sale__in=completed_sales)
             .values(cat_name=F('product__category__name'))
             .annotate(revenue=Sum('subtotal'))
             .order_by('-revenue')
@@ -90,9 +142,17 @@ class ZReportView(APIView):
 
         return Response({
             "shift_id": shift.id,
+            "shift_name": shift.name,
+            "shift_type": shift.shift_type,
             "opened_at": shift.datetime_opened,
             "closed_at": shift.datetime_closed,
             "is_active": shift.active_status,
+            "employee": {
+                "id": selected_user.id,
+                "username": selected_user.username,
+                "role": selected_user.role
+            } if selected_user else None,
+            "employees": employees_list,
             "financials": {
                 "gross_sales": float(gross_sales),
                 "voids": float(voids),
@@ -100,6 +160,7 @@ class ZReportView(APIView):
                 "expenses": float(total_expenses),
                 "expected_drawer": float(expected_drawer)
             },
+            "items_sold": items_sold,
             "category_breakdown": cat_breakdown
         })
 
@@ -114,7 +175,6 @@ class BottleEquivalentView(APIView):
         start_date = parse_date(start_date_str) if start_date_str else end_date - timedelta(days=7)
         end_date_inclusive = end_date + timedelta(days=1)
 
-        # FIXED: Removed the conflicting 'product_id' alias mapping. Using native fields.
         equivalents = (
             SaleItem.objects.filter(
                 sale__created_at__gte=start_date, 
