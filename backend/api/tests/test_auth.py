@@ -10,7 +10,7 @@ def client():
 
 @pytest.fixture
 def users_fixture():
-    admin = User.objects.create_superuser(username='admin_boss', password='password123', pin='9999')
+    admin = User.objects.create_user(username='admin_boss', password='password123', pin='9999')
     admin.role = 'admin'
     admin.is_active_user = True
     admin.save()
@@ -25,7 +25,17 @@ def users_fixture():
     disabled_staff.is_active_user = False
     disabled_staff.save()
 
-    return {'admin': admin, 'waitstaff': waitstaff, 'disabled': disabled_staff}
+    master_super = User.objects.create_superuser(username='master_owner', password='password123', pin='8888')
+    master_super.role = 'superadmin'
+    master_super.is_active_user = True
+    master_super.save()
+
+    return {
+        'admin': admin,
+        'waitstaff': waitstaff,
+        'disabled': disabled_staff,
+        'master_super': master_super,
+    }
 
 @pytest.mark.django_db
 class TestAuthSuite:
@@ -37,6 +47,7 @@ class TestAuthSuite:
         assert 'admin_boss' in usernames
         assert 'waitstaff_bob' in usernames
         assert 'inactive_ian' not in usernames
+        assert 'master_owner' not in usernames
 
     def test_pin_login_success(self, client, users_fixture):
         staff = users_fixture['waitstaff']
