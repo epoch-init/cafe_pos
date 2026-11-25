@@ -38,7 +38,13 @@ export default function MySales() {
     }
   };
 
-  const summary = salesData?.summary || { total_sales: 0, order_count: 0, avg_ticket: 0, void_count: 0 };
+  const summary = salesData?.summary || {
+    total_sales: 0,
+    order_count: 0,
+    avg_ticket: 0,
+    void_count: 0,
+    void_amount: 0
+  };
   const itemsSold = salesData?.items_sold || [];
   const orders = salesData?.orders || [];
   const currentShift = salesData?.shift;
@@ -102,7 +108,7 @@ export default function MySales() {
             <div>
               <div className="text-text-muted text-xs font-semibold uppercase tracking-wider">My Total Sales</div>
               <div className="text-text-main text-xl md:text-2xl font-extrabold font-mono mt-0.5">
-                {summary.total_sales.toFixed(2)} Nfk
+                {Number(summary?.total_sales || 0).toFixed(2)} Nfk
               </div>
             </div>
           </div>
@@ -114,7 +120,7 @@ export default function MySales() {
             <div>
               <div className="text-text-muted text-xs font-semibold uppercase tracking-wider">Orders Served</div>
               <div className="text-text-main text-xl md:text-2xl font-extrabold font-mono mt-0.5">
-                {summary.order_count}
+                {summary?.order_count || 0}
               </div>
             </div>
           </div>
@@ -126,7 +132,7 @@ export default function MySales() {
             <div>
               <div className="text-text-muted text-xs font-semibold uppercase tracking-wider">Average Order</div>
               <div className="text-text-main text-xl md:text-2xl font-extrabold font-mono mt-0.5">
-                {summary.avg_ticket.toFixed(2)} Nfk
+                {Number(summary?.avg_ticket || 0).toFixed(2)} Nfk
               </div>
             </div>
           </div>
@@ -138,7 +144,7 @@ export default function MySales() {
             <div>
               <div className="text-text-muted text-xs font-semibold uppercase tracking-wider">Voided Rounds</div>
               <div className="text-rose-500 text-xl md:text-2xl font-extrabold font-mono mt-0.5">
-                {summary.void_count} ({summary.void_amount.toFixed(2)} Nfk)
+                {summary?.void_count || 0} ({Number(summary?.void_amount || 0).toFixed(2)} Nfk)
               </div>
             </div>
           </div>
@@ -171,9 +177,9 @@ export default function MySales() {
                   {itemsSold.map((item, idx) => (
                     <tr key={idx} className="hover:bg-gray-50/50 dark:hover:bg-stone-800/30">
                       <td className="p-3.5 font-bold font-sans text-text-main">{item.name}</td>
-                      <td className="p-3.5 text-right text-text-muted">{item.unit_price.toFixed(2)}</td>
+                      <td className="p-3.5 text-right text-text-muted">{Number(item?.unit_price || 0).toFixed(2)}</td>
                       <td className="p-3.5 text-right font-bold text-text-main">{item.quantity}</td>
-                      <td className="p-3.5 text-right font-bold text-brand-orange">{item.total_price.toFixed(2)} Nfk</td>
+                      <td className="p-3.5 text-right font-bold text-brand-orange">{Number(item?.total_price || 0).toFixed(2)} Nfk</td>
                     </tr>
                   ))}
                   {itemsSold.length === 0 && (
@@ -209,7 +215,7 @@ export default function MySales() {
                       </span>
                     </div>
                     <span className="font-extrabold text-brand-orange font-mono text-sm">
-                      {order.total.toFixed(2)} Nfk
+                      {Number(order?.total || 0).toFixed(2)} Nfk
                     </span>
                   </div>
 
@@ -218,9 +224,8 @@ export default function MySales() {
                     <span className="capitalize">{order.payment_method} • {order.is_paid ? 'Paid' : 'Open Tab'}</span>
                   </div>
 
-                  {/* Item badges */}
                   <div className="flex flex-wrap gap-1.5 mt-2">
-                    {order.items.map((i, idx) => (
+                    {order.items?.map((i, idx) => (
                       <span key={idx} className="text-[11px] px-2 py-0.5 rounded-md bg-bg-main text-text-main border border-border-light font-sans">
                         {i.qty}x {i.name}
                       </span>
@@ -262,11 +267,11 @@ export default function MySales() {
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold', marginTop: '4px' }}>
                 <span>Total Orders:</span>
-                <span>{summary.order_count}</span>
+                <span>{summary?.order_count || 0}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
                 <span>Total Revenue:</span>
-                <span>{summary.total_sales.toFixed(2)} Nfk</span>
+                <span>{Number(summary?.total_sales || 0).toFixed(2)} Nfk</span>
               </div>
             </div>
 
@@ -275,7 +280,7 @@ export default function MySales() {
               {itemsSold.map((item, idx) => (
                 <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', marginBottom: '2px' }}>
                   <span>{item.quantity}x {item.name}</span>
-                  <span>{item.total_price.toFixed(2)} Nfk</span>
+                  <span>{Number(item?.total_price || 0).toFixed(2)} Nfk</span>
                 </div>
               ))}
             </div>
