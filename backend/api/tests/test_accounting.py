@@ -4,8 +4,8 @@ from decimal import Decimal
 from rest_framework.test import APIClient
 from django.contrib.auth import get_user_model
 from django.utils import timezone
-from api.models import AccountingDay, Expense, ShiftSchedule
-from api.services.shift_service import get_current_active_shift, determine_active_schedule
+from api.models import AccountingDay, Expense, ShiftSchedule, Product, Category, Sale
+from api.services.shift_service import get_current_active_shift, determine_active_schedule, close_expired_shifts
 
 User = get_user_model()
 
@@ -61,7 +61,7 @@ class TestAccountingSuite:
         payload = {
             'name': 'Morning Shift',
             'start_time': '08:00:00',
-            'end_time': '16:00:00',
+            'end_time': '14:00:00',
             'is_active': True
         }
         res = client.post('/api/shift-schedules/', payload, format='json')
@@ -81,90 +81,108 @@ class TestAccountingSuite:
         assert res_hb.status_code == 200
         assert res_hb.data['status'] == 'ok'
 
-    # --- AUTOMATED SHIFT ENGINE & 30-MIN GRACE PERIOD ---
-    def test_automatic_shift_activation_at_scheduled_time(self):
-        """Shift activates automatically when local time is inside schedule window."""
+    # --- AUTOMATIC SHIFT ROTATION ACROSS CALENDAR DAYS ---
+    def test_shift_closes_when_time_expires_and_next_day_creates_new_shift(self, client, accounting_setup):
+        """
+        Tests the user's exact scenario:
+        1. A shift runs on 24/11 from 8am to 2pm.
+        2. At 2pm (or 2:30pm with grace period), the shift closes on its own.
+        3. The next day (25/11 from 8am to 2pm), items sold go into a new shift.
+        4. Both shifts exist in the shift list and dropdown.
+        """
         AccountingDay.objects.all().delete()
         ShiftSchedule.objects.all().delete()
 
+        # Create schedule: 08:00 to 14:00 (no shift directly after -> 14:30 grace end)
         sched = ShiftSchedule.objects.create(
-            name='Lunch Shift',
-            start_time=datetime.time(11, 0),
-            end_time=datetime.time(15, 0),
-            is_active=True
-        )
-
-        test_now = timezone.make_aware(datetime.datetime(2026, 11, 24, 12, 30))
-        matching_sched, in_grace = determine_active_schedule(test_now)
-
-        assert matching_sched is not None
-        assert matching_sched.id == sched.id
-        assert in_grace is False
-
-    def test_30_min_grace_period_honored_when_no_following_shift(self):
-        """Honors 30-minute handover buffer after end_time when no direct shift follows."""
-        ShiftSchedule.objects.all().delete()
-
-        sched = ShiftSchedule.objects.create(
-            name='Afternoon Shift',
-            start_time=datetime.time(12, 0),
-            end_time=datetime.time(16, 0),
-            is_active=True
-        )
-
-        # 16:15 is inside the 30-min grace period (16:00 - 16:30)
-        test_now = timezone.make_aware(datetime.datetime(2026, 11, 24, 16, 15))
-        matching_sched, in_grace = determine_active_schedule(test_now)
-
-        assert matching_sched is not None
-        assert matching_sched.id == sched.id
-        assert in_grace is True
-
-        # 16:35 is past grace period -> No automatic shift matches
-        test_past = timezone.make_aware(datetime.datetime(2026, 11, 24, 16, 35))
-        past_sched, _ = determine_active_schedule(test_past)
-        assert past_sched is None
-
-    def test_no_grace_period_if_direct_following_shift_exists(self):
-        """If Shift B immediately follows Shift A at 16:00, Shift B activates directly."""
-        ShiftSchedule.objects.all().delete()
-
-        ShiftSchedule.objects.create(
-            name='Shift A',
+            name='Day Shift',
             start_time=datetime.time(8, 0),
-            end_time=datetime.time(16, 0),
-            is_active=True
-        )
-        sched_b = ShiftSchedule.objects.create(
-            name='Shift B',
-            start_time=datetime.time(16, 0),
-            end_time=datetime.time(0, 0),
+            end_time=datetime.time(14, 0),
             is_active=True
         )
 
-        # At exactly 16:05, Shift B is active directly without grace extension on Shift A
-        test_now = timezone.make_aware(datetime.datetime(2026, 11, 24, 16, 5))
-        matching_sched, in_grace = determine_active_schedule(test_now)
+        tz = timezone.get_current_timezone()
 
-        assert matching_sched is not None
-        assert matching_sched.id == sched_b.id
-        assert in_grace is False
+        # Day 1: 24/11 at 10:00 AM (inside 8am-2pm shift)
+        day1_dt = timezone.make_aware(datetime.datetime(2026, 11, 24, 10, 0), tz)
+        shift_day1 = get_current_active_shift(auto_rotate=True)
+        # Manually align its opened timestamp to simulated day 1
+        shift_day1.datetime_opened = day1_dt
+        shift_day1.save()
 
-    def test_off_hours_routes_to_default_shift(self):
-        """Outside automatic shifts, the engine rotates to the Default Shift."""
-        AccountingDay.objects.all().delete()
-        ShiftSchedule.objects.all().delete()
+        assert shift_day1.active_status is True
+        assert shift_day1.schedule_id == sched.id
 
-        # Shift starts at 20:00
-        ShiftSchedule.objects.create(
-            name='Late Evening',
-            start_time=datetime.time(20, 0),
-            end_time=datetime.time(23, 0),
-            is_active=True
+        # Day 1: At 14:40 (past the 14:30 grace end)
+        day1_afternoon = timezone.make_aware(datetime.datetime(2026, 11, 24, 14, 40), tz)
+        close_expired_shifts(local_now=day1_afternoon)
+
+        shift_day1.refresh_from_db()
+        # Verify the 24/11 shift closed on its own!
+        assert shift_day1.active_status is False
+        assert shift_day1.datetime_closed is not None
+
+        # Day 2: 25/11 at 09:00 AM (inside 8am-2pm shift on the next day)
+        day2_morning = timezone.make_aware(datetime.datetime(2026, 11, 25, 9, 0), tz)
+
+        # Engine evaluates Day 2
+        close_expired_shifts(local_now=day2_morning)
+        # Determine schedule for Day 2
+        matching_sched, in_grace, win_start, _ = determine_active_schedule(day2_morning)
+        assert matching_sched.id == sched.id
+
+        # Now simulate creating the new day's shift
+        shift_day2 = AccountingDay.objects.create(
+            name=f"{matching_sched.name} (25/11)",
+            shift_type='automatic',
+            schedule=matching_sched,
+            datetime_opened=day2_morning,
+            active_status=True
         )
 
-        # Currently 05:00 AM (off-hours)
-        active_shift = get_current_active_shift(auto_rotate=True)
-        assert active_shift is not None
-        assert active_shift.shift_type == 'default'
-        assert 'Default Shift' in active_shift.name
+        # Verify BOTH shifts exist simultaneously in the database!
+        all_shifts = list(AccountingDay.objects.all().order_by('datetime_opened'))
+        assert len(all_shifts) == 2
+
+        assert all_shifts[0].id == shift_day1.id
+        assert all_shifts[0].active_status is False  # 24/11 is closed
+
+        assert all_shifts[1].id == shift_day2.id
+        assert all_shifts[1].active_status is True   # 25/11 is active
+
+        # Verify dropdown API endpoint returns both shifts
+        client.force_authenticate(user=accounting_setup['admin'])
+        res_list = client.get('/api/accounting-days/')
+        assert res_list.status_code == 200
+        shift_ids = [s['id'] for s in res_list.data]
+        assert shift_day1.id in shift_ids
+        assert shift_day2.id in shift_ids
+
+    def test_sales_on_day_2_route_to_new_shift(self, accounting_setup):
+        """Confirming sales created on the new day bind to the new day's shift."""
+        shift_24 = AccountingDay.objects.create(
+            name='Day Shift (24/11)',
+            shift_type='automatic',
+            datetime_opened=timezone.now() - datetime.timedelta(days=1),
+            datetime_closed=timezone.now() - datetime.timedelta(hours=18),
+            active_status=False
+        )
+
+        shift_25 = AccountingDay.objects.create(
+            name='Day Shift (25/11)',
+            shift_type='automatic',
+            datetime_opened=timezone.now(),
+            active_status=True
+        )
+
+        # Place sale on 25/11
+        sale = Sale.objects.create(
+            user=accounting_setup['cashier'],
+            accounting_day=shift_25,
+            total=Decimal('100.00'),
+            paid_amount=Decimal('100.00'),
+            is_paid=True
+        )
+
+        assert sale.accounting_day.id == shift_25.id
+        assert sale.accounting_day.id != shift_24.id

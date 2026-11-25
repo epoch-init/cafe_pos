@@ -149,10 +149,9 @@ export default function Reports() {
         </div>
       </div>
 
-      {/* Controls Bar: Unified Shift Dropdown + Date Pickers */}
+      {/* Controls Bar: Unified Shift Dropdown with Dates & Times */}
       <div className="flex flex-wrap items-center justify-between gap-4 bg-surface p-3 rounded-2xl border border-border-light shadow-sm shrink-0">
 
-        {/* Unified Shift Dropdown for Z-Reports & Shift Audits */}
         <div className="flex items-center gap-2">
           <label className="text-xs font-bold font-mono text-text-muted uppercase tracking-wider pl-1">
             Accounting Shift:
@@ -166,11 +165,19 @@ export default function Reports() {
               }}
               className="appearance-none bg-bg-main border border-border-light rounded-xl pl-3.5 pr-9 py-2 font-bold text-sm text-text-main outline-none focus:border-brand-orange cursor-pointer"
             >
-              {shifts.map(shift => (
-                <option key={shift.id} value={shift.id}>
-                  Shift #{shift.id} — {shift.name} ({new Date(shift.datetime_opened).toLocaleDateString()}) {shift.active_status ? '● ACTIVE' : ''}
-                </option>
-              ))}
+              {shifts.map(shift => {
+                const openDate = new Date(shift.datetime_opened).toLocaleDateString([], { day: '2-digit', month: '2-digit' });
+                const openTime = new Date(shift.datetime_opened).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                const closeTime = shift.datetime_closed ? new Date(shift.datetime_closed).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+                const timeSpan = shift.datetime_closed ? `${openTime} - ${closeTime}` : `Started ${openTime}`;
+                const statusBadge = shift.active_status ? '● ACTIVE' : '[CLOSED]';
+
+                return (
+                  <option key={shift.id} value={shift.id}>
+                    Shift #{shift.id}: {shift.name} ({openDate}, {timeSpan}) {statusBadge}
+                  </option>
+                );
+              })}
             </select>
             <ChevronDown size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
           </div>
