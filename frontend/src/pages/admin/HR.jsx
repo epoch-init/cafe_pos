@@ -2,14 +2,18 @@ import { useState, useEffect } from 'react';
 import { Users as UsersIcon, Wallet, Plus, Edit2, CheckCircle, Ban, Key } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../lib/axios';
+import useAuthStore from '../../store/authStore';
 import { calculateSalaryDetails } from '../../lib/salaryUtils';
 
 export default function HR() {
+  const { user } = useAuthStore();
   const [users, setUsers] = useState([]);
   const [activeTab, setActiveTab] = useState('roster');
   const [showModal, setShowModal] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
+
+  const isSuperAdmin = user?.role === 'superadmin' || user?.is_superuser;
 
   const [formData, setFormData] = useState({
     username: '', role: 'waitstaff', base_salary: '', join_date: '', pay_day: 30
@@ -134,7 +138,9 @@ export default function HR() {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6 shrink-0">
         <div>
           <h1 className="text-2xl font-bold text-text-main">Team & Payroll</h1>
-          <p className="text-text-muted text-sm">Manage staff logins, operational roles, and salaries</p>
+          <p className="text-text-muted text-sm">
+            {isSuperAdmin ? 'Manage staff logins, operational roles, and salaries' : 'Staff roster & payroll summary (Read-only for Admin)'}
+          </p>
         </div>
         <div className="flex bg-surface p-1 rounded-xl border border-border-light shadow-sm w-full md:w-auto">
           <button onClick={() => setActiveTab('roster')} className={`flex-1 md:w-32 py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-colors ${activeTab === 'roster' ? 'bg-brand-orange text-white shadow-sm' : 'text-text-muted hover:text-text-main'}`}>
@@ -148,18 +154,20 @@ export default function HR() {
 
       {activeTab === 'roster' && (
         <div className="bg-surface border border-border-light rounded-2xl shadow-sm overflow-hidden flex-1 flex flex-col">
-          <div className="p-4 border-b border-border-light flex justify-end bg-gray-50 dark:bg-stone-800 shrink-0">
-            <button
-              onClick={() => {
-                setIsEditing(false);
-                setFormData({ username: '', role: 'waitstaff', base_salary: '', join_date: '', pay_day: 30 });
-                setShowModal(true);
-              }}
-              className="flex items-center gap-2 bg-brand-orange text-white px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-brand-orange-hover shadow-sm active:scale-95 transition-all"
-            >
-              <Plus size={18} /> Onboard Staff
-            </button>
-          </div>
+          {isSuperAdmin && (
+            <div className="p-4 border-b border-border-light flex justify-end bg-gray-50 dark:bg-stone-800 shrink-0">
+              <button
+                onClick={() => {
+                  setIsEditing(false);
+                  setFormData({ username: '', role: 'waitstaff', base_salary: '', join_date: '', pay_day: 30 });
+                  setShowModal(true);
+                }}
+                className="flex items-center gap-2 bg-brand-orange text-white px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-brand-orange-hover shadow-sm active:scale-95 transition-all"
+              >
+                <Plus size={18} /> Onboard Staff
+              </button>
+            </div>
+          )}
           <div className="overflow-x-auto flex-1">
             <table className="w-full text-left border-collapse min-w-[700px]">
               <thead>
@@ -168,7 +176,7 @@ export default function HR() {
                   <th className="p-4 font-semibold">Role</th>
                   <th className="p-4 font-semibold">Base Salary</th>
                   <th className="p-4 font-semibold">Login Status</th>
-                  <th className="p-4 font-semibold text-right">Actions</th>
+                  {isSuperAdmin && <th className="p-4 font-semibold text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-light">
@@ -182,16 +190,18 @@ export default function HR() {
                         {u.is_active_user ? 'Active' : 'Disabled'}
                       </span>
                     </td>
-                    <td className="p-4">
-                      <div className="flex items-center justify-end gap-2">
-                        <button onClick={() => openEditModal(u)} className="p-2 text-text-muted hover:text-brand-orange bg-surface border border-border-light rounded-lg shadow-sm transition-colors">
-                          <Edit2 size={16} />
-                        </button>
-                        <button onClick={() => handleToggleActive(u)} className={`p-2 rounded-lg shadow-sm border transition-colors ${u.is_active_user ? 'text-red-500 border-red-100 hover:bg-red-50' : 'text-green-500 border-green-100 hover:bg-green-50'}`}>
-                          {u.is_active_user ? <Ban size={16} /> : <CheckCircle size={16} />}
-                        </button>
-                      </div>
-                    </td>
+                    {isSuperAdmin && (
+                      <td className="p-4">
+                        <div className="flex items-center justify-end gap-2">
+                          <button onClick={() => openEditModal(u)} className="p-2 text-text-muted hover:text-brand-orange bg-surface border border-border-light rounded-lg shadow-sm transition-colors">
+                            <Edit2 size={16} />
+                          </button>
+                          <button onClick={() => handleToggleActive(u)} className={`p-2 rounded-lg shadow-sm border transition-colors ${u.is_active_user ? 'text-red-500 border-red-100 hover:bg-red-50' : 'text-green-500 border-green-100 hover:bg-green-50'}`}>
+                            {u.is_active_user ? <Ban size={16} /> : <CheckCircle size={16} />}
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -212,7 +222,7 @@ export default function HR() {
                   <th className="p-4 font-semibold text-red-500">Debt (-)</th>
                   <th className="p-4 font-semibold text-green-500">Bonus (+)</th>
                   <th className="p-4 font-semibold">NET DUE</th>
-                  <th className="p-4 font-semibold text-right">Actions</th>
+                  {isSuperAdmin && <th className="p-4 font-semibold text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-light">
@@ -233,19 +243,21 @@ export default function HR() {
                       <td className={`p-4 font-extrabold text-lg ${netDue < 0 ? 'text-red-500' : 'text-text-main'}`}>
                         {netDue.toFixed(2)}
                       </td>
-                      <td className="p-4">
-                        <div className="flex items-center justify-end gap-2">
-                          <button onClick={() => { setSelectedId(u.id); setAdjType('debt'); setAdjAmount(''); setAdjDesc(''); setShowAdjModal(true); }} className="px-3 py-1.5 bg-red-50 text-red-600 border border-red-100 rounded-lg text-xs font-bold hover:bg-red-100 transition-colors">
-                            - Debt
-                          </button>
-                          <button onClick={() => { setSelectedId(u.id); setAdjType('bonus'); setAdjAmount(''); setAdjDesc(''); setShowAdjModal(true); }} className="px-3 py-1.5 bg-green-50 text-green-600 border border-green-100 rounded-lg text-xs font-bold hover:bg-green-100 transition-colors">
-                            + Bonus
-                          </button>
-                          <button onClick={() => handleFinalize(u)} className="px-4 py-1.5 bg-text-main text-surface rounded-lg text-xs font-bold hover:opacity-90 transition-colors shadow-sm ml-2">
-                            Finalize
-                          </button>
-                        </div>
-                      </td>
+                      {isSuperAdmin && (
+                        <td className="p-4">
+                          <div className="flex items-center justify-end gap-2">
+                            <button onClick={() => { setSelectedId(u.id); setAdjType('debt'); setAdjAmount(''); setAdjDesc(''); setShowAdjModal(true); }} className="px-3 py-1.5 bg-red-50 text-red-600 border border-red-100 rounded-lg text-xs font-bold hover:bg-red-100 transition-colors">
+                              - Debt
+                            </button>
+                            <button onClick={() => { setSelectedId(u.id); setAdjType('bonus'); setAdjAmount(''); setAdjDesc(''); setShowAdjModal(true); }} className="px-3 py-1.5 bg-green-50 text-green-600 border border-green-100 rounded-lg text-xs font-bold hover:bg-green-100 transition-colors">
+                              + Bonus
+                            </button>
+                            <button onClick={() => handleFinalize(u)} className="px-4 py-1.5 bg-text-main text-surface rounded-lg text-xs font-bold hover:opacity-90 transition-colors shadow-sm ml-2">
+                              Finalize
+                            </button>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -255,8 +267,7 @@ export default function HR() {
         </div>
       )}
 
-      {/* Onboard Modal - ONLY the 4 allowed classes */}
-      {showModal && (
+      {isSuperAdmin && showModal && (
         <div className="fixed inset-0 bg-text-main/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-surface p-6 sm:p-8 rounded-2xl w-full max-w-md shadow-2xl border border-border-light scale-in-center">
             <h2 className="text-xl font-bold text-text-main mb-4">{isEditing ? 'Edit Staff' : 'Onboard Staff'}</h2>
@@ -305,8 +316,7 @@ export default function HR() {
         </div>
       )}
 
-      {/* Adjust Modal */}
-      {showAdjModal && (
+      {isSuperAdmin && showAdjModal && (
         <div className="fixed inset-0 bg-text-main/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-surface p-6 sm:p-8 rounded-2xl w-full max-w-sm shadow-2xl border border-border-light scale-in-center">
             <h2 className="text-xl font-bold text-text-main mb-1">Record {adjType === 'debt' ? 'Debt' : 'Bonus'}</h2>

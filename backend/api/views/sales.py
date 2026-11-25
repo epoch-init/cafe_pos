@@ -4,7 +4,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from api.models import Sale, SaleItem, Product, ProductVariant, Table, TableOrder, AccountingDay, Kitchen
 from api.serializers.sales import SaleSerializer, CheckoutInputSerializer, BilliardsCheckoutSerializer
-from api.permissions import IsCashierOrAdmin, IsAdminUserRole
+from api.permissions import IsCashierOrAdmin, IsSuperAdminUser
 from api.services.shift_service import get_current_active_shift
 
 class SaleViewSet(viewsets.ReadOnlyModelViewSet):
@@ -21,7 +21,6 @@ class CheckoutAPIView(views.APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
-        # Automatically check and rotate shift if automatic schedules are configured
         active_day = get_current_active_shift(auto_rotate=True)
         if not active_day:
             return Response({"error": "No active accounting day. Admin must open a shift or enable automatic shifts."}, status=status.HTTP_400_BAD_REQUEST)
@@ -35,7 +34,7 @@ class CheckoutAPIView(views.APIView):
             if table.status == 'occupied':
                 is_authorized = (
                     table.opener_user == request.user or
-                    request.user.role in ['admin', 'manager'] or
+                    request.user.role in ['superadmin', 'admin', 'manager'] or
                     request.user.is_superuser
                 )
                 if not is_authorized:
@@ -49,7 +48,6 @@ class CheckoutAPIView(views.APIView):
         total_cost = 0
         sale_items_to_create = []
 
-        # Table orders are unpaid sub-orders until final settlement; walk-ins are paid immediately
         sale = Sale.objects.create(
             user=request.user,
             accounting_day=active_day,
@@ -77,7 +75,6 @@ class CheckoutAPIView(views.APIView):
                 except ProductVariant.DoesNotExist:
                     pass
             
-            # Stock is deducted immediately upon placing the round
             shots_used = qty * variant_shots if variant_shots > 0 else qty * product.shots_per_unit
             deduct_qty = shots_used / product.shots_per_unit if product.shots_per_unit > 0 else shots_used
             
@@ -103,7 +100,6 @@ class CheckoutAPIView(views.APIView):
         sale.total_cost = total_cost
         sale.save()
 
-        # Update Table Tab
         if is_table_order:
             table_order = TableOrder.objects.create(
                 table=table,
@@ -118,7 +114,6 @@ class CheckoutAPIView(views.APIView):
             table.active_order_id = table_order.id
             table.save()
 
-        # Build Tickets for automatic printing/routing
         server_ticket = {
             "order_id": sale.id,
             "server": request.user.username,
@@ -129,7 +124,6 @@ class CheckoutAPIView(views.APIView):
             "is_paid": sale.is_paid
         }
 
-        # Group items by kitchen station
         kitchen_groups = {}
         for item in sale_items_to_create:
             k_id = item.kitchen.id if item.kitchen else 0
@@ -158,7 +152,6 @@ class CheckoutAPIView(views.APIView):
             "server_ticket": server_ticket,
             "kitchen_tickets": list(kitchen_groups.values())
         })
-
 
 class BilliardsCheckoutAPIView(views.APIView):
     permission_classes = [IsCashierOrAdmin]
@@ -193,9 +186,9 @@ class BilliardsCheckoutAPIView(views.APIView):
 
         return Response({"status": "success", "sale_id": sale.id})
 
-
 class VoidSaleAPIView(views.APIView):
-    permission_classes = [IsAdminUserRole]
+    # Voiding sales and restoring stock requires Super-Admin clearance
+    permission_classes = [IsSuperAdminUser]
 
     @transaction.atomic
     def post(self, request):

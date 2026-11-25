@@ -6,24 +6,24 @@ from decimal import Decimal, InvalidOperation
 from django.contrib.auth import get_user_model
 from api.models import Salary, SalaryAdjustment
 from api.serializers.hr import HRUserSerializer, SalarySerializer, SalaryAdjustmentSerializer
-from api.permissions import IsAdminUserRole
+from api.permissions import IsSuperAdminOrReadOnly
 
 User = get_user_model()
 
 class HRUserViewSet(viewsets.ModelViewSet):
     queryset = User.objects.all().select_related('salary').order_by('username')
     serializer_class = HRUserSerializer
-    permission_classes = [IsAdminUserRole]
+    permission_classes = [IsSuperAdminOrReadOnly]
 
     def perform_create(self, serializer):
         user = serializer.save()
-        user.set_unusable_password()  # Staff accounts use 4-digit PINs
+        user.set_unusable_password()
         user.save()
 
 class SalaryViewSet(viewsets.ModelViewSet):
     queryset = Salary.objects.all()
     serializer_class = SalarySerializer
-    permission_classes = [IsAdminUserRole]
+    permission_classes = [IsSuperAdminOrReadOnly]
 
     @action(detail=True, methods=['post'])
     @transaction.atomic
@@ -71,4 +71,4 @@ class SalaryViewSet(viewsets.ModelViewSet):
 class SalaryAdjustmentViewSet(viewsets.ModelViewSet):
     queryset = SalaryAdjustment.objects.all().order_by('-adjustment_date')
     serializer_class = SalaryAdjustmentSerializer
-    permission_classes = [IsAdminUserRole]
+    permission_classes = [IsSuperAdminOrReadOnly]

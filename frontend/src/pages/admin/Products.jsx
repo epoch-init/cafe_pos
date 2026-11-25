@@ -2,15 +2,19 @@ import { useState, useEffect } from 'react';
 import { Plus, Edit2, Trash2, Search, Image as ImageIcon } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../lib/axios';
+import useAuthStore from '../../store/authStore';
 import ProductFormModal from '../../components/ProductFormModal';
 
 export default function Products() {
+  const { user } = useAuthStore();
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [search, setSearch] = useState('');
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [productToEdit, setProductToEdit] = useState(null);
+
+  const isSuperAdmin = user?.role === 'superadmin' || user?.is_superuser;
 
   useEffect(() => {
     fetchData();
@@ -60,7 +64,9 @@ export default function Products() {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6 shrink-0">
         <div>
           <h1 className="text-2xl font-bold text-text-main">Products</h1>
-          <p className="text-text-muted text-sm">Manage your POS menu and pricing</p>
+          <p className="text-text-muted text-sm">
+            {isSuperAdmin ? 'Manage your POS menu and pricing' : 'POS menu catalog (Read-only for Admin)'}
+          </p>
         </div>
 
         <div className="flex w-full md:w-auto gap-3">
@@ -74,9 +80,11 @@ export default function Products() {
               className="w-full pl-10 pr-4 py-2.5 bg-surface border border-border-light rounded-xl outline-none focus:border-brand-orange text-sm shadow-sm"
             />
           </div>
-          <button onClick={handleOpenAdd} className="flex items-center gap-2 bg-brand-orange text-white px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-brand-orange-hover active:scale-95 transition-all shadow-md shrink-0">
-            <Plus size={18} /> <span className="hidden sm:inline">Add Product</span>
-          </button>
+          {isSuperAdmin && (
+            <button onClick={handleOpenAdd} className="flex items-center gap-2 bg-brand-orange text-white px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-brand-orange-hover active:scale-95 transition-all shadow-md shrink-0">
+              <Plus size={18} /> <span className="hidden sm:inline">Add Product</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -90,7 +98,7 @@ export default function Products() {
                 <th className="p-4 font-semibold">Category</th>
                 <th className="p-4 font-semibold">Price (Nfk)</th>
                 <th className="p-4 font-semibold">Status</th>
-                <th className="p-4 font-semibold text-right">Actions</th>
+                {isSuperAdmin && <th className="p-4 font-semibold text-right">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-border-light">
@@ -119,36 +127,40 @@ export default function Products() {
                       {product.active ? 'Active' : 'Inactive'}
                     </span>
                   </td>
-                  <td className="p-4">
-                    <div className="flex items-center justify-end gap-2">
-                      <button onClick={() => handleOpenEdit(product)} className="p-2 text-text-muted hover:text-brand-orange hover:bg-brand-orange-light rounded-lg transition-colors">
-                        <Edit2 size={18} />
-                      </button>
-                      <button onClick={() => handleDelete(product.id, product.name)} className="p-2 text-text-muted hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors">
-                        <Trash2 size={18} />
-                      </button>
-                    </div>
-                  </td>
+                  {isSuperAdmin && (
+                    <td className="p-4">
+                      <div className="flex items-center justify-end gap-2">
+                        <button onClick={() => handleOpenEdit(product)} className="p-2 text-text-muted hover:text-brand-orange hover:bg-brand-orange-light rounded-lg transition-colors">
+                          <Edit2 size={18} />
+                        </button>
+                        <button onClick={() => handleDelete(product.id, product.name)} className="p-2 text-text-muted hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors">
+                          <Trash2 size={18} />
+                        </button>
+                      </div>
+                    </td>
+                  )}
                 </tr>
               ))}
               {filteredProducts.length === 0 && (
-                <tr><td colSpan="6" className="p-8 text-center text-text-muted">No products found.</td></tr>
+                <tr><td colSpan={isSuperAdmin ? "6" : "5"} className="p-8 text-center text-text-muted">No products found.</td></tr>
               )}
             </tbody>
           </table>
         </div>
       </div>
 
-      <ProductFormModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        productToEdit={productToEdit}
-        categories={categories}
-        onSuccess={() => {
-          setIsModalOpen(false);
-          fetchData(); // Refresh list
-        }}
-      />
+      {isSuperAdmin && (
+        <ProductFormModal
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          productToEdit={productToEdit}
+          categories={categories}
+          onSuccess={() => {
+            setIsModalOpen(false);
+            fetchData();
+          }}
+        />
+      )}
     </div>
   );
 }

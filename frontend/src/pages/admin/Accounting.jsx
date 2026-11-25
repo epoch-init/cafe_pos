@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { CalendarDays, PlayCircle, StopCircle, Clock, Plus, Trash2, X, Sparkles, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import { CalendarDays, PlayCircle, StopCircle, Clock, Plus, Trash2, X, Sparkles, ShieldCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../lib/axios';
 import useAuthStore from '../../store/authStore';
@@ -10,21 +10,18 @@ export default function Accounting() {
   const [activeDay, setActiveDay] = useState(null);
   const [schedules, setSchedules] = useState([]);
   const [inGracePeriod, setInGracePeriod] = useState(false);
-  const [isAutomated, setIsAutomated] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // Modal State for adding Automatic Shift Schedule
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [scheduleName, setScheduleName] = useState('');
   const [startTime, setStartTime] = useState('08:00');
   const [endTime, setEndTime] = useState('16:00');
 
-  const isSuperOrAdmin = user?.role === 'superadmin' || user?.role === 'admin' || user?.is_superuser;
+  const isSuperAdmin = user?.role === 'superadmin' || user?.is_superuser;
 
   useEffect(() => {
     fetchInitialData();
 
-    // Zero-overhead 60-second heartbeat to evaluate automated shift boundaries & grace periods
     const interval = setInterval(async () => {
       try {
         const res = await api.post('accounting-days/check_shift/');
@@ -50,7 +47,6 @@ export default function Accounting() {
       if (currentRes.data.active_shift) {
         setActiveDay(currentRes.data.active_shift);
         setInGracePeriod(currentRes.data.in_grace_period);
-        setIsAutomated(currentRes.data.is_automated);
       }
     } catch (error) {
       toast.error('Failed to load shift and accounting data');
@@ -126,10 +122,12 @@ export default function Accounting() {
           <h1 className="text-2xl font-bold text-text-main flex items-center gap-2">
             Shifts & Accounting Days
           </h1>
-          <p className="text-text-muted text-sm">Automated shift schedule engine with 30-minute handover grace period</p>
+          <p className="text-text-muted text-sm">
+            {isSuperAdmin ? 'Automated shift schedule engine with 30-minute handover grace period' : 'Shift ledger & active schedule status (Read-only for Admin)'}
+          </p>
         </div>
 
-        {isSuperOrAdmin && (
+        {isSuperAdmin && (
           <button
             onClick={() => setIsModalOpen(true)}
             className="flex items-center gap-2 bg-brand-orange hover:bg-brand-orange-hover text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-md shadow-brand-orange/20 active:scale-95 transition-all"
@@ -177,25 +175,27 @@ export default function Accounting() {
           </div>
         </div>
 
-        <div className="w-full md:w-auto flex justify-end">
-          {activeDay ? (
-            <button
-              onClick={handleCloseShift}
-              disabled={loading}
-              className="w-full md:w-auto flex items-center justify-center gap-2 bg-red-500 hover:bg-red-600 text-white px-6 py-3 rounded-xl font-bold text-sm transition-all shadow-md active:scale-95 disabled:opacity-50"
-            >
-              <StopCircle size={18} /> Close Active Shift
-            </button>
-          ) : (
-            <button
-              onClick={handleStartManualShift}
-              disabled={loading}
-              className="w-full md:w-auto flex items-center justify-center gap-2 bg-brand-orange hover:bg-brand-orange-hover text-white px-6 py-3 rounded-xl font-bold text-sm transition-all shadow-md active:scale-95 disabled:opacity-50"
-            >
-              <PlayCircle size={18} /> Open Manual Shift
-            </button>
-          )}
-        </div>
+        {isSuperAdmin && (
+          <div className="w-full md:w-auto flex justify-end">
+            {activeDay ? (
+              <button
+                onClick={handleCloseShift}
+                disabled={loading}
+                className="w-full md:w-auto flex items-center justify-center gap-2 bg-red-500 hover:bg-red-600 text-white px-6 py-3 rounded-xl font-bold text-sm transition-all shadow-md active:scale-95 disabled:opacity-50"
+              >
+                <StopCircle size={18} /> Close Active Shift
+              </button>
+            ) : (
+              <button
+                onClick={handleStartManualShift}
+                disabled={loading}
+                className="w-full md:w-auto flex items-center justify-center gap-2 bg-brand-orange hover:bg-brand-orange-hover text-white px-6 py-3 rounded-xl font-bold text-sm transition-all shadow-md active:scale-95 disabled:opacity-50"
+              >
+                <PlayCircle size={18} /> Open Manual Shift
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Automatic Shift Schedules Section */}
@@ -219,7 +219,7 @@ export default function Accounting() {
               <div>
                 <div className="flex justify-between items-start mb-2">
                   <h4 className="font-bold text-text-main text-base">{sched.name}</h4>
-                  {isSuperOrAdmin && (
+                  {isSuperAdmin && (
                     <button
                       onClick={() => handleDeleteSchedule(sched.id, sched.name)}
                       className="text-text-muted hover:text-red-500 p-1 transition-colors"
@@ -245,7 +245,7 @@ export default function Accounting() {
 
           {schedules.length === 0 && (
             <div className="col-span-full py-8 text-center text-text-muted text-sm font-mono border border-dashed border-border-light rounded-2xl">
-              No automatic shift schedules added. Click "+ Add Automatic Shift" to schedule automated shifts.
+              No automatic shift schedules added.
             </div>
           )}
         </div>
@@ -290,8 +290,7 @@ export default function Accounting() {
         </div>
       </div>
 
-      {/* Add Automatic Shift Modal */}
-      {isModalOpen && (
+      {isSuperAdmin && isModalOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-surface p-6 sm:p-8 rounded-[2rem] w-full max-w-md shadow-2xl border border-border-light scale-in-center relative">
             <button

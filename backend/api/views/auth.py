@@ -18,7 +18,6 @@ class PublicUserListView(APIView):
     permission_classes = [] 
 
     def get(self, request):
-        # Excludes superusers and superadmins from appearing on the touch grid
         users = (
             User.objects.filter(is_active_user=True, is_active=True)
             .exclude(is_superuser=True)
@@ -40,7 +39,7 @@ class PinLoginView(APIView):
             
             refresh = RefreshToken.for_user(user)
             refresh['username'] = user.username
-            refresh['role'] = 'admin' if (user.is_superuser or user.role in ['admin', 'superadmin']) else user.role
+            refresh['role'] = 'superadmin' if (user.is_superuser or user.role == 'superadmin') else user.role
 
             return Response({
                 'refresh': str(refresh),

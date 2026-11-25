@@ -2,11 +2,15 @@ import { useState, useEffect } from 'react';
 import { Plus, Trash2, Printer } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../lib/axios';
+import useAuthStore from '../../store/authStore';
 
 export default function Kitchens() {
+  const { user } = useAuthStore();
   const [kitchens, setKitchens] = useState([]);
   const [name, setName] = useState('');
   const [printerTarget, setPrinterTarget] = useState('');
+
+  const isSuperAdmin = user?.role === 'superadmin' || user?.is_superuser;
 
   useEffect(() => {
     fetchKitchens();
@@ -54,29 +58,33 @@ export default function Kitchens() {
     <div className="max-w-4xl mx-auto h-full flex flex-col">
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-text-main">Kitchen & Bar Stations</h1>
-        <p className="text-text-muted text-sm">Configure preparation points for automated ticket routing (KOT).</p>
+        <p className="text-text-muted text-sm">
+          {isSuperAdmin ? 'Configure preparation points for automated ticket routing (KOT)' : 'Configured prep stations (Read-only for Admin)'}
+        </p>
       </div>
 
-      <form onSubmit={handleAdd} className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-8 bg-surface p-4 rounded-2xl shadow-sm border border-border-light">
-        <input
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Station Name (e.g. Main Bar, Kitchen)..."
-          required
-          className="bg-bg-main border border-border-light rounded-xl px-4 py-3 outline-none focus:border-brand-orange text-sm font-semibold"
-        />
-        <input
-          type="text"
-          value={printerTarget}
-          onChange={(e) => setPrinterTarget(e.target.value)}
-          placeholder="Printer Target (e.g. \\localhost\Bar)..."
-          className="bg-bg-main border border-border-light rounded-xl px-4 py-3 outline-none focus:border-brand-orange text-sm"
-        />
-        <button type="submit" className="bg-brand-orange text-white px-6 py-3 rounded-xl font-bold hover:bg-brand-orange-hover flex items-center justify-center gap-2 shadow-sm transition-all active:scale-95">
-          <Plus size={18} /> Add Station
-        </button>
-      </form>
+      {isSuperAdmin && (
+        <form onSubmit={handleAdd} className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-8 bg-surface p-4 rounded-2xl shadow-sm border border-border-light">
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Station Name (e.g. Main Bar, Kitchen)..."
+            required
+            className="bg-bg-main border border-border-light rounded-xl px-4 py-3 outline-none focus:border-brand-orange text-sm font-semibold text-text-main"
+          />
+          <input
+            type="text"
+            value={printerTarget}
+            onChange={(e) => setPrinterTarget(e.target.value)}
+            placeholder="Printer Target (e.g. \\localhost\Bar)..."
+            className="bg-bg-main border border-border-light rounded-xl px-4 py-3 outline-none focus:border-brand-orange text-sm text-text-main"
+          />
+          <button type="submit" className="bg-brand-orange text-white px-6 py-3 rounded-xl font-bold hover:bg-brand-orange-hover flex items-center justify-center gap-2 shadow-sm transition-all active:scale-95">
+            <Plus size={18} /> Add Station
+          </button>
+        </form>
+      )}
 
       <div className="bg-surface rounded-2xl shadow-sm border border-border-light overflow-hidden">
         <table className="w-full text-left border-collapse">
@@ -84,7 +92,7 @@ export default function Kitchens() {
             <tr className="bg-bg-main border-b border-border-light text-text-muted text-xs uppercase tracking-wider">
               <th className="p-4 font-semibold">Station Name</th>
               <th className="p-4 font-semibold">Printer Identifier</th>
-              <th className="p-4 font-semibold text-right">Actions</th>
+              {isSuperAdmin && <th className="p-4 font-semibold text-right">Actions</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-border-light">
@@ -95,15 +103,17 @@ export default function Kitchens() {
                   <Printer size={14} className="text-brand-orange" />
                   {k.printer_target || 'Default'}
                 </td>
-                <td className="p-4 text-right">
-                  <button onClick={() => handleDelete(k.id, k.name)} className="text-red-500 p-2 hover:bg-red-50 rounded-lg transition-colors">
-                    <Trash2 size={18} />
-                  </button>
-                </td>
+                {isSuperAdmin && (
+                  <td className="p-4 text-right">
+                    <button onClick={() => handleDelete(k.id, k.name)} className="text-red-500 p-2 hover:bg-red-50 rounded-lg transition-colors">
+                      <Trash2 size={18} />
+                    </button>
+                  </td>
+                )}
               </tr>
             ))}
             {kitchens.length === 0 && (
-              <tr><td colSpan="3" className="p-8 text-center text-text-muted">No kitchen stations created yet.</td></tr>
+              <tr><td colSpan={isSuperAdmin ? "3" : "2"} className="p-8 text-center text-text-muted">No kitchen stations created yet.</td></tr>
             )}
           </tbody>
         </table>

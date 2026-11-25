@@ -6,14 +6,19 @@ from django.contrib.auth import get_user_model
 from decimal import Decimal
 from api.models import Table, TableOrder
 from api.serializers.tables import TableSerializer
-from api.permissions import IsCashierOrAdmin
+from api.permissions import IsCashierOrAdmin, IsSuperAdminUser
 
 User = get_user_model()
 
 class TableViewSet(viewsets.ModelViewSet):
     queryset = Table.objects.all().order_by('name')
     serializer_class = TableSerializer
-    permission_classes = [IsCashierOrAdmin]
+
+    def get_permissions(self):
+        # Adding or deleting physical tables is restricted to Super-Admin
+        if self.action in ['create', 'destroy']:
+            return [IsSuperAdminUser()]
+        return [IsCashierOrAdmin()]
 
     def get_serializer_context(self):
         context = super().get_serializer_context()
@@ -23,7 +28,6 @@ class TableViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     @transaction.atomic
     def transfer_table(self, request, pk=None):
-        """Allows the current opener or a manager/admin to handover a table to another staff member."""
         table = self.get_object()
         user = request.user
 
@@ -32,7 +36,7 @@ class TableViewSet(viewsets.ModelViewSet):
 
         is_authorized = (
             user.is_superuser or
-            user.role in ['admin', 'manager'] or
+            user.role in ['superadmin', 'admin', 'manager'] or
             table.opener_user_id == user.id
         )
         if not is_authorized:
@@ -54,7 +58,6 @@ class TableViewSet(viewsets.ModelViewSet):
         table.opener_user = target_user
         table.save()
 
-        # Reassign open orders under this table to the new waiter
         table.orders.filter(is_open=True).update(user=target_user)
 
         return Response({
@@ -67,14 +70,12 @@ class TableViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     @transaction.atomic
     def settle_payment(self, request, pk=None):
-        """Finalizes all sub-orders on the table, marks sales paid, and frees the table."""
         table = self.get_object()
         user = request.user
 
         if table.status == 'free':
             return Response({"error": "Table is already free."}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Waitstaff can only settle if they opened the table; Cashier/Manager/Admin can settle any table
         if user.role == 'waitstaff' and table.opener_user_id != user.id and not user.is_superuser:
             return Response(
                 {"error": "Permission Denied: Only the assigned server, Cashier, or Manager can settle this table."},
@@ -88,7 +89,6 @@ class TableViewSet(viewsets.ModelViewSet):
         payment_method = request.data.get('payment_method', 'cash')
         paid_amount = Decimal(str(request.data.get('paid_amount', table.running_total)))
         
-        # Mark all open sales for this table as paid
         for order in open_orders:
             if order.sale:
                 order.sale.is_paid = True
@@ -99,7 +99,6 @@ class TableViewSet(viewsets.ModelViewSet):
 
         final_total = table.running_total
 
-        # Free the table
         table.status = 'free'
         table.running_total = Decimal('0.00')
         table.opener_user = None
@@ -114,7 +113,6 @@ class TableViewSet(viewsets.ModelViewSet):
             "paid_amount": float(paid_amount)
         })
 
-    # Alias close_table to settle_payment for backwards compatibility
     @action(detail=True, methods=['post'])
     @transaction.atomic
     def close_table(self, request, pk=None):

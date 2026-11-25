@@ -2,12 +2,16 @@ import { useState, useEffect } from 'react';
 import { Search, AlertTriangle, Plus, Minus } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../lib/axios';
+import useAuthStore from '../../store/authStore';
 
 export default function Inventory() {
+  const { user } = useAuthStore();
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState('');
-  const [isAdjusting, setIsAdjusting] = useState(null); // stores product ID being adjusted
+  const [isAdjusting, setIsAdjusting] = useState(null);
   const [adjustmentValue, setAdjustmentValue] = useState('');
+
+  const isSuperAdmin = user?.role === 'superadmin' || user?.is_superuser;
 
   useEffect(() => {
     fetchInventory();
@@ -26,13 +30,11 @@ export default function Inventory() {
     const amount = parseFloat(adjustmentValue);
     if (isNaN(amount) || amount <= 0) return toast.error('Enter a valid amount');
 
-    // Calculate new stock quantity locally for rapid feedback
     const newStock = type === 'add'
       ? parseFloat(product.stock_quantity) + amount
       : parseFloat(product.stock_quantity) - amount;
 
     try {
-      // Patch the product's stock quantity via API
       await api.patch(`products/${product.id}/`, {
         stock_quantity: newStock
       });
@@ -40,14 +42,14 @@ export default function Inventory() {
       toast.success(`Stock ${type === 'add' ? 'added' : 'deducted'} successfully!`);
       setAdjustmentValue('');
       setIsAdjusting(null);
-      fetchInventory(); // Refresh data to ensure DB sync
+      fetchInventory();
     } catch (error) {
       toast.error('Failed to update stock');
     }
   };
 
   const filteredProducts = products.filter(p =>
-    p.name.toLowerCase().includes(search.toLowerCase()) && p.active // Only active for inventory
+    p.name.toLowerCase().includes(search.toLowerCase()) && p.active
   );
 
   return (
@@ -55,7 +57,9 @@ export default function Inventory() {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6 shrink-0">
         <div>
           <h1 className="text-2xl font-bold text-text-main">Inventory Management</h1>
-          <p className="text-text-muted text-sm">Track stock levels and adjust quantities</p>
+          <p className="text-text-muted text-sm">
+            {isSuperAdmin ? 'Track stock levels and adjust quantities' : 'Current stock levels and valuation (Read-only for Admin)'}
+          </p>
         </div>
 
         <div className="relative w-full md:w-64">
@@ -80,7 +84,7 @@ export default function Inventory() {
                 <th className="p-4 font-semibold">Category</th>
                 <th className="p-4 font-semibold">Current Stock (Units)</th>
                 <th className="p-4 font-semibold">Cost Value (Nfk)</th>
-                <th className="p-4 font-semibold text-right">Quick Adjust</th>
+                {isSuperAdmin && <th className="p-4 font-semibold text-right">Quick Adjust</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-border-light">
@@ -109,29 +113,31 @@ export default function Inventory() {
                       {stockQty.toFixed(2)}
                     </td>
                     <td className="p-4 text-text-muted">{totalValue.toFixed(2)}</td>
-                    <td className="p-4">
-                      {isAdjusting === product.id ? (
-                        <div className="flex items-center justify-end gap-2">
-                          <input
-                            type="number"
-                            autoFocus
-                            value={adjustmentValue}
-                            onChange={(e) => setAdjustmentValue(e.target.value)}
-                            placeholder="Qty"
-                            className="w-20 p-2 text-sm bg-surface border border-border-light rounded-lg outline-none focus:border-brand-orange"
-                          />
-                          <button onClick={() => handleAdjustmentSubmit(product, 'add')} className="p-2 bg-green-100 text-green-700 hover:bg-green-200 rounded-lg transition-colors"><Plus size={16} /></button>
-                          <button onClick={() => handleAdjustmentSubmit(product, 'deduct')} className="p-2 bg-red-100 text-red-700 hover:bg-red-200 rounded-lg transition-colors"><Minus size={16} /></button>
-                          <button onClick={() => { setIsAdjusting(null); setAdjustmentValue(''); }} className="p-2 text-text-muted hover:bg-gray-200 rounded-lg text-xs font-bold px-3">Cancel</button>
-                        </div>
-                      ) : (
-                        <div className="flex justify-end">
-                          <button onClick={() => setIsAdjusting(product.id)} className="px-4 py-2 bg-bg-main border border-border-light text-text-main font-bold text-sm rounded-lg hover:bg-brand-orange-light hover:text-brand-orange hover:border-brand-orange-light transition-all shadow-sm">
-                            Adjust Stock
-                          </button>
-                        </div>
-                      )}
-                    </td>
+                    {isSuperAdmin && (
+                      <td className="p-4">
+                        {isAdjusting === product.id ? (
+                          <div className="flex items-center justify-end gap-2">
+                            <input
+                              type="number"
+                              autoFocus
+                              value={adjustmentValue}
+                              onChange={(e) => setAdjustmentValue(e.target.value)}
+                              placeholder="Qty"
+                              className="w-20 p-2 text-sm bg-surface border border-border-light rounded-lg outline-none focus:border-brand-orange"
+                            />
+                            <button onClick={() => handleAdjustmentSubmit(product, 'add')} className="p-2 bg-green-100 text-green-700 hover:bg-green-200 rounded-lg transition-colors"><Plus size={16} /></button>
+                            <button onClick={() => handleAdjustmentSubmit(product, 'deduct')} className="p-2 bg-red-100 text-red-700 hover:bg-red-200 rounded-lg transition-colors"><Minus size={16} /></button>
+                            <button onClick={() => { setIsAdjusting(null); setAdjustmentValue(''); }} className="p-2 text-text-muted hover:bg-gray-200 rounded-lg text-xs font-bold px-3">Cancel</button>
+                          </div>
+                        ) : (
+                          <div className="flex justify-end">
+                            <button onClick={() => setIsAdjusting(product.id)} className="px-4 py-2 bg-bg-main border border-border-light text-text-main font-bold text-sm rounded-lg hover:bg-brand-orange-light hover:text-brand-orange hover:border-brand-orange-light transition-all shadow-sm">
+                              Adjust Stock
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 );
               })}

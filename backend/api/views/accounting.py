@@ -5,13 +5,13 @@ from django.utils import timezone
 from django.db import transaction
 from api.models import AccountingDay, Expense, ShiftSchedule
 from api.serializers.accounting import AccountingDaySerializer, ExpenseSerializer, ShiftScheduleSerializer
-from api.permissions import IsAdminUserRole, IsCashierOrAdmin
+from api.permissions import IsAdminUserRole, IsSuperAdminUser, IsSuperAdminOrReadOnly
 from api.services.shift_service import get_current_active_shift, determine_active_schedule
 
 class ShiftScheduleViewSet(viewsets.ModelViewSet):
     queryset = ShiftSchedule.objects.all().order_by('start_time')
     serializer_class = ShiftScheduleSerializer
-    permission_classes = [IsAdminUserRole]
+    permission_classes = [IsSuperAdminOrReadOnly]
 
     def perform_create(self, serializer):
         serializer.save()
@@ -28,11 +28,14 @@ class ShiftScheduleViewSet(viewsets.ModelViewSet):
 class AccountingDayViewSet(viewsets.ModelViewSet):
     queryset = AccountingDay.objects.all().order_by('-datetime_opened')
     serializer_class = AccountingDaySerializer
-    permission_classes = [IsAdminUserRole]
+
+    def get_permissions(self):
+        if self.action in ['list', 'retrieve', 'current_shift', 'check_shift']:
+            return [IsAdminUserRole()]
+        return [IsSuperAdminUser()]
 
     @action(detail=False, methods=['get'])
     def current_shift(self, request):
-        """Returns the currently active shift (auto-rotating if schedule dictates)."""
         current = get_current_active_shift(auto_rotate=True)
         local_now = timezone.localtime(timezone.now())
         sched, in_grace, _, _ = determine_active_schedule(local_now)
@@ -49,7 +52,6 @@ class AccountingDayViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['post'])
     def check_shift(self, request):
-        """Heartbeat check endpoint called periodically by frontend (<2ms execution)."""
         current = get_current_active_shift(auto_rotate=True)
         local_now = timezone.localtime(timezone.now())
         sched, in_grace, _, _ = determine_active_schedule(local_now)
@@ -68,12 +70,10 @@ class AccountingDayViewSet(viewsets.ModelViewSet):
         if not active_day:
             return Response({'error': 'No active accounting day found.'}, status=status.HTTP_400_BAD_REQUEST)
             
-        # Close current day
         active_day.active_status = False
         active_day.datetime_closed = timezone.now()
         active_day.save()
         
-        # Open next shift via automated engine or manual default
         new_day = get_current_active_shift(auto_rotate=True)
         if not new_day:
             new_day = AccountingDay.objects.create(name='General Shift', shift_type='manual', active_status=True)
@@ -88,7 +88,7 @@ class AccountingDayViewSet(viewsets.ModelViewSet):
 class ExpenseViewSet(viewsets.ModelViewSet):
     queryset = Expense.objects.all().select_related('created_by')
     serializer_class = ExpenseSerializer
-    permission_classes = [IsAdminUserRole]
+    permission_classes = [IsSuperAdminOrReadOnly]
 
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)

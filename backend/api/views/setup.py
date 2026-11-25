@@ -61,14 +61,12 @@ class SetupInitializeView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # 1. Update Venue Profile
         setting.venue_name = venue_name
         if footer_text:
             setting.footer_text = footer_text
         setting.is_setup_completed = True
         setting.save()
 
-        # 2. Register Super-Admin
         user = User(
             username=username,
             role='superadmin',
@@ -77,13 +75,12 @@ class SetupInitializeView(APIView):
             is_active_user=True,
             is_active=True
         )
-        user.set_password(password) # Alphanumeric password hashing
+        user.set_password(password)
         user.save()
 
-        # 3. Direct Login (Issue JWT)
         refresh = RefreshToken.for_user(user)
         refresh['username'] = user.username
-        refresh['role'] = 'admin' # Grants full admin privileges on the frontend
+        refresh['role'] = 'superadmin'
 
         return Response({
             'status': 'success',
@@ -93,6 +90,6 @@ class SetupInitializeView(APIView):
             'user': {
                 'id': user.id,
                 'username': user.username,
-                'role': 'admin'
+                'role': 'superadmin'
             }
         })
