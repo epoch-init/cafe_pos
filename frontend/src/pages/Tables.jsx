@@ -7,10 +7,15 @@ import {
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
 import useAuthStore from '../store/authStore';
+import useVenueStore from '../store/venueStore';
+import { printReceipt } from '../lib/printUtils';
 
 export default function Tables() {
   const navigate = useNavigate();
   const { user } = useAuthStore();
+  const venueName = useVenueStore((state) => state.venueName) || 'Zemen POS';
+  const footerText = useVenueStore((state) => state.footerText) || '*** THANK YOU FOR DINING WITH US ***';
+
   const [tables, setTables] = useState([]);
   const [staffUsers, setStaffUsers] = useState([]);
   const [selectedTable, setSelectedTable] = useState(null);
@@ -49,7 +54,7 @@ export default function Tables() {
     } catch (e) { }
   };
 
-  const isUserPrivileged = user?.role === 'admin' || user?.role === 'manager' || user?.role === 'superadmin';
+  const isUserPrivileged = user?.role === 'admin' || user?.role === 'manager' || user?.role === 'superadmin' || user?.is_superuser;
 
   const handleTableClick = (table) => {
     if (table.status === 'free') {
@@ -73,6 +78,10 @@ export default function Tables() {
     setIsDetailModalOpen(true);
   };
 
+  const runningTotal = selectedTable ? parseFloat(selectedTable.running_total) : 0;
+  const tendered = parseFloat(amountTendered) || 0;
+  const changeDue = tendered >= runningTotal ? tendered - runningTotal : 0;
+
   const handleConfirmSettle = async (e) => {
     e.preventDefault();
     setLoading(true);
@@ -83,7 +92,31 @@ export default function Tables() {
       });
       toast.success(`Table ${selectedTable.name} settled and closed!`);
 
-      window.print();
+      // Generate Settlement Customer Receipt PDF
+      const now = new Date();
+      const settlementHtml = `
+        <div style="text-align: center; font-family: monospace; font-size: 11px; width: 100%;">
+          <h2 style="font-size: 16px; margin: 0 0 4px 0; font-weight: bold;">${venueName.toUpperCase()}</h2>
+          <p style="margin: 0 0 6px 0; font-size: 11px; font-weight: bold;">TABLE SETTLEMENT RECEIPT</p>
+          <div style="border-top: 1px dashed black; border-bottom: 1px dashed black; padding: 6px 0; margin: 8px 0; text-align: left;">
+            <div style="display: flex; justify-content: space-between;"><span>Table:</span><span style="font-weight: bold;">Table ${selectedTable.name}</span></div>
+            <div style="display: flex; justify-content: space-between;"><span>Server:</span><span>@${selectedTable.opener_username || user?.username}</span></div>
+            <div style="display: flex; justify-content: space-between;"><span>Date:</span><span>${now.toLocaleDateString()} ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
+            <div style="display: flex; justify-content: space-between;"><span>Payment:</span><span style="text-transform: uppercase;">${paymentMethod}</span></div>
+          </div>
+          <div style="padding: 6px 0; font-size: 13px; font-weight: bold; display: flex; justify-content: space-between;">
+            <span>TOTAL PAID:</span><span>${runningTotal.toFixed(2)} Nfk</span>
+          </div>
+          ${paymentMethod === 'cash' ? `
+            <div style="display: flex; justify-content: space-between; font-size: 11px; margin-top: 2px;"><span>Tendered:</span><span>${tendered.toFixed(2)} Nfk</span></div>
+            <div style="display: flex; justify-content: space-between; font-size: 11px;"><span>Change Due:</span><span>${changeDue.toFixed(2)} Nfk</span></div>
+          ` : ''}
+          <div style="border-top: 1px dashed black; padding-top: 8px; margin-top: 10px; font-size: 10px;">
+            <p style="margin: 0;">${footerText}</p>
+          </div>
+        </div>
+      `;
+      printReceipt(`Receipt_Table_${selectedTable.name}_${now.toISOString().slice(0, 10)}`, settlementHtml);
 
       setIsSettleModalOpen(false);
       setIsDetailModalOpen(false);
@@ -116,10 +149,6 @@ export default function Tables() {
       setLoading(false);
     }
   };
-
-  const runningTotal = selectedTable ? parseFloat(selectedTable.running_total) : 0;
-  const tendered = parseFloat(amountTendered) || 0;
-  const changeDue = tendered >= runningTotal ? tendered - runningTotal : 0;
 
   return (
     <div className="flex-1 flex flex-col h-full bg-bg-main">
@@ -174,7 +203,6 @@ export default function Tables() {
                       : 'bg-brand-orange-light border-brand-orange text-brand-orange cursor-pointer hover:-translate-y-1 hover:shadow-xl active:scale-95'
                   }`}
               >
-                {/* Status Indicator Badges */}
                 {!isFree && (
                   <div className="absolute top-2.5 right-2.5 flex items-center gap-1">
                     {isLocked ? (
@@ -187,12 +215,10 @@ export default function Tables() {
                   </div>
                 )}
 
-                {/* Table Name */}
                 <span className={`font-serif text-3xl md:text-4xl font-bold mb-1 transition-transform ${isLocked ? 'text-stone-400' : 'group-hover:scale-110'}`}>
                   {table.name}
                 </span>
 
-                {/* Status & Subtotal */}
                 {isFree ? (
                   <span className="text-text-muted font-mono font-medium text-xs uppercase tracking-wider">Free</span>
                 ) : (
@@ -384,7 +410,7 @@ export default function Tables() {
               <div className="flex gap-3 pt-4">
                 <button type="button" onClick={() => setIsSettleModalOpen(false)} className="flex-1 py-3 bg-gray-100 dark:bg-stone-800 text-text-muted rounded-xl font-bold text-sm">Cancel</button>
                 <button type="submit" disabled={loading} className="flex-[2] bg-brand-orange text-white rounded-xl font-bold py-3 hover:bg-brand-orange-hover shadow-md flex items-center justify-center gap-2 text-sm">
-                  <CheckCircle size={18} /> {loading ? 'Settling...' : 'Confirm Settle & Close'}
+                  <CheckCircle size={18} /> {loading ? 'Settling...' : 'Settle & Save PDF Receipt'}
                 </button>
               </div>
 

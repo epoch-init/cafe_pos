@@ -10,6 +10,7 @@ import toast from 'react-hot-toast';
 import api from '../../lib/axios';
 import useAuthStore from '../../store/authStore';
 import useVenueStore from '../../store/venueStore';
+import { printReceipt } from '../../lib/printUtils';
 
 export default function Reports() {
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -24,10 +25,9 @@ export default function Reports() {
 
   const [dashboardData, setDashboardData] = useState({ summary: {}, trend: [], top_products: [], hourly: [] });
 
-  // Shifts & Z-Report States
   const [shifts, setShifts] = useState([]);
   const [selectedShiftId, setSelectedShiftId] = useState('');
-  const [selectedUserId, setSelectedUserId] = useState(null); // null = Total Venue Z-Report
+  const [selectedUserId, setSelectedUserId] = useState(null);
   const [zReportData, setZReportData] = useState(null);
 
   const [bottleData, setBottleData] = useState([]);
@@ -105,6 +105,15 @@ export default function Reports() {
     }
   };
 
+  const handlePrintZReport = () => {
+    const printableElement = document.getElementById('zreport-printable-content');
+    if (printableElement && zReportData) {
+      const scopeTag = zReportData.employee ? `Server_${zReportData.employee.username}` : 'Total_Venue';
+      const fileName = `ZReport_Shift_${zReportData.shift_id}_${scopeTag}`;
+      printReceipt(fileName, printableElement.innerHTML);
+    }
+  };
+
   const StatCard = ({ title, value, icon: Icon, colorClass, prefix = '' }) => (
     <div className="bg-surface p-6 rounded-2xl border border-border-light shadow-sm flex items-center gap-5">
       <div className={`w-14 h-14 rounded-2xl flex items-center justify-center text-white shadow-md ${colorClass}`}>
@@ -161,7 +170,7 @@ export default function Reports() {
               value={selectedShiftId}
               onChange={(e) => {
                 setSelectedShiftId(e.target.value);
-                setSelectedUserId(null); // Reset to total venue when shift changes
+                setSelectedUserId(null);
               }}
               className="appearance-none bg-bg-main border border-border-light rounded-xl pl-3.5 pr-9 py-2 font-bold text-sm text-text-main outline-none focus:border-brand-orange cursor-pointer"
             >
@@ -183,7 +192,6 @@ export default function Reports() {
           </div>
         </div>
 
-        {/* Date Range for Dashboard / Bottling / Staff tabs */}
         {activeTab !== 'zreports' && (
           <div className="flex items-center gap-2 bg-bg-main px-3 py-1.5 rounded-xl border border-border-light">
             <Calendar size={16} className="text-text-muted" />
@@ -271,7 +279,6 @@ export default function Reports() {
             </div>
 
             <div className="p-2 space-y-1.5 flex-1 overflow-y-auto">
-              {/* Option A: Entire Venue Aggregate */}
               <button
                 onClick={() => setSelectedUserId(null)}
                 className={`w-full text-left p-3 rounded-2xl border transition-all flex items-center justify-between ${selectedUserId === null
@@ -291,7 +298,6 @@ export default function Reports() {
                 {selectedUserId === null && <CheckCircle size={16} />}
               </button>
 
-              {/* Option B: Individual Employees */}
               {zReportData?.employees?.map(emp => (
                 <button
                   key={emp.id}
@@ -332,7 +338,6 @@ export default function Reports() {
           <div className="flex-1 bg-surface border border-border-light rounded-3xl shadow-sm p-6 flex flex-col space-y-6 overflow-hidden">
             {!loading && zReportData ? (
               <>
-                {/* Header Info Banner */}
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-border-light">
                   <div>
                     <div className="flex items-center gap-2 mb-1">
@@ -353,10 +358,10 @@ export default function Reports() {
                   </div>
 
                   <button
-                    onClick={() => window.print()}
+                    onClick={handlePrintZReport}
                     className="bg-brand-orange hover:bg-brand-orange-hover text-white px-4 py-2.5 rounded-xl font-bold text-sm shadow-md shadow-brand-orange/20 flex items-center gap-2 active:scale-95 transition-all print:hidden"
                   >
-                    <Printer size={16} /> Print Z-Report
+                    <Printer size={16} /> Print / Save as PDF
                   </button>
                 </div>
 
@@ -414,6 +419,47 @@ export default function Reports() {
                         )}
                       </tbody>
                     </table>
+                  </div>
+                </div>
+
+                {/* Hidden container for Z-report Print/PDF rendering */}
+                <div id="zreport-printable-content" className="hidden">
+                  <div style={{ fontFamily: 'monospace', fontSize: '11px', width: '100%', maxWidth: '300px', margin: '0 auto', textAlign: 'center' }}>
+                    <h2 style={{ fontSize: '16px', margin: '0 0 4px 0', fontWeight: 'bold' }}>{venueName.toUpperCase()}</h2>
+                    <p style={{ margin: '0 0 6px 0', fontSize: '11px', fontWeight: 'bold' }}>
+                      Z-REPORT #{zReportData.shift_id} ({zReportData.shift_name})
+                    </p>
+                    <p style={{ margin: '0 0 2px 0', fontSize: '10px' }}>
+                      Scope: {zReportData.employee ? `@${zReportData.employee.username}` : 'TOTAL VENUE'}
+                    </p>
+                    <p style={{ margin: '0 0 6px 0', fontSize: '10px' }}>
+                      Opened: {new Date(zReportData.opened_at).toLocaleString()}
+                    </p>
+
+                    <div style={{ borderTop: '1px dashed black', borderBottom: '1px dashed black', padding: '6px 0', margin: '8px 0', textAlign: 'left' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Gross Sales:</span><span>${zReportData.financials.gross_sales.toFixed(2)}</span></div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Voids/Comps:</span><span>-${zReportData.financials.voids.toFixed(2)}</span></div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}><span>Net Sales:</span><span>${zReportData.financials.net_sales.toFixed(2)}</span></div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Expenses:</span><span>-${zReportData.financials.expenses.toFixed(2)}</span></div>
+                    </div>
+
+                    <h3 style={{ fontSize: '13px', margin: '6px 0', fontWeight: 'bold' }}>
+                      DRAWER TOTAL: ${zReportData.financials.expected_drawer.toFixed(2)}
+                    </h3>
+
+                    <div style={{ borderTop: '1px dashed black', paddingTop: '6px', marginTop: '8px', textAlign: 'left' }}>
+                      <p style={{ fontWeight: 'bold', textAlign: 'center', margin: '0 0 4px 0', textTransform: 'uppercase' }}>-- Items Sold --</p>
+                      {zReportData.items_sold?.map((item, idx) => (
+                        <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', marginBottom: '2px' }}>
+                          <span>{item.quantity}x {item.name}</span>
+                          <span>${item.total_price.toFixed(2)}</span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <p style={{ borderTop: '1px dashed black', paddingTop: '6px', marginTop: '10px', fontSize: '10px' }}>
+                      *** END OF Z-REPORT ***
+                    </p>
                   </div>
                 </div>
 
@@ -506,54 +552,6 @@ export default function Reports() {
           </div>
         </div>
       )}
-
-      {/* ============================================================== */}
-      {/* THERMAL 80MM RECEIPT PRINT ENGINE */}
-      {/* ============================================================== */}
-      <div id="print-root" className="hidden">
-        {activeTab === 'zreports' && zReportData && (
-          <div style={{ fontFamily: 'monospace', fontSize: '11px', width: '100%', maxWidth: '300px', margin: '0 auto', textAlign: 'center' }}>
-            <h2 style={{ fontSize: '16px', margin: '0 0 4px 0', fontWeight: 'bold' }}>
-              {(venueName || 'Zemen POS').toUpperCase()}
-            </h2>
-            <p style={{ margin: '0 0 6px 0', fontSize: '11px', fontWeight: 'bold' }}>
-              Z-REPORT #{zReportData.shift_id} ({zReportData.shift_name})
-            </p>
-            <p style={{ margin: '0 0 2px 0', fontSize: '10px' }}>
-              Scope: {zReportData.employee ? `@${zReportData.employee.username}` : 'TOTAL VENUE'}
-            </p>
-            <p style={{ margin: '0 0 6px 0', fontSize: '10px' }}>
-              Opened: {new Date(zReportData.opened_at).toLocaleString()}
-            </p>
-
-            <div style={{ borderTop: '1px dashed black', borderBottom: '1px dashed black', padding: '6px 0', margin: '8px 0', textAlign: 'left' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Gross Sales:</span><span>${zReportData.financials.gross_sales.toFixed(2)}</span></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Voids/Comps:</span><span>-${zReportData.financials.voids.toFixed(2)}</span></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}><span>Net Sales:</span><span>${zReportData.financials.net_sales.toFixed(2)}</span></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Expenses:</span><span>-${zReportData.financials.expenses.toFixed(2)}</span></div>
-            </div>
-
-            <h3 style={{ fontSize: '13px', margin: '6px 0', fontWeight: 'bold' }}>
-              DRAWER TOTAL: ${zReportData.financials.expected_drawer.toFixed(2)}
-            </h3>
-
-            {/* Items Sold in Thermal Receipt */}
-            <div style={{ borderTop: '1px dashed black', paddingTop: '6px', marginTop: '8px', textAlign: 'left' }}>
-              <p style={{ fontWeight: 'bold', textAlign: 'center', margin: '0 0 4px 0', textTransform: 'uppercase' }}>-- Items Sold --</p>
-              {zReportData.items_sold?.map((item, idx) => (
-                <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', marginBottom: '2px' }}>
-                  <span>{item.quantity}x {item.name}</span>
-                  <span>${item.total_price.toFixed(2)}</span>
-                </div>
-              ))}
-            </div>
-
-            <p style={{ borderTop: '1px dashed black', paddingTop: '6px', marginTop: '10px', fontSize: '10px' }}>
-              *** END OF Z-REPORT ***
-            </p>
-          </div>
-        )}
-      </div>
 
     </div>
   );

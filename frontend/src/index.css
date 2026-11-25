@@ -53,10 +53,9 @@
 }
 
 /* ==========================================================================
-   CINEMATIC NOLAN-STYLE MECHANICAL ANIMATIONS & GLASS ENGINE
+   CINEMATIC MECHANICAL ANIMATIONS & GLASS ENGINE
    ========================================================================== */
 
-/* Glass Vault Base with Specular Edge */
 .glass-vault {
   background: radial-gradient(
     130% 100% at 50% 0%,
@@ -71,7 +70,6 @@
     inset 0 -1px 0 0 rgba(0, 0, 0, 0.8);
 }
 
-/* Tactile Card with Specular Micro-Bevel */
 .vault-card {
   background: linear-gradient(
     180deg,
@@ -98,34 +96,6 @@
   transform: translateY(-3px) scale(1.015);
 }
 
-/* Chronograph Dial Rotation */
-@keyframes dial-turn-cw {
-  0% {
-    transform: rotate(0deg);
-  }
-  100% {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes dial-turn-ccw {
-  0% {
-    transform: rotate(0deg);
-  }
-  100% {
-    transform: rotate(-360deg);
-  }
-}
-
-.animate-dial-slow {
-  animation: dial-turn-cw 140s linear infinite;
-}
-
-.animate-dial-reverse {
-  animation: dial-turn-ccw 90s linear infinite;
-}
-
-/* Anamorphic Lens Flare Pulse */
 @keyframes anamorphic-pulse {
   0%,
   100% {
@@ -143,7 +113,6 @@
   animation: anamorphic-pulse 8s ease-in-out infinite;
 }
 
-/* Ambient Ethereal Light Breathe */
 @keyframes ambient-glow {
   0%,
   100% {
@@ -160,7 +129,6 @@
   animation: ambient-glow 12s ease-in-out infinite;
 }
 
-/* Safe Kinetic Scale In */
 @keyframes vault-scale {
   0% {
     transform: scale(0.94);
@@ -194,27 +162,39 @@
   background: rgba(245, 158, 11, 0.5);
 }
 
+/* ==========================================================================
+   THERMAL RECEIPT & PDF PRINT SUBSYSTEM
+   ========================================================================== */
 @media print {
-  body > div > *:not(#print-root) {
+  /* Hide the active screen and UI application tree */
+  #root {
     display: none !important;
   }
+
   @page {
-    margin: 0;
-    size: 80mm auto;
+    margin: 5mm;
+    size: auto;
   }
+
+  /* Expose strictly the print root attached to body */
   #print-root {
     display: block !important;
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-    margin: 0;
-    padding: 10px;
-    font-family: var(--font-mono) !important;
-    color: black !important;
-    background: white !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: 80mm !important;
+    margin: 0 auto !important;
+    padding: 2mm !important;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+      monospace !important;
+    font-size: 11px !important;
+    line-height: 1.4 !important;
+    color: #000000 !important;
+    background: #ffffff !important;
+    box-sizing: border-box !important;
   }
-  * {
+
+  #print-root * {
+    color: #000000 !important;
     background: transparent !important;
     box-shadow: none !important;
     text-shadow: none !important;

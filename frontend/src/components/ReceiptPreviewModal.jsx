@@ -1,5 +1,6 @@
-import { Printer, X } from 'lucide-react';
+import { Printer, X, Download } from 'lucide-react';
 import useVenueStore from '../store/venueStore';
+import { printReceipt } from '../lib/printUtils';
 
 export default function ReceiptPreviewModal({
   isOpen,
@@ -20,6 +21,15 @@ export default function ReceiptPreviewModal({
 
   const now = new Date();
 
+  const handlePrint = () => {
+    const printableElement = document.getElementById('receipt-printable-content');
+    if (printableElement) {
+      const fileName = `Receipt_${tableName.replace(/\s+/g, '_')}_${now.toISOString().slice(0, 10)}`;
+      printReceipt(fileName, printableElement.innerHTML);
+    }
+    onConfirmPrint();
+  };
+
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in duration-200">
       <div className="bg-surface p-6 sm:p-8 rounded-3xl w-full max-w-md shadow-2xl border border-border-light flex flex-col scale-in-center max-h-[90dvh]">
@@ -38,7 +48,10 @@ export default function ReceiptPreviewModal({
         </div>
 
         {/* Paper Receipt Simulation */}
-        <div className="flex-1 overflow-y-auto py-4 px-2 my-2 font-mono text-xs leading-relaxed bg-bg-main p-4 rounded-xl border border-dashed border-border-light text-text-main">
+        <div
+          id="receipt-printable-content"
+          className="flex-1 overflow-y-auto py-4 px-2 my-2 font-mono text-xs leading-relaxed bg-bg-main p-4 rounded-xl border border-dashed border-border-light text-text-main"
+        >
           <div className="text-center pb-3 border-b border-dashed border-gray-400">
             <h3 className="text-base font-bold tracking-widest">{venueName.toUpperCase()}</h3>
             <p className="text-[10px] text-text-muted uppercase">Hospitality Terminal</p>
@@ -51,10 +64,10 @@ export default function ReceiptPreviewModal({
             </div>
             <div className="flex justify-between">
               <span>Server:</span>
-              <span className="font-bold">{serverName}</span>
+              <span className="font-bold">@{serverName}</span>
             </div>
             <div className="flex justify-between">
-              <span>Table:</span>
+              <span>Destination:</span>
               <span className="font-bold">{tableName}</span>
             </div>
           </div>
@@ -105,11 +118,11 @@ export default function ReceiptPreviewModal({
           </button>
           <button
             type="button"
-            onClick={onConfirmPrint}
+            onClick={handlePrint}
             disabled={loading}
-            className="flex-[2] py-3 bg-brand-orange text-white rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-brand-orange-hover shadow-md shadow-brand-orange/30 transition-all active:scale-95 disabled:opacity-50"
+            className="flex-[2] py-3 bg-brand-orange text-white rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-brand-orange-hover shadow-md shadow-brand-orange/30 transition-all active:scale-95 disabled:opacity-50 text-sm"
           >
-            <Printer size={18} /> {loading ? 'Saving...' : 'Print & Pay'}
+            <Printer size={18} /> {loading ? 'Saving...' : 'Print / Save as PDF'}
           </button>
         </div>
 

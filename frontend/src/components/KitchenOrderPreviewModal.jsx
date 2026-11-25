@@ -1,4 +1,6 @@
-import { Printer, X, ChefHat, User, Coffee } from 'lucide-react';
+import { Printer, X, ChefHat } from 'lucide-react';
+import useVenueStore from '../store/venueStore';
+import { printReceipt } from '../lib/printUtils';
 
 export default function KitchenOrderPreviewModal({
   isOpen,
@@ -10,7 +12,20 @@ export default function KitchenOrderPreviewModal({
   total = 0,
   loading = false
 }) {
+  const venueName = useVenueStore((state) => state.venueName) || 'Zemen POS';
+
   if (!isOpen) return null;
+
+  const now = new Date();
+
+  const handlePrint = () => {
+    const printableElement = document.getElementById('kitchen-printable-content');
+    if (printableElement) {
+      const fileName = `Kitchen_Ticket_${tableName.replace(/\s+/g, '_')}_${now.toISOString().slice(0, 10)}`;
+      printReceipt(fileName, printableElement.innerHTML);
+    }
+    onConfirmSend();
+  };
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in duration-200">
@@ -22,7 +37,7 @@ export default function KitchenOrderPreviewModal({
             <h2 className="text-xl font-bold text-text-main flex items-center gap-2">
               <ChefHat size={22} className="text-brand-orange" /> Kitchen & Server Tickets
             </h2>
-            <p className="text-xs text-text-muted mt-0.5">Sub-order tickets to be printed for prep stations & server.</p>
+            <p className="text-xs text-text-muted mt-0.5">Sub-order tickets for prep stations and guest table record.</p>
           </div>
           <button onClick={onClose} className="p-1.5 text-text-muted hover:text-text-main bg-gray-100 dark:bg-stone-800 rounded-full">
             <X size={18} />
@@ -30,14 +45,16 @@ export default function KitchenOrderPreviewModal({
         </div>
 
         {/* Tickets Preview Container */}
-        <div className="flex-1 overflow-y-auto py-4 space-y-4 font-mono text-xs">
+        <div id="kitchen-printable-content" className="flex-1 overflow-y-auto py-4 space-y-4 font-mono text-xs">
 
-          {/* 1. Server Master Sub-Order Ticket */}
+          {/* Server Master Sub-Order Ticket */}
           <div className="bg-bg-main p-4 rounded-xl border border-dashed border-gray-400">
             <div className="text-center pb-2 border-b border-dashed border-gray-400 font-bold">
-              <div>*** SERVER SUB-ORDER TICKET ***</div>
+              <div>*** {venueName.toUpperCase()} ***</div>
               <div className="text-sm font-extrabold text-brand-orange mt-1">{tableName}</div>
-              <div className="text-[11px] font-normal text-text-muted">Server: {serverName}</div>
+              <div className="text-[11px] font-normal text-text-muted">
+                Server: @{serverName} • {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              </div>
             </div>
 
             <div className="py-2.5 border-b border-dashed border-gray-400 space-y-1">
@@ -53,13 +70,7 @@ export default function KitchenOrderPreviewModal({
               <span>ROUND TOTAL:</span>
               <span>${total.toFixed(2)} Nfk</span>
             </div>
-            <div className="text-center text-[10px] text-text-muted pt-2">Deliver this receipt to the table for customer records</div>
-          </div>
-
-          {/* 2. Station Dispatch Summary */}
-          <div className="p-3 bg-brand-orange-light/30 border border-brand-orange/30 rounded-xl font-sans text-xs text-text-main">
-            <span className="font-bold text-brand-orange block mb-1">Station Printing:</span>
-            Drink items will be dispatched to their bar stations, and food items to the kitchen stations automatically.
+            <div className="text-center text-[10px] text-text-muted pt-2">Deliver this receipt to table for guest review</div>
           </div>
 
         </div>
@@ -76,11 +87,11 @@ export default function KitchenOrderPreviewModal({
           </button>
           <button
             type="button"
-            onClick={onConfirmSend}
+            onClick={handlePrint}
             disabled={loading}
-            className="flex-[2] py-3 bg-brand-orange text-white rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-brand-orange-hover shadow-md shadow-brand-orange/30 transition-all active:scale-95 disabled:opacity-50"
+            className="flex-[2] py-3 bg-brand-orange text-white rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-brand-orange-hover shadow-md shadow-brand-orange/30 transition-all active:scale-95 disabled:opacity-50 text-sm"
           >
-            <Printer size={18} /> {loading ? 'Dispatching...' : 'Print & Send Order'}
+            <Printer size={18} /> {loading ? 'Dispatching...' : 'Print / Save as PDF'}
           </button>
         </div>
 

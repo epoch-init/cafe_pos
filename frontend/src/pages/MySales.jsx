@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import api from '../lib/axios';
 import useAuthStore from '../store/authStore';
 import useVenueStore from '../store/venueStore';
+import { printReceipt } from '../lib/printUtils';
 
 export default function MySales() {
   const { user } = useAuthStore();
@@ -49,6 +50,15 @@ export default function MySales() {
   const orders = salesData?.orders || [];
   const currentShift = salesData?.shift;
 
+  const handlePrintCashOut = () => {
+    const printableElement = document.getElementById('cashout-printable-content');
+    if (printableElement && salesData) {
+      const shiftId = currentShift?.id || 'Active';
+      const fileName = `Server_CashOut_${user?.username || 'Staff'}_Shift_${shiftId}`;
+      printReceipt(fileName, printableElement.innerHTML);
+    }
+  };
+
   return (
     <div className="flex-1 flex flex-col h-full bg-bg-main overflow-y-auto">
 
@@ -87,11 +97,11 @@ export default function MySales() {
           </div>
 
           <button
-            onClick={() => window.print()}
+            onClick={handlePrintCashOut}
             disabled={loading || !salesData}
             className="flex items-center justify-center gap-2 bg-brand-orange hover:bg-brand-orange-hover text-white px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-md shadow-brand-orange/20 active:scale-95 transition-all disabled:opacity-50 print:hidden"
           >
-            <Printer size={16} /> Print Cash-Out Slip
+            <Printer size={16} /> Print / Save as PDF
           </button>
         </div>
       </header>
@@ -246,10 +256,8 @@ export default function MySales() {
 
       </div>
 
-      {/* ============================================================== */}
-      {/* 80MM THERMAL SERVER CASH-OUT AUDIT PRINT SLIP */}
-      {/* ============================================================== */}
-      <div id="print-root" className="hidden">
+      {/* Hidden container for Server Cash-out Print/PDF rendering */}
+      <div id="cashout-printable-content" className="hidden">
         {salesData && (
           <div style={{ fontFamily: 'monospace', fontSize: '11px', width: '100%', maxWidth: '300px', margin: '0 auto', textAlign: 'center' }}>
             <h2 style={{ fontSize: '16px', margin: '0 0 4px 0', fontWeight: 'bold' }}>{venueName.toUpperCase()}</h2>
