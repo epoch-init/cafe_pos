@@ -11,7 +11,6 @@ import {
   Coffee,
   Globe,
   Settings,
-  PlusSquare,
   Sun,
   Moon,
   ShieldCheck,
@@ -62,9 +61,11 @@ export default function Layout() {
 
   const venueInitials = (venueName || 'ZP').substring(0, 2).toUpperCase();
 
-  const isPrivileged = user?.role === 'admin' || user?.role === 'manager' || user?.role === 'superadmin';
+  // Both Super-Admin, Admin, and Manager can access the Admin Center
+  const canAccessAdmin = user?.role === 'superadmin' || user?.role === 'admin' || user?.role === 'manager' || user?.is_superuser === true;
 
   const roleConfigs = {
+    superadmin: { label: 'Super Admin', icon: ShieldCheck, color: 'text-purple-500' },
     admin: { label: 'Admin', icon: ShieldCheck, color: 'text-amber-500' },
     manager: { label: 'Manager', icon: Sparkles, color: 'text-orange-500' },
     waitstaff: { label: 'Waitstaff', icon: UtensilsCrossed, color: 'text-emerald-500' },
@@ -87,7 +88,7 @@ export default function Layout() {
         <div className="flex flex-row md:flex-col gap-2 md:gap-4 flex-1 justify-center md:justify-start w-full md:w-auto px-2 md:px-0">
           <NavItem to="/" icon={MonitorSmartphone} title="POS Terminal" />
           <NavItem to="/tables" icon={Coffee} title="Dining Floor / Tabs" />
-          {isPrivileged && (
+          {canAccessAdmin && (
             <NavItem to="/admin" icon={LayoutDashboard} title="Admin Center" />
           )}
           <NavItem icon={theme === 'dark' ? Sun : Moon} onClick={toggleTheme} active={false} className="md:hidden" title="Toggle Theme" />

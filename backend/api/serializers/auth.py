@@ -16,6 +16,20 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
     @classmethod
     def get_token(cls, user):
         token = super().get_token(user)
+        is_super = bool(user.is_superuser or user.role == 'superadmin')
         token['username'] = user.username
-        token['role'] = 'superadmin' if (user.is_superuser or user.role == 'superadmin') else user.role
+        token['role'] = 'superadmin' if is_super else user.role
+        token['is_superuser'] = is_super
         return token
+
+    def validate(self, attrs):
+        data = super().validate(attrs)
+        is_super = bool(self.user.is_superuser or self.user.role == 'superadmin')
+        role = 'superadmin' if is_super else self.user.role
+        data['user'] = {
+            'id': self.user.id,
+            'username': self.user.username,
+            'role': role,
+            'is_superuser': is_super,
+        }
+        return data

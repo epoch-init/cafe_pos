@@ -1,18 +1,17 @@
 import { useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
+
 import useAuthStore from './store/authStore';
 import useVenueStore from './store/venueStore';
 
-// Layouts & Pages
 import Layout from './components/Layout';
-import Login from './pages/Login';
 import POS from './pages/POS';
 import Tables from './pages/Tables';
+import Login from './pages/Login';
+import Onboarding from './pages/Onboarding';
 import Settings from './pages/Settings';
-import Onboarding from './pages/Onboarding'; // NEW
 
-// Admin Pages
 import AdminLayout from './pages/admin/AdminLayout';
 import Dashboard from './pages/admin/Dashboard';
 import Products from './pages/admin/Products';
@@ -25,53 +24,76 @@ import Accounting from './pages/admin/Accounting';
 import Expenses from './pages/admin/Expenses';
 import Reports from './pages/admin/Reports';
 
-function ProtectedRoute({ children, adminOnly = false }) {
-  const { user, token, isInitialized } = useAuthStore();
-  const { isSetupCompleted, isCheckingSetup } = useVenueStore();
-
-  if (!isInitialized || isCheckingSetup) {
-    return (
-      <div className="h-[100dvh] w-screen flex items-center justify-center bg-[#090807] text-brand-orange font-bold text-xl">
-        Loading Terminal...
-      </div>
-    );
-  }
-
-  // Force setup onboarding if first run
-  if (!isSetupCompleted) {
-    return <Navigate to="/onboarding" replace />;
-  }
-
+function ProtectedRoute({ children }) {
+  const { token, isInitialized } = useAuthStore();
+  if (!isInitialized) return null;
   if (!token) return <Navigate to="/login" replace />;
-  if (adminOnly && user?.role !== 'admin') return <Navigate to="/" replace />;
+  return children;
+}
 
+function AdminRoute({ children }) {
+  const { user, token, isInitialized } = useAuthStore();
+  if (!isInitialized) return null;
+  if (!token) return <Navigate to="/login" replace />;
+
+  const canAccessAdmin = user?.role === 'superadmin' || user?.role === 'admin' || user?.role === 'manager' || user?.is_superuser === true;
+  if (!canAccessAdmin) {
+    return <Navigate to="/" replace />;
+  }
   return children;
 }
 
 export default function App() {
-  const initializeAuth = useAuthStore((state) => state.initializeAuth);
-  const fetchSetupStatus = useVenueStore((state) => state.fetchSetupStatus);
+  const { initializeAuth } = useAuthStore();
+  const { isSetupCompleted, isCheckingSetup, fetchSetupStatus } = useVenueStore();
 
   useEffect(() => {
     initializeAuth();
     fetchSetupStatus();
   }, [initializeAuth, fetchSetupStatus]);
 
+  if (isCheckingSetup) {
+    return <div className="h-screen w-screen bg-[#090807] flex items-center justify-center text-brand-orange font-mono text-sm">INITIALIZING TERMINAL...</div>;
+  }
+
   return (
-    <Router>
-      <Toaster position="bottom-right" toastOptions={{
-        style: { background: '#161412', color: '#fff', border: '1px solid #f97316' }
-      }} />
+    <BrowserRouter>
+      <Toaster position="top-right" />
       <Routes>
-        <Route path="/onboarding" element={<Onboarding />} />
-        <Route path="/login" element={<Login />} />
+        {/* Onboarding Wizard */}
+        <Route
+          path="/onboarding"
+          element={!isSetupCompleted ? <Onboarding /> : <Navigate to="/login" replace />}
+        />
 
-        <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
-          <Route path="/" element={<POS />} />
-          <Route path="/tables" element={<Tables />} />
-          <Route path="/settings" element={<Settings />} />
+        {/* Login Page */}
+        <Route
+          path="/login"
+          element={!isSetupCompleted ? <Navigate to="/onboarding" replace /> : <Login />}
+        />
 
-          <Route path="/admin" element={<ProtectedRoute adminOnly={true}><AdminLayout /></ProtectedRoute>}>
+        {/* Authenticated POS & Floor App */}
+        <Route
+          path="/"
+          element={
+            <ProtectedRoute>
+              <Layout />
+            </ProtectedRoute>
+          }
+        >
+          <Route index element={<POS />} />
+          <Route path="tables" element={<Tables />} />
+          <Route path="settings" element={<Settings />} />
+
+          {/* Admin Back-Office */}
+          <Route
+            path="admin"
+            element={
+              <AdminRoute>
+                <AdminLayout />
+              </AdminRoute>
+            }
+          >
             <Route index element={<Dashboard />} />
             <Route path="products" element={<Products />} />
             <Route path="categories" element={<Categories />} />
@@ -84,7 +106,9 @@ export default function App() {
             <Route path="reports" element={<Reports />} />
           </Route>
         </Route>
+
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-    </Router>
+    </BrowserRouter>
   );
 }

@@ -9,6 +9,18 @@ const getInitialToken = () => {
   return null;
 };
 
+const extractUserData = (decoded) => {
+  if (!decoded) return null;
+  const isSuper = decoded.is_superuser === true || decoded.role === 'superadmin';
+  const role = isSuper ? 'superadmin' : (decoded.role || 'cashier');
+  return {
+    id: decoded.user_id,
+    username: decoded.username,
+    role,
+    is_superuser: isSuper
+  };
+};
+
 const useAuthStore = create((set) => ({
   user: null,
   token: getInitialToken(),
@@ -25,7 +37,7 @@ const useAuthStore = create((set) => ({
 
     set({
       token,
-      user: { id: decoded.user_id, username: decoded.username, role: decoded.role },
+      user: extractUserData(decoded),
       isInitialized: true
     });
   },
@@ -36,9 +48,7 @@ const useAuthStore = create((set) => ({
       localStorage.removeItem('refresh_token');
     }
 
-    // Clear cart upon logging out
     useCartStore.getState().clearCart();
-
     set({ user: null, token: null, isInitialized: true });
   },
 
@@ -53,7 +63,11 @@ const useAuthStore = create((set) => ({
           }
           set({ user: null, token: null, isInitialized: true });
         } else {
-          set({ token, user: { id: decoded.user_id, username: decoded.username, role: decoded.role }, isInitialized: true });
+          set({
+            token,
+            user: extractUserData(decoded),
+            isInitialized: true
+          });
         }
       } catch (e) {
         set({ user: null, token: null, isInitialized: true });

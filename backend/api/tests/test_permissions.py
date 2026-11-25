@@ -2,7 +2,7 @@ import pytest
 from rest_framework.test import APIRequestFactory, APIClient
 from django.contrib.auth import get_user_model
 from api.permissions import IsSuperAdminUser, IsSuperAdminOrReadOnly, IsAdminUserRole, IsCashierOrAdmin
-from api.models import Category, Product
+from api.models import Category, Product, ShiftSchedule, Expense, Sale
 
 User = get_user_model()
 
@@ -74,28 +74,56 @@ class TestPermissionsSuite:
         post_req.user = cashier
         assert perm.has_permission(post_req, None) is False
 
-    def test_admin_can_view_reports_but_cannot_perform_crud(self, client):
-        """Admin can view reports and products, but cannot create or mutate products."""
-        admin = User.objects.create_user(username='admin_inspector', role='admin', password='password123')
-        superadmin = User.objects.create_user(username='super_creator', role='superadmin', password='password123')
-        cat = Category.objects.create(name='Beers')
-
-        # Admin can view dashboard report
-        client.force_authenticate(user=admin)
-        res_report = client.get('/api/reports/dashboard/')
-        assert res_report.status_code == 200
-
-        # Admin can view products
-        res_list = client.get('/api/products/')
-        assert res_list.status_code == 200
-
-        # Admin is REJECTED when attempting product CRUD
-        payload = {'name': 'New Beer', 'category': cat.id, 'price': '60.00', 'cost_price': '30.00'}
-        res_denied = client.post('/api/products/', payload, format='json')
-        assert res_denied.status_code == 403
-
-        # Super-admin is ALLOWED to perform CRUD
+    def test_super_admin_can_perform_all_crud(self, client):
+        """Super-admin can do whatever they want: create, update, delete products, shifts, expenses."""
+        superadmin = User.objects.create_user(username='super_boss', role='superadmin', password='password123')
         client.force_authenticate(user=superadmin)
-        res_created = client.post('/api/products/', payload, format='json')
-        assert res_created.status_code == 201
-    
+
+        # 1. Create Category
+        res_cat = client.post('/api/categories/', {'name': 'Wine', 'active': True}, format='json')
+        assert res_cat.status_code == 201
+        cat_id = res_cat.data['id']
+
+        # 2. Create Product
+        prod_payload = {'name': 'Red Wine', 'category': cat_id, 'price': '120.00', 'cost_price': '60.00'}
+        res_prod = client.post('/api/products/', prod_payload, format='json')
+        assert res_prod.status_code == 201
+        prod_id = res_prod.data['id']
+
+        # 3. Update Product
+        res_update = client.patch(f'/api/products/{prod_id}/', {'price': '130.00'}, format='json')
+        assert res_update.status_code == 200
+
+        # 4. Delete Product
+        res_del = client.delete(f'/api/products/{prod_id}/')
+        assert res_del.status_code == 204
+
+        # 5. Create Shift Schedule
+        res_sched = client.post('/api/shift-schedules/', {'name': 'Night Shift', 'start_time': '20:00:00', 'end_time': '02:00:00', 'is_active': True}, format='json')
+        assert res_sched.status_code == 201
+
+    def test_admin_can_view_reports_and_inspect_data_but_cannot_perform_crud(self, client):
+        """Admin can view all reports, but is strictly blocked with 403 on all CRUD operations."""
+        admin = User.objects.create_user(username='admin_viewer', role='admin', password='password123')
+        cat = Category.objects.create(name='Beers')
+        prod = Product.objects.create(name='Draft Beer', category=cat, price=50.00)
+
+        client.force_authenticate(user=admin)
+
+        # Admin CAN view reports
+        assert client.get('/api/reports/dashboard/').status_code == 200
+        assert client.get('/api/reports/bottle-equivalent/').status_code == 200
+        assert client.get('/api/reports/staff-performance/').status_code == 200
+
+        # Admin CAN inspect existing records (read-only)
+        assert client.get('/api/products/').status_code == 200
+        assert client.get('/api/categories/').status_code == 200
+        assert client.get('/api/accounting-days/').status_code == 200
+
+        # Admin CANNOT perform CRUD (blocked with 403 Forbidden)
+        assert client.post('/api/products/', {'name': 'Blocked Beer', 'price': 50}, format='json').status_code == 403
+        assert client.patch(f'/api/products/{prod.id}/', {'price': 99}, format='json').status_code == 403
+        assert client.delete(f'/api/products/{prod.id}/').status_code == 403
+        assert client.post('/api/categories/', {'name': 'Blocked Cat'}, format='json').status_code == 403
+        assert client.post('/api/shift-schedules/', {'name': 'Blocked Shift', 'start_time': '08:00', 'end_time': '16:00'}, format='json').status_code == 403
+        assert client.post('/api/hr-users/', {'username': 'new_guy', 'role': 'cashier'}, format='json').status_code == 403
