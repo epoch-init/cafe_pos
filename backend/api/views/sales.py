@@ -1,6 +1,7 @@
 from rest_framework import views, viewsets, status
 from rest_framework.response import Response
 from django.db import transaction
+from django.db.models import Sum
 from django.shortcuts import get_object_or_404
 from api.models import Sale, SaleItem, Product, ProductVariant, Table, TableOrder, AccountingDay, Kitchen
 from api.serializers.sales import SaleSerializer, CheckoutInputSerializer, BilliardsCheckoutSerializer
@@ -187,7 +188,6 @@ class BilliardsCheckoutAPIView(views.APIView):
         return Response({"status": "success", "sale_id": sale.id})
 
 class VoidSaleAPIView(views.APIView):
-    # Voiding sales and restoring stock requires Super-Admin clearance
     permission_classes = [IsSuperAdminUser]
 
     @transaction.atomic
@@ -205,3 +205,118 @@ class VoidSaleAPIView(views.APIView):
         sale.save()
 
         return Response({"status": "success", "message": f"Sale #{sale.id} successfully voided and stock restored."})
+
+class MyShiftSalesView(views.APIView):
+    """
+    Dedicated personal shift sales summary for waitstaff and cashiers.
+    Isolates records to strictly the logged-in user for any chosen shift.
+    """
+    permission_classes = [IsCashierOrAdmin]
+
+    def get(self, request):
+        user = request.user
+        shift_id = request.query_params.get('shift_id')
+
+        all_shifts = AccountingDay.objects.all().order_by('-datetime_opened')
+        shifts_data = [
+            {
+                "id": s.id,
+                "name": s.name,
+                "shift_type": s.shift_type,
+                "datetime_opened": s.datetime_opened,
+                "datetime_closed": s.datetime_closed,
+                "active_status": s.active_status,
+            }
+            for s in all_shifts
+        ]
+
+        if shift_id:
+            try:
+                shift = AccountingDay.objects.get(id=shift_id)
+            except (AccountingDay.DoesNotExist, ValueError):
+                return Response({"error": "Shift not found."}, status=status.HTTP_404_NOT_FOUND)
+        else:
+            shift = get_current_active_shift(auto_rotate=True)
+            if not shift:
+                shift = all_shifts.filter(active_status=True).first() or all_shifts.first()
+
+        if not shift:
+            return Response({
+                "shift": None,
+                "shifts": shifts_data,
+                "summary": {"total_sales": 0.0, "order_count": 0, "avg_ticket": 0.0, "void_count": 0, "void_amount": 0.0},
+                "items_sold": [],
+                "orders": []
+            })
+
+        user_sales = Sale.objects.filter(accounting_day=shift, user=user)
+        completed_sales = user_sales.filter(is_void=False)
+        voided_sales = user_sales.filter(is_void=True)
+
+        total_sales = float(completed_sales.aggregate(val=Sum('total'))['val'] or 0)
+        order_count = completed_sales.count()
+        avg_ticket = round(total_sales / order_count, 2) if order_count > 0 else 0.0
+        void_count = voided_sales.count()
+        void_amount = float(voided_sales.aggregate(val=Sum('total'))['val'] or 0)
+
+        items_sold_qs = (
+            SaleItem.objects.filter(sale__in=completed_sales)
+            .values('product_name', 'unit_price')
+            .annotate(
+                quantity=Sum('qty'),
+                total_price=Sum('subtotal')
+            )
+            .order_by('-total_price')
+        )
+        items_sold = [
+            {
+                "name": item['product_name'],
+                "unit_price": float(item['unit_price']),
+                "quantity": float(item['quantity']),
+                "total_price": float(item['total_price']),
+            }
+            for item in items_sold_qs
+        ]
+
+        orders_qs = completed_sales.select_related('table').prefetch_related('items').order_by('-created_at')
+        orders_data = [
+            {
+                "id": sale.id,
+                "created_at": sale.created_at,
+                "destination": f"Table {sale.table.name}" if sale.table else "Walk-in",
+                "payment_method": sale.payment_method,
+                "total": float(sale.total),
+                "is_paid": sale.is_paid,
+                "items": [
+                    {
+                        "name": item.product_name,
+                        "qty": float(item.qty),
+                        "unit_price": float(item.unit_price),
+                        "subtotal": float(item.subtotal),
+                    }
+                    for item in sale.items.all()
+                ]
+            }
+            for sale in orders_qs
+        ]
+
+        return Response({
+            "shift": {
+                "id": shift.id,
+                "name": shift.name,
+                "shift_type": shift.shift_type,
+                "datetime_opened": shift.datetime_opened,
+                "datetime_closed": shift.datetime_closed,
+                "active_status": shift.active_status,
+            },
+            "shifts": shifts_data,
+            "summary": {
+                "total_sales": total_sales,
+                "order_count": order_count,
+                "avg_ticket": avg_ticket,
+                "void_count": void_count,
+                "void_amount": void_amount,
+            },
+            "items_sold": items_sold,
+            "orders": orders_data,
+        })

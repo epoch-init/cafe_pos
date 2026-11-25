@@ -16,7 +16,8 @@ import {
   ShieldCheck,
   Sparkles,
   UtensilsCrossed,
-  UserCheck
+  UserCheck,
+  Receipt
 } from 'lucide-react';
 
 export default function Layout() {
@@ -61,7 +62,6 @@ export default function Layout() {
 
   const venueInitials = (venueName || 'ZP').substring(0, 2).toUpperCase();
 
-  // Both Super-Admin, Admin, and Manager can access the Admin Center
   const canAccessAdmin = user?.role === 'superadmin' || user?.role === 'admin' || user?.role === 'manager' || user?.is_superuser === true;
 
   const roleConfigs = {
@@ -88,6 +88,7 @@ export default function Layout() {
         <div className="flex flex-row md:flex-col gap-2 md:gap-4 flex-1 justify-center md:justify-start w-full md:w-auto px-2 md:px-0">
           <NavItem to="/" icon={MonitorSmartphone} title="POS Terminal" />
           <NavItem to="/tables" icon={Coffee} title="Dining Floor / Tabs" />
+          <NavItem to="/my-sales" icon={Receipt} title="My Shift Sales" />
           {canAccessAdmin && (
             <NavItem to="/admin" icon={LayoutDashboard} title="Admin Center" />
           )}

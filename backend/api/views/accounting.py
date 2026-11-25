@@ -5,7 +5,7 @@ from django.utils import timezone
 from django.db import transaction
 from api.models import AccountingDay, Expense, ShiftSchedule
 from api.serializers.accounting import AccountingDaySerializer, ExpenseSerializer, ShiftScheduleSerializer
-from api.permissions import IsAdminUserRole, IsSuperAdminUser, IsSuperAdminOrReadOnly
+from api.permissions import IsCashierOrAdmin, IsSuperAdminUser, IsSuperAdminOrReadOnly
 from api.services.shift_service import get_current_active_shift, determine_active_schedule
 
 class ShiftScheduleViewSet(viewsets.ModelViewSet):
@@ -30,8 +30,9 @@ class AccountingDayViewSet(viewsets.ModelViewSet):
     serializer_class = AccountingDaySerializer
 
     def get_permissions(self):
+        # Allow all staff (including waitstaff) to view shift metadata for shift selectors
         if self.action in ['list', 'retrieve', 'current_shift', 'check_shift']:
-            return [IsAdminUserRole()]
+            return [IsCashierOrAdmin()]
         return [IsSuperAdminUser()]
 
     @action(detail=False, methods=['get'])

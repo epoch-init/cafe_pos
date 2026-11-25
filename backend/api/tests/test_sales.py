@@ -1,4 +1,5 @@
 import pytest
+from decimal import Decimal
 from rest_framework.test import APIClient
 from django.contrib.auth import get_user_model
 from api.models import AccountingDay, Product, Category, Sale, SaleItem
@@ -11,17 +12,18 @@ def api_client():
 
 @pytest.fixture
 def setup_pos_data():
-    # Create an admin user with a PIN
     admin_user = User.objects.create_superuser(username='admin', password='password')
     admin_user.pin = '1234'
     admin_user.save()
 
-    # Open a shift
-    shift = AccountingDay.objects.create(active_status=True)
+    waiter_bob = User.objects.create_user(username='waiter_bob', role='waitstaff')
+    waiter_alice = User.objects.create_user(username='waiter_alice', role='waitstaff')
 
-    # Create a category and product
+    shift_1 = AccountingDay.objects.create(name='Morning Shift', active_status=False)
+    shift_2 = AccountingDay.objects.create(name='Evening Shift', active_status=True)
+
     category = Category.objects.create(name="Beer")
-    product = Product.objects.create(
+    product_beer = Product.objects.create(
         name="Asmara Beer",
         category=category,
         price=50.00,
@@ -29,20 +31,30 @@ def setup_pos_data():
         stock_quantity=100.00,
         shots_per_unit=1.00
     )
+    product_burger = Product.objects.create(
+        name="Burger",
+        category=category,
+        price=150.00,
+        cost_price=80.00,
+        stock_quantity=50.00
+    )
 
     return {
-        'user': admin_user,
-        'shift': shift,
-        'product': product
+        'admin': admin_user,
+        'waiter_bob': waiter_bob,
+        'waiter_alice': waiter_alice,
+        'shift_1': shift_1,
+        'shift_2': shift_2,
+        'product': product_beer,
+        'burger': product_burger
     }
 
 @pytest.mark.django_db
 def test_successful_checkout(api_client, setup_pos_data):
     """Test that a checkout successfully deducts stock and logs the sale."""
-    user = setup_pos_data['user']
+    user = setup_pos_data['admin']
     product = setup_pos_data['product']
     
-    # Authenticate
     api_client.force_authenticate(user=user)
 
     payload = {
@@ -65,24 +77,18 @@ def test_successful_checkout(api_client, setup_pos_data):
     assert response.status_code == 200
     assert response.data['status'] == 'success'
 
-    # Verify Database Changes
     sale = Sale.objects.get(id=response.data['sale_id'])
     assert sale.total == 100.00
     assert sale.total_cost == 60.00
 
-    # Verify Stock Deduction (Started at 100, bought 2 -> Should be 98)
     product.refresh_from_db()
     assert product.stock_quantity == 98.00
 
 @pytest.mark.django_db
 def test_checkout_fails_without_active_shift(api_client, setup_pos_data):
     """Test that checkout is blocked if no accounting day is open."""
-    user = setup_pos_data['user']
-    shift = setup_pos_data['shift']
-    
-    # Close the shift
-    shift.active_status = False
-    shift.save()
+    user = setup_pos_data['admin']
+    AccountingDay.objects.all().update(active_status=False)
 
     api_client.force_authenticate(user=user)
 
@@ -94,3 +100,59 @@ def test_checkout_fails_without_active_shift(api_client, setup_pos_data):
     
     assert response.status_code == 400
     assert "No active accounting day" in response.data['error']
+
+@pytest.mark.django_db
+def test_my_shift_sales_isolation_per_waitstaff_and_shift(api_client, setup_pos_data):
+    """
+    Verifies that /api/pos/my-sales/:
+    1. Returns sales exclusively for the authenticated staff member.
+    2. Allows selecting any shift via ?shift_id=.
+    3. Computes personal items sold, revenue, and order ledger accurately.
+    """
+    bob = setup_pos_data['waiter_bob']
+    alice = setup_pos_data['waiter_alice']
+    s1 = setup_pos_data['shift_1']
+    s2 = setup_pos_data['shift_2']
+    beer = setup_pos_data['product']
+    burger = setup_pos_data['burger']
+
+    # 1. Bob makes a sale in Shift 1 (2 Beers = 100 Nfk)
+    sale_bob_s1 = Sale.objects.create(user=bob, accounting_day=s1, total=Decimal('100.00'), paid_amount=Decimal('100.00'), is_paid=True)
+    SaleItem.objects.create(sale=sale_bob_s1, product=beer, product_name=beer.name, unit_price=Decimal('50.00'), qty=Decimal('2.00'), subtotal=Decimal('100.00'))
+
+    # 2. Alice makes a sale in Shift 1 (1 Burger = 150 Nfk)
+    sale_alice_s1 = Sale.objects.create(user=alice, accounting_day=s1, total=Decimal('150.00'), paid_amount=Decimal('150.00'), is_paid=True)
+    SaleItem.objects.create(sale=sale_alice_s1, product=burger, product_name=burger.name, unit_price=Decimal('150.00'), qty=Decimal('1.00'), subtotal=Decimal('150.00'))
+
+    # 3. Bob makes another sale in Shift 2 (1 Burger = 150 Nfk)
+    sale_bob_s2 = Sale.objects.create(user=bob, accounting_day=s2, total=Decimal('150.00'), paid_amount=Decimal('150.00'), is_paid=True)
+    SaleItem.objects.create(sale=sale_bob_s2, product=burger, product_name=burger.name, unit_price=Decimal('150.00'), qty=Decimal('1.00'), subtotal=Decimal('150.00'))
+
+    # Authenticate as Bob and query Shift 1
+    api_client.force_authenticate(user=bob)
+    res_s1 = api_client.get(f'/api/pos/my-sales/?shift_id={s1.id}')
+    assert res_s1.status_code == 200
+    data_s1 = res_s1.data
+
+    # Bob's Shift 1 summary (Alice's 150 Nfk must be strictly excluded!)
+    assert data_s1['summary']['total_sales'] == 100.00
+    assert data_s1['summary']['order_count'] == 1
+    assert data_s1['summary']['avg_ticket'] == 100.00
+
+    # Bob's Shift 1 items sold contains Beer only
+    item_names = [i['name'] for i in data_s1['items_sold']]
+    assert 'Asmara Beer' in item_names
+    assert 'Burger' not in item_names
+
+    # Bob queries Shift 2
+    res_s2 = api_client.get(f'/api/pos/my-sales/?shift_id={s2.id}')
+    assert res_s2.status_code == 200
+    data_s2 = res_s2.data
+
+    assert data_s2['summary']['total_sales'] == 150.00
+    assert data_s2['summary']['order_count'] == 1
+    assert data_s2['items_sold'][0]['name'] == 'Burger'
+
+    # Unauthenticated request is rejected
+    api_client.force_authenticate(user=None)
+    assert api_client.get('/api/pos/my-sales/').status_code == 401

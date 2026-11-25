@@ -8,6 +8,7 @@ import useVenueStore from './store/venueStore';
 import Layout from './components/Layout';
 import POS from './pages/POS';
 import Tables from './pages/Tables';
+import MySales from './pages/MySales';
 import Login from './pages/Login';
 import Onboarding from './pages/Onboarding';
 import Settings from './pages/Settings';
@@ -83,6 +84,7 @@ export default function App() {
         >
           <Route index element={<POS />} />
           <Route path="tables" element={<Tables />} />
+          <Route path="my-sales" element={<MySales />} />
           <Route path="settings" element={<Settings />} />
 
           {/* Admin Back-Office */}
