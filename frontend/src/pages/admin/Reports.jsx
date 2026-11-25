@@ -9,11 +9,13 @@ import {
 import toast from 'react-hot-toast';
 import api from '../../lib/axios';
 import useAuthStore from '../../store/authStore';
+import useVenueStore from '../../store/venueStore';
 
 export default function Reports() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [loading, setLoading] = useState(false);
   const { user } = useAuthStore();
+  const venueName = useVenueStore((state) => state.venueName) || 'Zemen POS';
 
   const [dateRange, setDateRange] = useState({
     start_date: new Date(new Date().setDate(new Date().getDate() - 30)).toISOString().split('T')[0],
@@ -504,7 +506,9 @@ export default function Reports() {
       <div id="print-root" className="hidden">
         {activeTab === 'zreports' && zReportData && (
           <div style={{ fontFamily: 'monospace', fontSize: '11px', width: '100%', maxWidth: '300px', margin: '0 auto', textAlign: 'center' }}>
-            <h2 style={{ fontSize: '16px', margin: '0 0 4px 0', fontWeight: 'bold' }}>BAR LODI</h2>
+            <h2 style={{ fontSize: '16px', margin: '0 0 4px 0', fontWeight: 'bold' }}>
+              {(venueName || 'Zemen POS').toUpperCase()}
+            </h2>
             <p style={{ margin: '0 0 6px 0', fontSize: '11px', fontWeight: 'bold' }}>
               Z-REPORT #{zReportData.shift_id} ({zReportData.shift_name})
             </p>

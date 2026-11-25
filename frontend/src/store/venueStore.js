@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import api from '../lib/axios';
 
 const useVenueStore = create((set) => ({
-  venueName: 'Lodi POS',
+  venueName: 'Zemen POS',
   footerText: 'Thank you for dining with us!',
   isSetupCompleted: true, // Default to true while checking to prevent layout flash
   isCheckingSetup: true,
@@ -12,7 +12,7 @@ const useVenueStore = create((set) => ({
       const res = await api.get('setup/status/');
       set({
         isSetupCompleted: res.data.is_setup_completed,
-        venueName: res.data.venue_name || 'Lodi POS',
+        venueName: res.data.venue_name || 'Zemen POS',
         footerText: res.data.footer_text || 'Thank you for dining with us!',
         isCheckingSetup: false
       });

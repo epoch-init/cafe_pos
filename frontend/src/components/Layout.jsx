@@ -60,7 +60,7 @@ export default function Layout() {
     );
   };
 
-  const venueInitials = (venueName || 'LP').substring(0, 2).toUpperCase();
+  const venueInitials = (venueName || 'ZP').substring(0, 2).toUpperCase();
 
   const isPrivileged = user?.role === 'admin' || user?.role === 'manager' || user?.role === 'superadmin';
 

@@ -1,15 +1,16 @@
 import { useState, useEffect } from 'react';
 import { TrendingUp, Users, Package, Clock } from 'lucide-react';
 import api from '../../lib/axios';
+import useVenueStore from '../../store/venueStore';
 
 export default function Dashboard() {
+  const venueName = useVenueStore((state) => state.venueName) || 'Zemen POS';
   const [stats, setStats] = useState({
     products: 0,
     categories: 0,
   });
 
   useEffect(() => {
-    // Fetch basic stats (We will expand this as we build more backend endpoints)
     const fetchStats = async () => {
       try {
         const [prodRes, catRes] = await Promise.all([
@@ -42,7 +43,7 @@ export default function Dashboard() {
   return (
     <div className="max-w-6xl mx-auto space-y-8">
       <div>
-        <h1 className="text-2xl md:text-3xl font-bold text-text-main">Welcome to Bar Lodi Admin</h1>
+        <h1 className="text-2xl md:text-3xl font-bold text-text-main">Welcome to {venueName} Admin</h1>
         <p className="text-text-muted mt-1">Here is what's happening today.</p>
       </div>
 

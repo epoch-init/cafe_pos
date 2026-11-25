@@ -7,8 +7,8 @@ from api.models import (
     Expense, Salary, SalaryAdjustment, Log
 )
 
-admin.site.site_header = "🍸 Lodi POS — Admin Center"
-admin.site.site_title = "Lodi POS Admin"
+admin.site.site_header = "🍸 Zemen POS — Admin Center"
+admin.site.site_title = "Zemen POS Admin"
 admin.site.index_title = "Back-Office Administration"
 
 class ProductVariantInline(admin.TabularInline):

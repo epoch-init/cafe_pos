@@ -1,4 +1,5 @@
 import { Printer, X } from 'lucide-react';
+import useVenueStore from '../store/venueStore';
 
 export default function ReceiptPreviewModal({
   isOpen,
@@ -12,6 +13,9 @@ export default function ReceiptPreviewModal({
   serverName = 'Cashier',
   loading = false
 }) {
+  const venueName = useVenueStore((state) => state.venueName) || 'Zemen POS';
+  const footerText = useVenueStore((state) => state.footerText) || '*** THANK YOU FOR VISITING ***';
+
   if (!isOpen) return null;
 
   const now = new Date();
@@ -36,8 +40,8 @@ export default function ReceiptPreviewModal({
         {/* Paper Receipt Simulation */}
         <div className="flex-1 overflow-y-auto py-4 px-2 my-2 font-mono text-xs leading-relaxed bg-bg-main p-4 rounded-xl border border-dashed border-border-light text-text-main">
           <div className="text-center pb-3 border-b border-dashed border-gray-400">
-            <h3 className="text-base font-bold tracking-widest">BAR LODI</h3>
-            <p className="text-[10px] text-text-muted uppercase">Asmara, Eritrea</p>
+            <h3 className="text-base font-bold tracking-widest">{venueName.toUpperCase()}</h3>
+            <p className="text-[10px] text-text-muted uppercase">Hospitality Terminal</p>
           </div>
 
           <div className="py-2.5 border-b border-dashed border-gray-400 space-y-0.5 text-[11px]">
@@ -86,7 +90,7 @@ export default function ReceiptPreviewModal({
             </div>
           </div>
 
-          <p className="text-center text-[10px] text-text-muted pt-4">*** THANK YOU FOR VISITING ***</p>
+          <p className="text-center text-[10px] text-text-muted pt-4">{footerText}</p>
         </div>
 
         {/* Action Buttons */}

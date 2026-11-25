@@ -76,11 +76,11 @@ export default function Onboarding() {
       <header className="relative z-10 w-full max-w-4xl flex items-center justify-between py-2 shrink-0">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-orange to-amber-700 flex items-center justify-center font-serif font-extrabold text-white text-lg shadow-md border border-brand-orange/30">
-            LP
+            ZP
           </div>
           <div>
             <div className="font-bold text-sm tracking-wide flex items-center gap-2">
-              LODI POS <span className="text-[9px] text-brand-orange font-mono tracking-widest px-1.5 py-0.5 rounded bg-brand-orange-light border border-brand-orange/25">SETUP</span>
+              ZEMEN POS <span className="text-[9px] text-brand-orange font-mono tracking-widest px-1.5 py-0.5 rounded bg-brand-orange-light border border-brand-orange/25">SETUP</span>
             </div>
             <div className="text-[10px] text-text-muted tracking-wider font-mono">INITIAL SYSTEM CONFIGURATION</div>
           </div>
@@ -92,10 +92,10 @@ export default function Onboarding() {
             <div
               key={s}
               className={`w-8 h-8 rounded-full flex items-center justify-center font-mono text-xs font-bold transition-all ${step === s
-                  ? 'bg-brand-orange text-white ring-4 ring-brand-orange/20 shadow-md'
-                  : step > s
-                    ? 'bg-emerald-500 text-white'
-                    : 'bg-white/10 text-stone-500'
+                ? 'bg-brand-orange text-white ring-4 ring-brand-orange/20 shadow-md'
+                : step > s
+                  ? 'bg-emerald-500 text-white'
+                  : 'bg-white/10 text-stone-500'
                 }`}
             >
               {step > s ? <Check size={14} /> : s}
@@ -116,7 +116,7 @@ export default function Onboarding() {
                   <Building2 size={32} />
                 </div>
                 <h1 className="text-2xl font-bold text-stone-100">Name Your Establishment</h1>
-                <p className="text-xs text-text-muted mt-1">This will replace "Bar Lodi" on receipts, terminal screens, and bills.</p>
+                <p className="text-xs text-text-muted mt-1">This will be displayed on receipts, terminal screens, and bills.</p>
               </div>
 
               <div>
@@ -129,7 +129,7 @@ export default function Onboarding() {
                   required
                   value={venueName}
                   onChange={(e) => setVenueName(e.target.value)}
-                  placeholder="e.g. Red Sea Bistro, Cafe Roma, Asmara Lounge"
+                  placeholder="e.g. Red Sea Bistro, Massawa Lounge, Asmara Grill"
                   className="w-full p-4 bg-stone-900/80 border border-white/10 rounded-xl outline-none focus:border-brand-orange text-lg font-bold text-stone-100 shadow-inner"
                 />
               </div>

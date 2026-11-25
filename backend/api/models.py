@@ -18,7 +18,7 @@ class User(AbstractUser):
         return f"{self.username} ({self.role})"
 
 class Setting(models.Model):
-    venue_name = models.CharField(max_length=255, default='Bar Lodi')
+    venue_name = models.CharField(max_length=255, default='Zemen Lounge')
     logo = models.ImageField(upload_to='settings/', blank=True, null=True)
     footer_text = models.TextField(default="Thank you for dining with us!")
     is_setup_completed = models.BooleanField(default=False)
