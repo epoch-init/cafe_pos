@@ -111,8 +111,6 @@ export default function POS() {
       await api.post('pos/checkout/', payload);
       toast.success(`Order sent to Kitchen & ${currentTableName}!`);
 
-      window.print();
-
       clearCart();
       setIsKitchenOrderModalOpen(false);
       setIsMobileCartOpen(false);
@@ -142,8 +140,6 @@ export default function POS() {
     try {
       const res = await api.post('pos/checkout/', payload);
       toast.success(`Walk-in Sale #${res.data.sale_id} Paid!`);
-
-      window.print();
 
       clearCart();
       setIsReceiptModalOpen(false);
@@ -276,7 +272,7 @@ export default function POS() {
           </button>
         </div>
 
-        {/* Order Destination Selector with Waiter Protection */}
+        {/* Order Destination Selector */}
         <div className="px-4 md:px-6 py-2 border-b border-border-light shrink-0">
           <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">
             Order Destination
@@ -396,7 +392,7 @@ export default function POS() {
       <ReceiptPreviewModal
         isOpen={isReceiptModalOpen}
         onClose={() => setIsReceiptModalOpen(false)}
-        onConfirmPrint={handleConfirmWalkInSale}
+        onConfirmCheckout={handleConfirmWalkInSale}
         items={items}
         subtotal={subtotal}
         tax={tax}
