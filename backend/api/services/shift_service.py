@@ -144,13 +144,18 @@ def close_expired_shifts(local_now=None):
             shift.save()
 
 @transaction.atomic
-def get_current_active_shift(auto_rotate=True):
+def get_current_active_shift(auto_rotate=True, now_dt=None):
     """
     Zero-RAM, event-driven shift rotation engine.
     Ensures active shift belongs strictly to the CURRENT time cycle and closes expired ones.
+    Accepts an optional now_dt for simulated test environments.
     """
-    now = timezone.now()
-    local_now = timezone.localtime(now)
+    if now_dt is None:
+        now = timezone.now()
+        local_now = timezone.localtime(now)
+    else:
+        now = now_dt
+        local_now = timezone.localtime(now_dt) if timezone.is_aware(now_dt) else timezone.make_aware(now_dt)
 
     has_any_schedules = ShiftSchedule.objects.filter(is_active=True).exists()
 
