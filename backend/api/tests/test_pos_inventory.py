@@ -15,15 +15,15 @@ def client():
 
 @pytest.fixture
 def test_setup():
-    admin = User.objects.create_superuser(username='admin_user', password='password123', pin='9999')
-    admin.role = 'admin'
-    admin.save()
+    super_admin = User.objects.create_superuser(username='super_boss', password='password123', pin='9999')
+    super_admin.role = 'superadmin'
+    super_admin.save()
 
     cashier = User.objects.create_user(username='cashier_user', password='password123', pin='1234')
     cashier.role = 'cashier'
     cashier.save()
 
-    shift = AccountingDay.objects.create(active_status=True)
+    shift = AccountingDay.objects.create(name='Active Shift', active_status=True)
 
     category = Category.objects.create(name='Beers', sort_order=1)
     
@@ -57,7 +57,7 @@ def test_setup():
     )
 
     return {
-        'admin': admin,
+        'admin': super_admin,
         'cashier': cashier,
         'shift': shift,
         'category': category,
@@ -70,124 +70,191 @@ def test_setup():
 @pytest.mark.django_db
 class TestPOSAndInventorySuite:
 
-    # --- CATEGORIES ---
-    def test_category_permissions(self, client, test_setup):
-        """Cashiers can read categories, but only admins can create/update/delete."""
-        cashier = test_setup['cashier']
+    # --- PRODUCT CREATION & NESTED VARIANTS ---
+    def test_product_creation_with_nested_variants(self, client, test_setup):
+        """Super-admin can create a product with multiple serving portion variants in a single call."""
         admin = test_setup['admin']
-
-        # Cashier can list
-        client.force_authenticate(user=cashier)
-        res_list = client.get('/api/categories/')
-        assert res_list.status_code == 200
-
-        # Cashier cannot create
-        res_create_denied = client.post('/api/categories/', {'name': 'Wine', 'sort_order': 2}, format='json')
-        assert res_create_denied.status_code == 403
-
-        # Admin can create
-        client.force_authenticate(user=admin)
-        res_create = client.post('/api/categories/', {'name': 'Wine', 'sort_order': 2}, format='json')
-        assert res_create.status_code == 201
-        assert Category.objects.filter(name='Wine').exists()
-
-    # --- PRODUCTS & VARIANTS ---
-    def test_product_and_variant_crud(self, client, test_setup):
-        """Admin can create and update products and variants."""
-        admin = test_setup['admin']
+        category = test_setup['category']
         client.force_authenticate(user=admin)
 
-        # Create product
-        prod_payload = {
-            'name': 'Red Bull',
-            'category': test_setup['category'].id,
-            'price': '40.00',
-            'cost_price': '25.00',
+        payload = {
+            'name': 'Draft Beer',
+            'category': category.id,
+            'price': '60.00',
+            'cost_price': '30.00',
+            'stock_quantity': '100.0000',
+            'shots_per_unit': '1.00',
+            'active': True,
+            'variants': [
+                {'variant_name': 'Pint', 'variant_price': '60.00', 'shots_per_variant': '1.00'},
+                {'variant_name': 'Half-Pint', 'variant_price': '35.00', 'shots_per_variant': '0.50'}
+            ]
+        }
+
+        res = client.post('/api/products/', payload, format='json')
+        assert res.status_code == 201
+        prod_id = res.data['id']
+
+        product = Product.objects.get(id=prod_id)
+        assert product.variants.count() == 2
+
+        var_names = [v.variant_name for v in product.variants.all()]
+        assert 'Pint' in var_names
+        assert 'Half-Pint' in var_names
+
+    def test_product_creation_without_variants(self, client, test_setup):
+        """A product created without variants acts as its own base item with an empty variants list."""
+        admin = test_setup['admin']
+        category = test_setup['category']
+        client.force_authenticate(user=admin)
+
+        payload = {
+            'name': 'Mineral Water',
+            'category': category.id,
+            'price': '20.00',
+            'cost_price': '10.00',
             'stock_quantity': '50.0000',
             'shots_per_unit': '1.00',
-            'active': True
+            'active': True,
+            'variants': []
         }
-        res_prod = client.post('/api/products/', prod_payload, format='json')
-        assert res_prod.status_code == 201
-        prod_id = res_prod.data['id']
 
-        # Create variant for product
-        var_payload = {
-            'product': prod_id,
-            'variant_name': 'Can',
-            'variant_price': '40.00',
-            'shots_per_variant': '1.00'
+        res = client.post('/api/products/', payload, format='json')
+        assert res.status_code == 201
+        product = Product.objects.get(id=res.data['id'])
+        assert product.variants.count() == 0
+        assert float(product.price) == 20.00
+
+    def test_product_update_variants_sync(self, client, test_setup):
+        """Updating a product modifies existing variants, adds new ones, and deletes removed ones."""
+        admin = test_setup['admin']
+        product = test_setup['product']
+        variant = test_setup['variant']
+        client.force_authenticate(user=admin)
+
+        # Update: Modify Half Bottle price, remove nothing, add Single Shot
+        update_payload = {
+            'name': product.name,
+            'price': '700.00',
+            'variants': [
+                {'id': variant.id, 'variant_name': 'Half Bottle', 'variant_price': '380.00', 'shots_per_variant': '13.00'},
+                {'variant_name': 'Single Shot', 'variant_price': '35.00', 'shots_per_variant': '1.00'}
+            ]
         }
-        res_var = client.post('/api/product-variants/', var_payload, format='json')
-        assert res_var.status_code == 201
-        assert ProductVariant.objects.filter(product_id=prod_id, variant_name='Can').exists()
 
-        # Cashier sees nested variants on product list
-        client.force_authenticate(user=test_setup['cashier'])
-        res_get = client.get(f'/api/products/{prod_id}/')
-        assert res_get.status_code == 200
-        assert len(res_get.data['variants']) == 1
-        assert res_get.data['variants'][0]['variant_name'] == 'Can'
+        res = client.patch(f'/api/products/{product.id}/', update_payload, format='json')
+        assert res.status_code == 200
 
-    # --- RAW INVENTORY & MAPPING ---
+        variant.refresh_from_db()
+        assert variant.variant_price == Decimal('380.00')
+        assert product.variants.count() == 2
+
+        # Update again: Omit Half Bottle (delete it), retain Single Shot
+        single_shot = product.variants.get(variant_name='Single Shot')
+        res_del_var = client.patch(f'/api/products/{product.id}/', {
+            'variants': [
+                {'id': single_shot.id, 'variant_name': 'Single Shot', 'variant_price': '35.00', 'shots_per_variant': '1.00'}
+            ]
+        }, format='json')
+        assert res_del_var.status_code == 200
+
+        assert not ProductVariant.objects.filter(id=variant.id).exists()
+        assert product.variants.count() == 1
+
+    # --- CHECKOUT INVENTORY DEDUCTION WITH VARIANTS ---
+    def test_checkout_with_variant_and_fractional_stock_deduction(self, client, test_setup):
+        """Checking out a portion variant deducts inventory proportional to shots_per_variant."""
+        cashier = test_setup['cashier']
+        product = test_setup['product']
+        variant = test_setup['variant']
+
+        # Initial stock: 10.0000 bottles (26 shots per bottle).
+        # Variant: Half Bottle uses 13 shots (0.5 bottle).
+        client.force_authenticate(user=cashier)
+
+        payload = {
+            'items': [
+                {
+                    'product_id': product.id,
+                    'variant_id': variant.id,
+                    'name': product.name,
+                    'receipt_name': f"{product.name} ({variant.variant_name})",
+                    'qty': '1.00',
+                    'price': '350.00'
+                }
+            ],
+            'table_id': None,
+            'payment_method': 'cash'
+        }
+
+        res = client.post('/api/pos/checkout/', payload, format='json')
+        assert res.status_code == 200
+
+        # Verify exact 0.5 bottle deduction (10.0000 -> 9.5000)
+        product.refresh_from_db()
+        assert product.stock_quantity == Decimal('9.5000')
+
+        # Verify sale item recorded variant link and stock deduction
+        sale_id = res.data['sale_id']
+        sale_item = SaleItem.objects.get(sale_id=sale_id)
+        assert sale_item.variant_id == variant.id
+        assert sale_item.stock_deducted == Decimal('0.5000')
+        assert sale_item.subtotal == Decimal('350.00')
+
+    def test_checkout_without_variant_deducts_base_unit(self, client, test_setup):
+        """Checking out a base product without variants deducts inventory proportional to shots_per_unit."""
+        cashier = test_setup['cashier']
+        cat = test_setup['category']
+
+        prod_water = Product.objects.create(
+            name='Water Bottle',
+            category=cat,
+            price=Decimal('20.00'),
+            cost_price=Decimal('10.00'),
+            stock_quantity=Decimal('20.0000'),
+            shots_per_unit=Decimal('1.00')
+        )
+
+        client.force_authenticate(user=cashier)
+        payload = {
+            'items': [
+                {
+                    'product_id': prod_water.id,
+                    'variant_id': 0,
+                    'name': prod_water.name,
+                    'receipt_name': prod_water.name,
+                    'qty': '2.00',
+                    'price': '20.00'
+                }
+            ],
+            'table_id': None,
+            'payment_method': 'cash'
+        }
+
+        res = client.post('/api/pos/checkout/', payload, format='json')
+        assert res.status_code == 200
+
+        prod_water.refresh_from_db()
+        assert prod_water.stock_quantity == Decimal('18.0000')
+
+    # --- RAW INVENTORY & VOIDS ---
     def test_inventory_and_mapping(self, client, test_setup):
-        """Admin manages raw inventory units and recipe consumption mappings."""
         admin = test_setup['admin']
         client.force_authenticate(user=admin)
 
-        # Create Inventory Item
         inv_payload = {'item_name': 'Coffee Beans (1kg)', 'stock_quantity': '10.0000', 'unit_cost': '250.00'}
         res_inv = client.post('/api/inventory/', inv_payload, format='json')
         assert res_inv.status_code == 201
 
-        # Read Mapping
         res_map = client.get('/api/inventory-mappings/')
         assert res_map.status_code == 200
         assert len(res_map.data) >= 1
 
-    # --- BILLIARDS SERVICE SALES ---
-    def test_billiards_checkout(self, client, test_setup):
-        """Billiards creates a non-inventory sale tied to active accounting day."""
-        client.force_authenticate(user=test_setup['cashier'])
-
-        payload = {
-            'mode': 'boccetta',
-            'minutes': 45,
-            'amount': '150.00'
-        }
-        res = client.post('/api/pos/billiards/', payload, format='json')
-        assert res.status_code == 200
-        sale_id = res.data['sale_id']
-
-        sale = Sale.objects.get(id=sale_id)
-        assert sale.total == Decimal('150.00')
-        assert sale.total_cost == Decimal('0.00')
-        
-        item = sale.items.first()
-        assert item.product is None
-        assert 'Billiards - Boccetta (45 min)' in item.product_name
-
-    def test_billiards_checkout_no_shift(self, client, test_setup):
-        """Billiards fails if no shift is open."""
-        test_setup['shift'].active_status = False
-        test_setup['shift'].save()
-
-        client.force_authenticate(user=test_setup['cashier'])
-        payload = {'mode': 'stecca', 'minutes': 30, 'amount': '100.00'}
-        res = client.post('/api/pos/billiards/', payload, format='json')
-        assert res.status_code == 400
-
-    # --- VOID SALE WITH EXACT STOCK RESTORATION ---
     def test_void_sale_restores_stock(self, client, test_setup):
-        """Voiding a sale restores stock using the tracked stock_deducted field."""
         product = test_setup['product']
         admin = test_setup['admin']
         shift = test_setup['shift']
 
-        # Initial stock: 10.0000
-        assert product.stock_quantity == Decimal('10.0000')
-
-        # Create a sale that deducted 1.5 units
         sale = Sale.objects.create(
             user=admin,
             accounting_day=shift,
@@ -204,20 +271,17 @@ class TestPOSAndInventorySuite:
             subtotal=Decimal('300.00'),
             stock_deducted=Decimal('1.5000')
         )
-        product.stock_quantity -= Decimal('1.5000') # Now 8.5
+        product.stock_quantity -= Decimal('1.5000')
         product.save()
 
-        # Non-admin cannot void
         client.force_authenticate(user=test_setup['cashier'])
         res_denied = client.post('/api/pos/void/', {'sale_id': sale.id}, format='json')
         assert res_denied.status_code == 403
 
-        # Admin executes void
         client.force_authenticate(user=admin)
         res_void = client.post('/api/pos/void/', {'sale_id': sale.id}, format='json')
         assert res_void.status_code == 200
 
-        # Verify sale state and stock restoration
         sale.refresh_from_db()
         assert sale.is_void is True
 

@@ -84,9 +84,11 @@ export default function POS() {
   });
 
   const handleProductClick = (product) => {
+    // If the product has defined portion variants, open the selection modal
     if (product.variants && product.variants.length > 0) {
       setSelectedProductForVariant(product);
     } else {
+      // Direct add to order using the base product and base price
       addToCart(product);
       toast.success(`${product.name} added`, { icon: '🛒', position: 'top-center' });
     }
@@ -211,36 +213,50 @@ export default function POS() {
 
         <div className="flex-1 overflow-y-auto px-4 md:px-8 pb-24 md:pb-8">
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-5">
-            {filteredProducts.map(product => (
-              <div
-                key={product.id}
-                onClick={() => handleProductClick(product)}
-                className="bg-surface rounded-2xl p-3 md:p-4 shadow-[0_2px_10px_rgba(0,0,0,0.02)] border border-border-light cursor-pointer hover:-translate-y-1 hover:shadow-lg transition-all active:scale-95 flex flex-col h-full group"
-              >
-                <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-gray-100 dark:bg-stone-800 mb-3 md:mb-4 relative">
-                  {product.image ? (
-                    <img src={product.image} alt={product.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-border-light">
-                      <Coffee size={40} className="md:w-12 md:h-12" />
-                    </div>
-                  )}
-                  {product.kitchen_name && (
-                    <span className="absolute bottom-2 left-2 bg-black/60 backdrop-blur-sm text-white text-[10px] px-2 py-0.5 rounded-md font-semibold">
-                      {product.kitchen_name}
-                    </span>
-                  )}
-                </div>
-                <div className="flex flex-col flex-1">
-                  <h3 className="font-bold text-text-main leading-tight mb-1 line-clamp-2 text-sm md:text-base">{product.name}</h3>
-                  <div className="mt-auto flex items-end justify-between pt-2">
-                    <div className="font-bold text-brand-orange text-base md:text-lg">
-                      ${parseFloat(product.price).toFixed(2)}
+            {filteredProducts.map(product => {
+              const hasVariants = product.variants && product.variants.length > 0;
+              return (
+                <div
+                  key={product.id}
+                  onClick={() => handleProductClick(product)}
+                  className="bg-surface rounded-2xl p-3 md:p-4 shadow-[0_2px_10px_rgba(0,0,0,0.02)] border border-border-light cursor-pointer hover:-translate-y-1 hover:shadow-lg transition-all active:scale-95 flex flex-col h-full group"
+                >
+                  <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-gray-100 dark:bg-stone-800 mb-3 md:mb-4 relative">
+                    {product.image ? (
+                      <img src={product.image} alt={product.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-border-light">
+                        <Coffee size={40} className="md:w-12 md:h-12" />
+                      </div>
+                    )}
+                    {product.kitchen_name && (
+                      <span className="absolute bottom-2 left-2 bg-black/60 backdrop-blur-sm text-white text-[10px] px-2 py-0.5 rounded-md font-semibold">
+                        {product.kitchen_name}
+                      </span>
+                    )}
+                    {hasVariants && (
+                      <span className="absolute top-2 right-2 bg-brand-orange text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-sm">
+                        {product.variants.length} Portions
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-col flex-1">
+                    <h3 className="font-bold text-text-main leading-tight mb-1 line-clamp-2 text-sm md:text-base">{product.name}</h3>
+                    <div className="mt-auto flex items-end justify-between pt-2">
+                      <div className="font-bold text-brand-orange text-base md:text-lg">
+                        {hasVariants ? (
+                          <span className="text-xs sm:text-sm font-semibold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md">
+                            From ${parseFloat(product.variants[0].variant_price).toFixed(2)}
+                          </span>
+                        ) : (
+                          `$${parseFloat(product.price).toFixed(2)}`
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>
@@ -377,6 +393,7 @@ export default function POS() {
         </div>
       </aside>
 
+      {/* Serving Portion Selection Modal */}
       {selectedProductForVariant && (
         <VariantModal
           product={selectedProductForVariant}
