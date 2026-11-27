@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
-import { Plus, Edit2, Trash2, Search, Image as ImageIcon } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Plus, Edit2, Trash2, Search, Image as ImageIcon, BarChart2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../lib/axios';
 import useAuthStore from '../../store/authStore';
 import ProductFormModal from '../../components/ProductFormModal';
 
 export default function Products() {
+  const navigate = useNavigate();
   const { user } = useAuthStore();
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -38,12 +40,14 @@ export default function Products() {
     setIsModalOpen(true);
   };
 
-  const handleOpenEdit = (product) => {
+  const handleOpenEdit = (e, product) => {
+    e.stopPropagation();
     setProductToEdit(product);
     setIsModalOpen(true);
   };
 
-  const handleDelete = async (id, name) => {
+  const handleDelete = async (e, id, name) => {
+    e.stopPropagation();
     if (window.confirm(`Are you sure you want to delete ${name}?`)) {
       try {
         await api.delete(`products/${id}/`);
@@ -68,7 +72,9 @@ export default function Products() {
         <div>
           <h1 className="text-2xl font-bold text-text-main">Products</h1>
           <p className="text-text-muted text-sm">
-            {isSuperAdmin ? 'Manage your bilingual POS menu, portions, and pricing' : 'POS menu catalog (Read-only for Admin)'}
+            {isSuperAdmin
+              ? 'Click any product to view its sales details & inventory audit'
+              : 'POS menu catalog (Read-only for Admin)'}
           </p>
         </div>
 
@@ -97,7 +103,7 @@ export default function Products() {
             <thead>
               <tr className="bg-bg-main border-b border-border-light text-text-muted text-sm uppercase tracking-wider">
                 <th className="p-4 font-semibold">Image</th>
-                <th className="p-4 font-semibold">Name (English & ትግርኛ)</th>
+                <th className="p-4 font-semibold">Name (Click for Sales Report)</th>
                 <th className="p-4 font-semibold">Category</th>
                 <th className="p-4 font-semibold">Price (Nfk)</th>
                 <th className="p-4 font-semibold">Status</th>
@@ -106,7 +112,11 @@ export default function Products() {
             </thead>
             <tbody className="divide-y divide-border-light">
               {filteredProducts.map((product) => (
-                <tr key={product.id} className="hover:bg-gray-50 dark:hover:bg-stone-800/40 transition-colors">
+                <tr
+                  key={product.id}
+                  onClick={() => navigate(`/admin/products/${product.id}`)}
+                  className="hover:bg-gray-50 dark:hover:bg-stone-800/40 transition-colors cursor-pointer group"
+                >
                   <td className="p-4">
                     <div className="w-12 h-12 rounded-lg bg-gray-100 border border-border-light flex items-center justify-center overflow-hidden">
                       {product.image ? (
@@ -117,7 +127,10 @@ export default function Products() {
                     </div>
                   </td>
                   <td className="p-4">
-                    <div className="font-bold text-text-main">{product.name}</div>
+                    <div className="font-bold text-text-main group-hover:text-brand-orange flex items-center gap-1.5 transition-colors">
+                      {product.name}
+                      <BarChart2 size={14} className="opacity-0 group-hover:opacity-100 text-brand-orange transition-opacity" />
+                    </div>
                     {product.name_ti && (
                       <div className="text-xs text-text-muted font-sans font-medium">{product.name_ti}</div>
                     )}
@@ -145,10 +158,18 @@ export default function Products() {
                   {isSuperAdmin && (
                     <td className="p-4">
                       <div className="flex items-center justify-end gap-2">
-                        <button onClick={() => handleOpenEdit(product)} className="p-2 text-text-muted hover:text-brand-orange hover:bg-brand-orange-light rounded-lg transition-colors">
+                        <button
+                          onClick={(e) => handleOpenEdit(e, product)}
+                          className="p-2 text-text-muted hover:text-brand-orange hover:bg-brand-orange-light rounded-lg transition-colors"
+                          title="Edit Product"
+                        >
                           <Edit2 size={18} />
                         </button>
-                        <button onClick={() => handleDelete(product.id, product.name)} className="p-2 text-text-muted hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors">
+                        <button
+                          onClick={(e) => handleDelete(e, product.id, product.name)}
+                          className="p-2 text-text-muted hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                          title="Delete Product"
+                        >
                           <Trash2 size={18} />
                         </button>
                       </div>

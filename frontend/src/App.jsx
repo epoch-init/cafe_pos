@@ -16,6 +16,7 @@ import Settings from './pages/Settings';
 import AdminLayout from './pages/admin/AdminLayout';
 import Dashboard from './pages/admin/Dashboard';
 import Products from './pages/admin/Products';
+import ProductDetailReport from './pages/admin/ProductDetailReport';
 import Categories from './pages/admin/Categories';
 import Kitchens from './pages/admin/Kitchens';
 import ManageTables from './pages/admin/ManageTables';
@@ -98,6 +99,7 @@ export default function App() {
           >
             <Route index element={<Dashboard />} />
             <Route path="products" element={<Products />} />
+            <Route path="products/:id" element={<ProductDetailReport />} />
             <Route path="categories" element={<Categories />} />
             <Route path="kitchens" element={<Kitchens />} />
             <Route path="floor" element={<ManageTables />} />
