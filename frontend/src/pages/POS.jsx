@@ -20,7 +20,7 @@ const getCategoryIcon = (index) => {
 };
 
 export default function POS() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
@@ -41,6 +41,7 @@ export default function POS() {
   const [selectedTableId, setSelectedTableId] = useState(initialTableId);
 
   const { items, addToCart, updateQty, clearCart, getCartTotal } = useCartStore();
+  const isTigrinya = i18n.language === 'ti';
 
   useEffect(() => {
     fetchInitialData();
@@ -51,7 +52,7 @@ export default function POS() {
       const targetTable = tables.find(t => t.id === initialTableId);
       if (targetTable && targetTable.status === 'occupied') {
         const isOpener = targetTable.opener_id === user?.id || targetTable.opener_username === user?.username;
-        const isPrivileged = user?.role === 'admin' || user?.role === 'manager';
+        const isPrivileged = user?.role === 'admin' || user?.role === 'manager' || user?.role === 'superadmin' || user?.is_superuser;
         if (!isOpener && !isPrivileged && user?.role === 'waitstaff') {
           toast.error(`Table ${targetTable.name} is assigned to @${targetTable.opener_username}. Selecting Walk-in.`);
           setSelectedTableId(0);
@@ -77,20 +78,32 @@ export default function POS() {
     }
   };
 
+  const getProductTitle = (product) => {
+    return (isTigrinya && product.name_ti) ? product.name_ti : product.name;
+  };
+
+  const getCategoryTitle = (cat) => {
+    return (isTigrinya && cat.name_ti) ? cat.name_ti : cat.name;
+  };
+
   const filteredProducts = products.filter(p => {
     const matchesCat = activeCategory === 0 || p.category === activeCategory;
-    const matchesSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesCat && matchesSearch;
+    const searchLower = searchQuery.toLowerCase();
+    const matchesEn = p.name.toLowerCase().includes(searchLower);
+    const matchesTi = p.name_ti ? p.name_ti.toLowerCase().includes(searchLower) : false;
+    return matchesCat && (matchesEn || matchesTi);
   });
 
   const handleProductClick = (product) => {
-    // If the product has defined portion variants, open the selection modal
     if (product.variants && product.variants.length > 0) {
       setSelectedProductForVariant(product);
     } else {
-      // Direct add to order using the base product and base price
-      addToCart(product);
-      toast.success(`${product.name} added`, { icon: '🛒', position: 'top-center' });
+      const displayName = getProductTitle(product);
+      addToCart({
+        ...product,
+        receipt_name: displayName
+      });
+      toast.success(`${displayName} added`, { icon: '🛒', position: 'top-center' });
     }
   };
 
@@ -159,7 +172,7 @@ export default function POS() {
   const cartItemCount = items.reduce((sum, item) => sum + item.qty, 0);
 
   const selectedTableObj = tables.find(t => t.id === selectedTableId);
-  const currentTableName = selectedTableObj ? `Table ${selectedTableObj.name}` : 'Walk-in';
+  const currentTableName = selectedTableObj ? `Table ${selectedTableObj.name}` : t('walk_in_order');
 
   return (
     <div className="flex w-full h-full relative overflow-hidden">
@@ -171,7 +184,7 @@ export default function POS() {
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" size={20} />
             <input
               type="text"
-              placeholder="Search menu items..."
+              placeholder={t('search_menu')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full bg-surface pl-12 pr-4 py-2.5 md:py-3 rounded-xl outline-none border border-border-light focus:border-brand-orange transition-colors text-text-main shadow-sm text-sm md:text-base"
@@ -185,7 +198,7 @@ export default function POS() {
             </div>
 
             <button onClick={clearCart} className="hidden md:flex items-center gap-2 px-4 py-2.5 bg-surface border border-border-light rounded-xl font-semibold text-text-main hover:bg-gray-50 transition-colors shadow-sm">
-              <RotateCcw size={18} className="text-text-muted" /> Reset
+              <RotateCcw size={18} className="text-text-muted" /> {t('reset')}
             </button>
           </div>
         </header>
@@ -196,7 +209,7 @@ export default function POS() {
             className={`flex items-center gap-2 px-4 md:px-5 py-2 md:py-2.5 rounded-xl font-semibold whitespace-nowrap transition-all shadow-sm text-sm md:text-base ${activeCategory === 0 ? 'bg-brand-orange text-white' : 'bg-surface text-text-muted border border-border-light hover:bg-brand-orange-light hover:text-brand-orange'
               }`}
           >
-            <Star size={18} /> Most Ordered
+            <Star size={18} /> {t('most_ordered')}
           </button>
 
           {categories.map((cat, index) => (
@@ -206,7 +219,7 @@ export default function POS() {
               className={`flex items-center gap-2 px-4 md:px-5 py-2 md:py-2.5 rounded-xl font-semibold whitespace-nowrap transition-all shadow-sm text-sm md:text-base ${activeCategory === cat.id ? 'bg-brand-orange text-white' : 'bg-surface text-text-muted border border-border-light hover:bg-brand-orange-light hover:text-brand-orange'
                 }`}
             >
-              {getCategoryIcon(index + 1)} {cat.name}
+              {getCategoryIcon(index + 1)} {getCategoryTitle(cat)}
             </button>
           ))}
         </div>
@@ -215,6 +228,8 @@ export default function POS() {
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-5">
             {filteredProducts.map(product => {
               const hasVariants = product.variants && product.variants.length > 0;
+              const productTitle = getProductTitle(product);
+
               return (
                 <div
                   key={product.id}
@@ -223,7 +238,7 @@ export default function POS() {
                 >
                   <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-gray-100 dark:bg-stone-800 mb-3 md:mb-4 relative">
                     {product.image ? (
-                      <img src={product.image} alt={product.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                      <img src={product.image} alt={productTitle} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center text-border-light">
                         <Coffee size={40} className="md:w-12 md:h-12" />
@@ -236,17 +251,19 @@ export default function POS() {
                     )}
                     {hasVariants && (
                       <span className="absolute top-2 right-2 bg-brand-orange text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-sm">
-                        {product.variants.length} Portions
+                        {product.variants.length} {t('portions')}
                       </span>
                     )}
                   </div>
                   <div className="flex flex-col flex-1">
-                    <h3 className="font-bold text-text-main leading-tight mb-1 line-clamp-2 text-sm md:text-base">{product.name}</h3>
+                    <h3 className="font-bold text-text-main leading-tight mb-1 line-clamp-2 text-sm md:text-base">
+                      {productTitle}
+                    </h3>
                     <div className="mt-auto flex items-end justify-between pt-2">
                       <div className="font-bold text-brand-orange text-base md:text-lg">
                         {hasVariants ? (
                           <span className="text-xs sm:text-sm font-semibold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md">
-                            From ${parseFloat(product.variants[0].variant_price).toFixed(2)}
+                            {t('from')} ${parseFloat(product.variants[0].variant_price).toFixed(2)}
                           </span>
                         ) : (
                           `$${parseFloat(product.price).toFixed(2)}`
@@ -281,7 +298,7 @@ export default function POS() {
 
         <div className="p-4 md:p-6 pb-2 flex justify-between items-center border-b border-border-light lg:border-none shrink-0">
           <h2 className="text-xl md:text-2xl font-bold text-text-main">
-            {selectedTableId > 0 ? `${currentTableName} Order` : 'Walk-in Order'}
+            {selectedTableId > 0 ? `${currentTableName} Order` : t('walk_in_order')}
           </h2>
           <button onClick={() => setIsMobileCartOpen(false)} className="lg:hidden p-2 text-text-muted hover:text-text-main bg-gray-100 dark:bg-stone-800 rounded-full">
             <X size={20} />
@@ -291,31 +308,31 @@ export default function POS() {
         {/* Order Destination Selector */}
         <div className="px-4 md:px-6 py-2 border-b border-border-light shrink-0">
           <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">
-            Order Destination
+            {t('order_destination')}
           </label>
           <select
             value={selectedTableId}
             onChange={(e) => setSelectedTableId(parseInt(e.target.value))}
             className="w-full p-2.5 bg-bg-main border border-border-light rounded-xl font-bold text-sm text-text-main outline-none focus:border-brand-orange cursor-pointer"
           >
-            <option value={0}>⚡ Walk-in (Pay Now)</option>
-            {tables.map(t => {
-              const isFree = t.status === 'free';
-              const isMyTable = t.opener_id === user?.id || t.opener_username === user?.username;
-              const isPrivileged = user?.role === 'admin' || user?.role === 'manager';
+            <option value={0}>⚡ {t('walk_in_order')} (Pay Now)</option>
+            {tables.map(tItem => {
+              const isFree = tItem.status === 'free';
+              const isMyTable = tItem.opener_id === user?.id || tItem.opener_username === user?.username;
+              const isPrivileged = user?.role === 'admin' || user?.role === 'manager' || user?.role === 'superadmin' || user?.is_superuser;
               const isLocked = !isFree && !isMyTable && !isPrivileged && user?.role === 'waitstaff';
 
               return (
                 <option
-                  key={t.id}
-                  value={t.id}
+                  key={tItem.id}
+                  value={tItem.id}
                   disabled={isLocked}
                 >
                   {isFree
-                    ? `Table ${t.name} (Free)`
+                    ? `Table ${tItem.name} (${t('free')})`
                     : isLocked
-                      ? `🔒 Table ${t.name} (Assigned to @${t.opener_username})`
-                      : `Table ${t.name} (${isMyTable ? 'My Table' : '@' + t.opener_username} - ${parseFloat(t.running_total).toFixed(2)} Nfk)`}
+                      ? `🔒 Table ${tItem.name} (Assigned to @${tItem.opener_username})`
+                      : `Table ${tItem.name} (${isMyTable ? t('my_table') : '@' + tItem.opener_username} - ${parseFloat(tItem.running_total).toFixed(2)} Nfk)`}
                 </option>
               );
             })}
@@ -326,7 +343,7 @@ export default function POS() {
           {items.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-text-muted gap-4 opacity-60">
               <MonitorSmartphone size={48} strokeWidth={1} />
-              <p>Your cart is empty</p>
+              <p>{t('cart_empty')}</p>
             </div>
           ) : (
             <div className="flex flex-col gap-4">
@@ -356,7 +373,7 @@ export default function POS() {
 
         <div className="p-4 md:p-6 bg-surface border-t border-border-light shrink-0">
           <div className="flex justify-between items-end mb-4">
-            <span className="text-text-muted font-medium text-base">Sub-Order Total</span>
+            <span className="text-text-muted font-medium text-base">{t('sub_order_total')}</span>
             <span className="text-text-main font-extrabold text-2xl md:text-3xl">${subtotal.toFixed(2)}</span>
           </div>
 
@@ -369,7 +386,7 @@ export default function POS() {
                 }}
                 className="w-full py-4 rounded-2xl bg-brand-orange text-white font-bold text-lg hover:bg-brand-orange-hover hover:shadow-lg hover:shadow-brand-orange/30 transition-all active:scale-95 flex items-center justify-center gap-2 shadow-md"
               >
-                <ChefHat size={22} /> Send Order & Print Tickets
+                <ChefHat size={22} /> {t('send_order')}
               </button>
             ) : (
               <button
@@ -379,7 +396,7 @@ export default function POS() {
                 }}
                 className="w-full py-4 rounded-2xl bg-brand-orange text-white font-bold text-lg hover:bg-brand-orange-hover hover:shadow-lg hover:shadow-brand-orange/30 transition-all active:scale-95 flex items-center justify-center gap-2 shadow-md"
               >
-                <Printer size={20} /> Checkout & Pay
+                <Printer size={20} /> {t('checkout_pay')}
               </button>
             )}
 
@@ -387,20 +404,31 @@ export default function POS() {
               onClick={clearCart}
               className="w-full py-2.5 rounded-xl text-text-muted hover:text-red-500 hover:bg-red-50 text-sm font-bold flex items-center justify-center gap-1.5 transition-colors mt-1"
             >
-              <Trash2 size={16} /> Clear Cart
+              <Trash2 size={16} /> {t('clear_cart')}
             </button>
           </div>
         </div>
       </aside>
 
-      {/* Serving Portion Selection Modal */}
+      {/* Portion Selection Modal */}
       {selectedProductForVariant && (
         <VariantModal
           product={selectedProductForVariant}
           onClose={() => setSelectedProductForVariant(null)}
           onSelect={(product, variant) => {
-            addToCart(product, variant);
-            toast.success(`${product.name} (${variant.variant_name}) added`, { icon: '🛒' });
+            const prodName = getProductTitle(product);
+            const varName = (isTigrinya && variant.variant_name_ti) ? variant.variant_name_ti : variant.variant_name;
+            const combinedName = `${prodName} (${varName})`;
+
+            addToCart({
+              ...product,
+              name: prodName
+            }, {
+              ...variant,
+              variant_name: varName
+            });
+
+            toast.success(`${combinedName} added`, { icon: '🛒' });
             setSelectedProductForVariant(null);
           }}
         />
@@ -414,7 +442,7 @@ export default function POS() {
         subtotal={subtotal}
         tax={tax}
         total={grandTotal}
-        tableName="Walk-in"
+        tableName={currentTableName}
         serverName={user?.username || 'Staff'}
         loading={actionLoading}
       />

@@ -18,7 +18,7 @@ class ProductVariantSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ProductVariant
-        fields = ['id', 'variant_name', 'variant_price', 'shots_per_variant']
+        fields = ['id', 'variant_name', 'variant_name_ti', 'variant_price', 'shots_per_variant']
 
 class ProductSerializer(serializers.ModelSerializer):
     variants = ProductVariantSerializer(many=True, required=False)
@@ -30,7 +30,6 @@ class ProductSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
     def to_internal_value(self, data):
-        # Handle multipart/form-data where variants may be passed as a stringified JSON array
         if hasattr(data, 'getlist') or isinstance(data, dict):
             mutable_data = data.dict() if hasattr(data, 'dict') else dict(data)
             variants_raw = mutable_data.get('variants')
@@ -67,6 +66,7 @@ class ProductSerializer(serializers.ModelSerializer):
                 if v_id and v_id in existing_variants:
                     variant_obj = existing_variants[v_id]
                     variant_obj.variant_name = v.get('variant_name', variant_obj.variant_name)
+                    variant_obj.variant_name_ti = v.get('variant_name_ti', variant_obj.variant_name_ti)
                     variant_obj.variant_price = v.get('variant_price', variant_obj.variant_price)
                     variant_obj.shots_per_variant = v.get('shots_per_variant', variant_obj.shots_per_variant)
                     variant_obj.save()
@@ -76,7 +76,6 @@ class ProductSerializer(serializers.ModelSerializer):
                     new_var = ProductVariant.objects.create(product=instance, **v)
                     keep_ids.add(new_var.id)
 
-            # Delete any removed variants
             for old_id, old_obj in existing_variants.items():
                 if old_id not in keep_ids:
                     old_obj.delete()

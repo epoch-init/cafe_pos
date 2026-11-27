@@ -14,7 +14,7 @@ admin.site.index_title = "Back-Office Administration"
 class ProductVariantInline(admin.TabularInline):
     model = ProductVariant
     extra = 1
-    fields = ('variant_name', 'variant_price', 'shots_per_variant')
+    fields = ('variant_name', 'variant_name_ti', 'variant_price', 'shots_per_variant')
 
 class InventoryMappingInline(admin.TabularInline):
     model = InventoryMapping
@@ -121,7 +121,7 @@ class KitchenAdmin(admin.ModelAdmin):
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
     inlines = [ProductVariantInline, InventoryMappingInline]
-    list_display = ('name', 'category', 'kitchen', 'price_display', 'cost_display', 'stock_badge', 'shots_per_unit', 'active_badge')
+    list_display = ('name', 'name_ti', 'category', 'kitchen', 'price_display', 'cost_display', 'stock_badge', 'shots_per_unit', 'active_badge')
     list_filter = ('category', 'kitchen', 'active')
     search_fields = ('name', 'name_ti')
     autocomplete_fields = ('category', 'kitchen')

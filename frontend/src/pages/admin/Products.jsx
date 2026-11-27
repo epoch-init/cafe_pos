@@ -55,9 +55,12 @@ export default function Products() {
     }
   };
 
-  const filteredProducts = products.filter(p =>
-    p.name.toLowerCase().includes(search.toLowerCase())
-  );
+  const filteredProducts = products.filter(p => {
+    const searchLower = search.toLowerCase();
+    const matchEn = p.name.toLowerCase().includes(searchLower);
+    const matchTi = p.name_ti ? p.name_ti.toLowerCase().includes(searchLower) : false;
+    return matchEn || matchTi;
+  });
 
   return (
     <div className="max-w-7xl mx-auto flex flex-col h-full">
@@ -65,7 +68,7 @@ export default function Products() {
         <div>
           <h1 className="text-2xl font-bold text-text-main">Products</h1>
           <p className="text-text-muted text-sm">
-            {isSuperAdmin ? 'Manage your POS menu and pricing' : 'POS menu catalog (Read-only for Admin)'}
+            {isSuperAdmin ? 'Manage your bilingual POS menu, portions, and pricing' : 'POS menu catalog (Read-only for Admin)'}
           </p>
         </div>
 
@@ -74,7 +77,7 @@ export default function Products() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" size={18} />
             <input
               type="text"
-              placeholder="Search products..."
+              placeholder="Search (EN / ትግርኛ)..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full pl-10 pr-4 py-2.5 bg-surface border border-border-light rounded-xl outline-none focus:border-brand-orange text-sm shadow-sm"
@@ -90,11 +93,11 @@ export default function Products() {
 
       <div className="bg-surface border border-border-light rounded-2xl shadow-sm overflow-hidden flex-1 flex flex-col">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse min-w-[600px]">
+          <table className="w-full text-left border-collapse min-w-[650px]">
             <thead>
               <tr className="bg-bg-main border-b border-border-light text-text-muted text-sm uppercase tracking-wider">
                 <th className="p-4 font-semibold">Image</th>
-                <th className="p-4 font-semibold">Name</th>
+                <th className="p-4 font-semibold">Name (English & ትግርኛ)</th>
                 <th className="p-4 font-semibold">Category</th>
                 <th className="p-4 font-semibold">Price (Nfk)</th>
                 <th className="p-4 font-semibold">Status</th>
@@ -103,7 +106,7 @@ export default function Products() {
             </thead>
             <tbody className="divide-y divide-border-light">
               {filteredProducts.map((product) => (
-                <tr key={product.id} className="hover:bg-gray-50 transition-colors">
+                <tr key={product.id} className="hover:bg-gray-50 dark:hover:bg-stone-800/40 transition-colors">
                   <td className="p-4">
                     <div className="w-12 h-12 rounded-lg bg-gray-100 border border-border-light flex items-center justify-center overflow-hidden">
                       {product.image ? (
@@ -113,17 +116,29 @@ export default function Products() {
                       )}
                     </div>
                   </td>
-                  <td className="p-4 font-bold text-text-main">{product.name}</td>
+                  <td className="p-4">
+                    <div className="font-bold text-text-main">{product.name}</div>
+                    {product.name_ti && (
+                      <div className="text-xs text-text-muted font-sans font-medium">{product.name_ti}</div>
+                    )}
+                  </td>
                   <td className="p-4 text-text-muted">{product.category_name || '—'}</td>
                   <td className="p-4 font-bold text-brand-orange">
                     {product.variants?.length > 0 ? (
-                      <span className="text-green-600 text-sm bg-green-100 px-2 py-1 rounded-md">{product.variants.length} Variants</span>
+                      <div className="inline-flex flex-col">
+                        <span className="text-green-600 text-xs bg-green-100 dark:bg-green-950/70 px-2 py-0.5 rounded-md font-semibold">
+                          {product.variants.length} Portions
+                        </span>
+                        <span className="text-[11px] text-text-muted mt-0.5">
+                          From ${parseFloat(product.variants[0].variant_price).toFixed(2)}
+                        </span>
+                      </div>
                     ) : (
                       parseFloat(product.price).toFixed(2)
                     )}
                   </td>
                   <td className="p-4">
-                    <span className={`px-3 py-1 rounded-full text-xs font-bold ${product.active ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                    <span className={`px-3 py-1 rounded-full text-xs font-bold ${product.active ? 'bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300' : 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300'}`}>
                       {product.active ? 'Active' : 'Inactive'}
                     </span>
                   </td>

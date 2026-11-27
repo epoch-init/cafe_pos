@@ -89,6 +89,7 @@ class Product(models.Model):
 class ProductVariant(models.Model):
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='variants')
     variant_name = models.CharField(max_length=255)
+    variant_name_ti = models.CharField(max_length=255, blank=True, null=True)
     variant_price = models.DecimalField(max_digits=10, decimal_places=2)
     shots_per_variant = models.DecimalField(max_digits=10, decimal_places=2, default=1.00)
 
