@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { CalendarDays, PlayCircle, StopCircle, Clock, Plus, Trash2, X, Sparkles, ShieldCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../lib/axios';
 import useAuthStore from '../../store/authStore';
 
 export default function Accounting() {
+  const { t } = useTranslation();
   const { user } = useAuthStore();
   const [days, setDays] = useState([]);
   const [activeDay, setActiveDay] = useState(null);
@@ -120,19 +122,17 @@ export default function Accounting() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shrink-0">
         <div>
           <h1 className="text-2xl font-bold text-text-main flex items-center gap-2">
-            Shifts & Accounting Days
+            {t('shifts_accounting')}
           </h1>
-          <p className="text-text-muted text-sm">
-            {isSuperAdmin ? 'Automated shift schedule engine with 30-minute handover grace period' : 'Shift ledger & active schedule status (Read-only for Admin)'}
-          </p>
+          <p className="text-text-muted text-sm">{t('shifts_desc')}</p>
         </div>
 
         {isSuperAdmin && (
           <button
             onClick={() => setIsModalOpen(true)}
-            className="flex items-center gap-2 bg-brand-orange hover:bg-brand-orange-hover text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-md shadow-brand-orange/20 active:scale-95 transition-all"
+            className="flex items-center gap-2 bg-brand-orange hover:bg-brand-orange-hover text-white px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-md shadow-brand-orange/20 active:scale-95 transition-all"
           >
-            <Plus size={18} /> Add Automatic Shift
+            <Plus size={18} /> {t('add_automatic_shift')}
           </button>
         )}
       </div>
@@ -181,17 +181,17 @@ export default function Accounting() {
               <button
                 onClick={handleCloseShift}
                 disabled={loading}
-                className="w-full md:w-auto flex items-center justify-center gap-2 bg-red-500 hover:bg-red-600 text-white px-6 py-3 rounded-xl font-bold text-sm transition-all shadow-md active:scale-95 disabled:opacity-50"
+                className="w-full md:w-auto flex items-center justify-center gap-2 bg-red-500 hover:bg-red-600 text-white px-6 py-3 rounded-xl font-bold text-xs sm:text-sm transition-all shadow-md active:scale-95 disabled:opacity-50"
               >
-                <StopCircle size={18} /> Close Active Shift
+                <StopCircle size={18} /> {t('close_active_shift')}
               </button>
             ) : (
               <button
                 onClick={handleStartManualShift}
                 disabled={loading}
-                className="w-full md:w-auto flex items-center justify-center gap-2 bg-brand-orange hover:bg-brand-orange-hover text-white px-6 py-3 rounded-xl font-bold text-sm transition-all shadow-md active:scale-95 disabled:opacity-50"
+                className="w-full md:w-auto flex items-center justify-center gap-2 bg-brand-orange hover:bg-brand-orange-hover text-white px-6 py-3 rounded-xl font-bold text-xs sm:text-sm transition-all shadow-md active:scale-95 disabled:opacity-50"
               >
-                <PlayCircle size={18} /> Open Manual Shift
+                <PlayCircle size={18} /> {t('open_manual_shift')}
               </button>
             )}
           </div>
@@ -203,10 +203,10 @@ export default function Accounting() {
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <Sparkles size={18} className="text-brand-orange" />
-            <h3 className="text-lg font-bold text-text-main">Configured Automatic Shifts</h3>
+            <h3 className="text-base sm:text-lg font-bold text-text-main">{t('configured_shifts')}</h3>
           </div>
           <span className="text-xs text-text-muted font-mono">
-            {schedules.length} SCHEDULES CONFIGURED
+            {schedules.length} SCHEDULES
           </span>
         </div>
 
@@ -218,7 +218,7 @@ export default function Accounting() {
             >
               <div>
                 <div className="flex justify-between items-start mb-2">
-                  <h4 className="font-bold text-text-main text-base">{sched.name}</h4>
+                  <h4 className="font-bold text-text-main text-sm sm:text-base">{sched.name}</h4>
                   {isSuperAdmin && (
                     <button
                       onClick={() => handleDeleteSchedule(sched.id, sched.name)}
@@ -230,7 +230,7 @@ export default function Accounting() {
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 text-brand-orange font-mono font-bold text-sm mb-2">
+                <div className="flex items-center gap-2 text-brand-orange font-mono font-bold text-xs sm:text-sm mb-2">
                   <Clock size={15} />
                   <span>{sched.start_time.substring(0, 5)} → {sched.end_time.substring(0, 5)}</span>
                 </div>
@@ -244,7 +244,7 @@ export default function Accounting() {
           ))}
 
           {schedules.length === 0 && (
-            <div className="col-span-full py-8 text-center text-text-muted text-sm font-mono border border-dashed border-border-light rounded-2xl">
+            <div className="col-span-full py-8 text-center text-text-muted text-xs sm:text-sm font-mono border border-dashed border-border-light rounded-2xl">
               No automatic shift schedules added.
             </div>
           )}
@@ -254,22 +254,22 @@ export default function Accounting() {
       {/* Shift History Table */}
       <div className="bg-surface border border-border-light rounded-3xl shadow-sm overflow-hidden flex-1 flex flex-col">
         <div className="p-4 border-b border-border-light bg-gray-50/50 dark:bg-stone-800/40 flex justify-between items-center">
-          <h3 className="font-bold text-text-main text-sm">Shift Ledger History</h3>
-          <span className="text-xs text-text-muted font-mono">{days.length} Recorded Shifts</span>
+          <h3 className="font-bold text-text-main text-xs sm:text-sm">{t('shift_ledger_history')}</h3>
+          <span className="text-xs text-text-muted font-mono">{days.length} Shifts</span>
         </div>
 
         <div className="overflow-x-auto flex-1">
           <table className="w-full text-left border-collapse min-w-[700px]">
             <thead>
               <tr className="bg-bg-main border-b border-border-light text-text-muted text-xs uppercase tracking-wider font-mono">
-                <th className="p-4 font-semibold">Shift Name</th>
-                <th className="p-4 font-semibold">Type</th>
-                <th className="p-4 font-semibold">Opened</th>
-                <th className="p-4 font-semibold">Closed</th>
-                <th className="p-4 font-semibold text-right">Status</th>
+                <th className="p-4 font-semibold">{t('station_name')}</th>
+                <th className="p-4 font-semibold">{t('category')}</th>
+                <th className="p-4 font-semibold">{t('date')} Opened</th>
+                <th className="p-4 font-semibold">{t('date')} Closed</th>
+                <th className="p-4 font-semibold text-right">{t('status')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border-light text-sm">
+            <tbody className="divide-y divide-border-light text-xs sm:text-sm">
               {days.map(day => (
                 <tr key={day.id} className="hover:bg-gray-50 dark:hover:bg-stone-800/40 transition-colors">
                   <td className="p-4 font-bold text-text-main">{day.name} <span className="text-xs text-text-muted font-mono">#{day.id}</span></td>
@@ -304,7 +304,7 @@ export default function Accounting() {
               <div className="w-14 h-14 bg-brand-orange-light text-brand-orange rounded-2xl flex items-center justify-center mx-auto mb-2 border border-brand-orange/30">
                 <Clock size={28} />
               </div>
-              <h2 className="text-xl font-bold text-text-main">Add Automatic Shift</h2>
+              <h2 className="text-xl font-bold text-text-main">{t('add_automatic_shift')}</h2>
               <p className="text-xs text-text-muted mt-0.5">Automates shift opening and closing with zero RAM overhead.</p>
             </div>
 
@@ -344,24 +344,20 @@ export default function Accounting() {
                 </div>
               </div>
 
-              <div className="p-3 bg-brand-orange-light/40 border border-brand-orange/20 rounded-xl text-xs text-text-main leading-relaxed">
-                <span className="font-bold text-brand-orange">Handover Rule:</span> If no other shift follows immediately, this shift stays active for an extra <strong>30 minutes</strong> for handover reconciliation before closing.
-              </div>
-
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
                   className="flex-1 py-3 bg-gray-100 dark:bg-stone-800 text-text-muted rounded-xl font-bold text-xs hover:bg-gray-200 transition-colors"
                 >
-                  Cancel
+                  {t('cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
                   className="flex-[2] py-3 bg-brand-orange text-white rounded-xl font-bold text-xs hover:bg-brand-orange-hover shadow-md shadow-brand-orange/25 transition-all active:scale-95"
                 >
-                  {loading ? 'Saving...' : 'Save Shift Schedule'}
+                  {loading ? 'Saving...' : t('save')}
                 </button>
               </div>
             </form>

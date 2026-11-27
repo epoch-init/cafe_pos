@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 
 export default function Layout() {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { user, logout } = useAuthStore();
   const { theme, toggleTheme, initTheme } = useThemeStore();
   const venueName = useVenueStore((state) => state.venueName);
@@ -86,21 +86,21 @@ export default function Layout() {
 
         {/* Primary Navigation */}
         <div className="flex flex-row md:flex-col gap-2 md:gap-4 flex-1 justify-center md:justify-start w-full md:w-auto px-2 md:px-0">
-          <NavItem to="/" icon={MonitorSmartphone} title="POS Terminal" />
-          <NavItem to="/tables" icon={Coffee} title="Dining Floor / Tabs" />
-          <NavItem to="/my-sales" icon={Receipt} title="My Shift Sales" />
+          <NavItem to="/" icon={MonitorSmartphone} title={t('pos_terminal')} />
+          <NavItem to="/tables" icon={Coffee} title={t('dining_floor')} />
+          <NavItem to="/my-sales" icon={Receipt} title={t('my_sales')} />
           {canAccessAdmin && (
-            <NavItem to="/admin" icon={LayoutDashboard} title="Admin Center" />
+            <NavItem to="/admin" icon={LayoutDashboard} title={t('admin_center')} />
           )}
-          <NavItem icon={theme === 'dark' ? Sun : Moon} onClick={toggleTheme} active={false} className="md:hidden" title="Toggle Theme" />
-          <NavItem to="/settings" icon={Settings} active={false} className="md:hidden" title="Settings" />
+          <NavItem icon={theme === 'dark' ? Sun : Moon} onClick={toggleTheme} active={false} className="md:hidden" title={t('toggle_theme')} />
+          <NavItem to="/settings" icon={Settings} active={false} className="md:hidden" title={t('settings')} />
         </div>
 
         {/* Bottom Navigation */}
         <div className="hidden md:flex flex-col gap-4 items-center">
-          <NavItem icon={theme === 'dark' ? Sun : Moon} onClick={toggleTheme} active={false} title="Toggle Dark/Light Mode" />
-          <NavItem icon={Globe} onClick={toggleLanguage} active={false} title="Switch Language" />
-          <NavItem to="/settings" icon={Settings} title="Settings" />
+          <NavItem icon={theme === 'dark' ? Sun : Moon} onClick={toggleTheme} active={false} title={t('toggle_theme')} />
+          <NavItem icon={Globe} onClick={toggleLanguage} active={false} title={t('switch_language')} />
+          <NavItem to="/settings" icon={Settings} title={t('settings')} />
 
           {/* User Profile Avatar with Role Indicator */}
           <div
@@ -113,7 +113,7 @@ export default function Layout() {
             </span>
           </div>
 
-          <button onClick={handleLogout} className="text-text-muted hover:text-red-500 transition-colors mt-2 p-2" title="Logout">
+          <button onClick={handleLogout} className="text-text-muted hover:text-red-500 transition-colors mt-2 p-2" title={t('logout')}>
             <LogOut size={22} />
           </button>
         </div>

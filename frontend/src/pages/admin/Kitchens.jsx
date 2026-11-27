@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Plus, Trash2, Printer } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../lib/axios';
 import useAuthStore from '../../store/authStore';
 
 export default function Kitchens() {
+  const { t } = useTranslation();
   const { user } = useAuthStore();
   const [kitchens, setKitchens] = useState([]);
   const [name, setName] = useState('');
@@ -57,10 +59,8 @@ export default function Kitchens() {
   return (
     <div className="max-w-4xl mx-auto h-full flex flex-col">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-text-main">Kitchen & Bar Stations</h1>
-        <p className="text-text-muted text-sm">
-          {isSuperAdmin ? 'Configure preparation points for automated ticket routing (KOT)' : 'Configured prep stations (Read-only for Admin)'}
-        </p>
+        <h1 className="text-2xl font-bold text-text-main">{t('kitchen_stations')}</h1>
+        <p className="text-text-muted text-sm">{t('kitchen_desc')}</p>
       </div>
 
       {isSuperAdmin && (
@@ -69,19 +69,19 @@ export default function Kitchens() {
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Station Name (e.g. Main Bar, Kitchen)..."
+            placeholder={t('station_name')}
             required
-            className="bg-bg-main border border-border-light rounded-xl px-4 py-3 outline-none focus:border-brand-orange text-sm font-semibold text-text-main"
+            className="bg-bg-main border border-border-light rounded-xl px-4 py-3 outline-none focus:border-brand-orange text-xs sm:text-sm font-semibold text-text-main"
           />
           <input
             type="text"
             value={printerTarget}
             onChange={(e) => setPrinterTarget(e.target.value)}
-            placeholder="Printer Target (e.g. \\localhost\Bar)..."
-            className="bg-bg-main border border-border-light rounded-xl px-4 py-3 outline-none focus:border-brand-orange text-sm text-text-main"
+            placeholder={t('printer_identifier')}
+            className="bg-bg-main border border-border-light rounded-xl px-4 py-3 outline-none focus:border-brand-orange text-xs sm:text-sm text-text-main"
           />
-          <button type="submit" className="bg-brand-orange text-white px-6 py-3 rounded-xl font-bold hover:bg-brand-orange-hover flex items-center justify-center gap-2 shadow-sm transition-all active:scale-95">
-            <Plus size={18} /> Add Station
+          <button type="submit" className="bg-brand-orange text-white px-6 py-3 rounded-xl font-bold hover:bg-brand-orange-hover flex items-center justify-center gap-2 shadow-sm transition-all active:scale-95 text-xs sm:text-sm">
+            <Plus size={18} /> {t('add_station')}
           </button>
         </form>
       )}
@@ -90,9 +90,9 @@ export default function Kitchens() {
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="bg-bg-main border-b border-border-light text-text-muted text-xs uppercase tracking-wider">
-              <th className="p-4 font-semibold">Station Name</th>
-              <th className="p-4 font-semibold">Printer Identifier</th>
-              {isSuperAdmin && <th className="p-4 font-semibold text-right">Actions</th>}
+              <th className="p-4 font-semibold">{t('station_name')}</th>
+              <th className="p-4 font-semibold">{t('printer_identifier')}</th>
+              {isSuperAdmin && <th className="p-4 font-semibold text-right">{t('actions')}</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-border-light">
@@ -113,7 +113,7 @@ export default function Kitchens() {
               </tr>
             ))}
             {kitchens.length === 0 && (
-              <tr><td colSpan={isSuperAdmin ? "3" : "2"} className="p-8 text-center text-text-muted">No kitchen stations created yet.</td></tr>
+              <tr><td colSpan={isSuperAdmin ? "3" : "2"} className="p-8 text-center text-text-muted text-xs">{t('no_kitchens')}</td></tr>
             )}
           </tbody>
         </table>

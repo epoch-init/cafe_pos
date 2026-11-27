@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Users as UsersIcon, Wallet, Plus, Edit2, CheckCircle, Ban, Key } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../lib/axios';
@@ -6,6 +7,7 @@ import useAuthStore from '../../store/authStore';
 import { calculateSalaryDetails } from '../../lib/salaryUtils';
 
 export default function HR() {
+  const { t } = useTranslation();
   const { user } = useAuthStore();
   const [users, setUsers] = useState([]);
   const [activeTab, setActiveTab] = useState('roster');
@@ -137,17 +139,15 @@ export default function HR() {
 
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6 shrink-0">
         <div>
-          <h1 className="text-2xl font-bold text-text-main">Team & Payroll</h1>
-          <p className="text-text-muted text-sm">
-            {isSuperAdmin ? 'Manage staff logins, operational roles, and salaries' : 'Staff roster & payroll summary (Read-only for Admin)'}
-          </p>
+          <h1 className="text-2xl font-bold text-text-main">{t('team_payroll')}</h1>
+          <p className="text-text-muted text-sm">{t('team_payroll_desc')}</p>
         </div>
         <div className="flex bg-surface p-1 rounded-xl border border-border-light shadow-sm w-full md:w-auto">
-          <button onClick={() => setActiveTab('roster')} className={`flex-1 md:w-32 py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-colors ${activeTab === 'roster' ? 'bg-brand-orange text-white shadow-sm' : 'text-text-muted hover:text-text-main'}`}>
-            <UsersIcon size={16} /> Roster
+          <button onClick={() => setActiveTab('roster')} className={`flex-1 md:w-32 py-2 rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors ${activeTab === 'roster' ? 'bg-brand-orange text-white shadow-sm' : 'text-text-muted hover:text-text-main'}`}>
+            <UsersIcon size={16} /> {t('roster')}
           </button>
-          <button onClick={() => setActiveTab('payroll')} className={`flex-1 md:w-32 py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-colors ${activeTab === 'payroll' ? 'bg-brand-orange text-white shadow-sm' : 'text-text-muted hover:text-text-main'}`}>
-            <Wallet size={16} /> Payroll
+          <button onClick={() => setActiveTab('payroll')} className={`flex-1 md:w-32 py-2 rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors ${activeTab === 'payroll' ? 'bg-brand-orange text-white shadow-sm' : 'text-text-muted hover:text-text-main'}`}>
+            <Wallet size={16} /> {t('payroll')}
           </button>
         </div>
       </div>
@@ -162,31 +162,31 @@ export default function HR() {
                   setFormData({ username: '', role: 'waitstaff', base_salary: '', join_date: '', pay_day: 30 });
                   setShowModal(true);
                 }}
-                className="flex items-center gap-2 bg-brand-orange text-white px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-brand-orange-hover shadow-sm active:scale-95 transition-all"
+                className="flex items-center gap-2 bg-brand-orange text-white px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm hover:bg-brand-orange-hover shadow-sm active:scale-95 transition-all"
               >
-                <Plus size={18} /> Onboard Staff
+                <Plus size={18} /> {t('onboard_staff')}
               </button>
             </div>
           )}
           <div className="overflow-x-auto flex-1">
             <table className="w-full text-left border-collapse min-w-[700px]">
               <thead>
-                <tr className="bg-bg-main border-b border-border-light text-text-muted text-sm uppercase tracking-wider">
-                  <th className="p-4 font-semibold">Username</th>
-                  <th className="p-4 font-semibold">Role</th>
-                  <th className="p-4 font-semibold">Base Salary</th>
-                  <th className="p-4 font-semibold">Login Status</th>
-                  {isSuperAdmin && <th className="p-4 font-semibold text-right">Actions</th>}
+                <tr className="bg-bg-main border-b border-border-light text-text-muted text-xs uppercase tracking-wider">
+                  <th className="p-4 font-semibold">{t('username')}</th>
+                  <th className="p-4 font-semibold">{t('role')}</th>
+                  <th className="p-4 font-semibold">{t('base_salary')}</th>
+                  <th className="p-4 font-semibold">{t('login_status')}</th>
+                  {isSuperAdmin && <th className="p-4 font-semibold text-right">{t('actions')}</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border-light">
+              <tbody className="divide-y divide-border-light text-sm">
                 {users.map(u => (
                   <tr key={u.id} className="hover:bg-gray-50 dark:hover:bg-stone-800/50 transition-colors">
-                    <td className="p-4 font-bold text-text-main">{u.username}</td>
-                    <td className="p-4 capitalize text-text-muted">{u.role}</td>
-                    <td className="p-4 font-bold text-text-main">{parseFloat(u.salary?.base_salary || 0).toFixed(2)} Nfk</td>
+                    <td className="p-4 font-bold text-text-main">@{u.username}</td>
+                    <td className="p-4 capitalize text-text-muted text-xs">{u.role}</td>
+                    <td className="p-4 font-bold text-text-main font-mono">{parseFloat(u.salary?.base_salary || 0).toFixed(2)} Nfk</td>
                     <td className="p-4">
-                      <span className={`px-3 py-1 rounded-full text-xs font-bold ${u.is_active_user ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                      <span className={`px-3 py-1 rounded-full text-xs font-bold ${u.is_active_user ? 'bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300' : 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300'}`}>
                         {u.is_active_user ? 'Active' : 'Disabled'}
                       </span>
                     </td>
@@ -215,17 +215,17 @@ export default function HR() {
           <div className="overflow-x-auto flex-1 p-4">
             <table className="w-full text-left border-collapse min-w-[900px]">
               <thead>
-                <tr className="bg-bg-main border-b border-border-light text-text-muted text-sm uppercase tracking-wider">
-                  <th className="p-4 font-semibold">Staff</th>
-                  <th className="p-4 font-semibold">Worked</th>
-                  <th className="p-4 font-semibold">Pro-Rated</th>
-                  <th className="p-4 font-semibold text-red-500">Debt (-)</th>
-                  <th className="p-4 font-semibold text-green-500">Bonus (+)</th>
-                  <th className="p-4 font-semibold">NET DUE</th>
-                  {isSuperAdmin && <th className="p-4 font-semibold text-right">Actions</th>}
+                <tr className="bg-bg-main border-b border-border-light text-text-muted text-xs uppercase tracking-wider">
+                  <th className="p-4 font-semibold">{t('username')}</th>
+                  <th className="p-4 font-semibold">{t('worked')}</th>
+                  <th className="p-4 font-semibold">{t('pro_rated')}</th>
+                  <th className="p-4 font-semibold text-red-500">{t('debt')}</th>
+                  <th className="p-4 font-semibold text-green-500">{t('bonus')}</th>
+                  <th className="p-4 font-semibold">{t('net_due')}</th>
+                  {isSuperAdmin && <th className="p-4 font-semibold text-right">{t('actions')}</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border-light">
+              <tbody className="divide-y divide-border-light text-sm">
                 {users.filter(u => u.is_active_user).map(u => {
                   const s = u.salary || {};
                   const { workingDays, proRatedSalary } = calculateSalaryDetails(s.base_salary, s.join_date, s.pay_day || 30);
@@ -235,25 +235,25 @@ export default function HR() {
 
                   return (
                     <tr key={u.id} className="hover:bg-gray-50 dark:hover:bg-stone-800/50 transition-colors">
-                      <td className="p-4 font-bold text-text-main">{u.username}</td>
-                      <td className="p-4 text-text-muted">{workingDays} Days</td>
-                      <td className="p-4 text-text-muted">{proRatedSalary.toFixed(2)}</td>
-                      <td className="p-4 font-bold text-red-500">{debt.toFixed(2)}</td>
-                      <td className="p-4 font-bold text-green-500">{bonus.toFixed(2)}</td>
-                      <td className={`p-4 font-extrabold text-lg ${netDue < 0 ? 'text-red-500' : 'text-text-main'}`}>
-                        {netDue.toFixed(2)}
+                      <td className="p-4 font-bold text-text-main">@{u.username}</td>
+                      <td className="p-4 text-text-muted font-mono">{workingDays} Days</td>
+                      <td className="p-4 text-text-muted font-mono">{proRatedSalary.toFixed(2)}</td>
+                      <td className="p-4 font-bold text-red-500 font-mono">{debt.toFixed(2)}</td>
+                      <td className="p-4 font-bold text-green-500 font-mono">{bonus.toFixed(2)}</td>
+                      <td className={`p-4 font-extrabold text-base font-mono ${netDue < 0 ? 'text-red-500' : 'text-text-main'}`}>
+                        {netDue.toFixed(2)} Nfk
                       </td>
                       {isSuperAdmin && (
                         <td className="p-4">
                           <div className="flex items-center justify-end gap-2">
                             <button onClick={() => { setSelectedId(u.id); setAdjType('debt'); setAdjAmount(''); setAdjDesc(''); setShowAdjModal(true); }} className="px-3 py-1.5 bg-red-50 text-red-600 border border-red-100 rounded-lg text-xs font-bold hover:bg-red-100 transition-colors">
-                              - Debt
+                              - {t('debt')}
                             </button>
                             <button onClick={() => { setSelectedId(u.id); setAdjType('bonus'); setAdjAmount(''); setAdjDesc(''); setShowAdjModal(true); }} className="px-3 py-1.5 bg-green-50 text-green-600 border border-green-100 rounded-lg text-xs font-bold hover:bg-green-100 transition-colors">
-                              + Bonus
+                              + {t('bonus')}
                             </button>
                             <button onClick={() => handleFinalize(u)} className="px-4 py-1.5 bg-text-main text-surface rounded-lg text-xs font-bold hover:opacity-90 transition-colors shadow-sm ml-2">
-                              Finalize
+                              {t('finalize')}
                             </button>
                           </div>
                         </td>
@@ -269,16 +269,16 @@ export default function HR() {
 
       {isSuperAdmin && showModal && (
         <div className="fixed inset-0 bg-text-main/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-surface p-6 sm:p-8 rounded-2xl w-full max-w-md shadow-2xl border border-border-light scale-in-center">
-            <h2 className="text-xl font-bold text-text-main mb-4">{isEditing ? 'Edit Staff' : 'Onboard Staff'}</h2>
+          <div className="bg-surface p-6 sm:p-8 rounded-3xl w-full max-w-md shadow-2xl border border-border-light scale-in-center">
+            <h2 className="text-xl font-bold text-text-main mb-4">{isEditing ? 'Edit Staff' : t('onboard_staff')}</h2>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label className="text-sm font-bold text-text-muted mb-1 block">Username (Login Name)</label>
-                <input required value={formData.username} onChange={e => setFormData({ ...formData, username: e.target.value })} className="w-full p-3 bg-bg-main border border-border-light rounded-xl outline-none focus:border-brand-orange text-text-main shadow-sm" />
+                <label className="text-xs font-bold text-text-muted mb-1 block uppercase tracking-wider">{t('username')}</label>
+                <input required value={formData.username} onChange={e => setFormData({ ...formData, username: e.target.value })} className="w-full p-3 bg-bg-main border border-border-light rounded-xl outline-none focus:border-brand-orange text-text-main text-xs sm:text-sm font-bold shadow-sm" />
               </div>
               <div>
-                <label className="text-sm font-bold text-text-muted mb-1 block">Role</label>
-                <select required value={formData.role} onChange={e => setFormData({ ...formData, role: e.target.value })} className="w-full p-3 bg-bg-main border border-border-light rounded-xl outline-none focus:border-brand-orange text-text-main shadow-sm">
+                <label className="text-xs font-bold text-text-muted mb-1 block uppercase tracking-wider">{t('role')}</label>
+                <select required value={formData.role} onChange={e => setFormData({ ...formData, role: e.target.value })} className="w-full p-3 bg-bg-main border border-border-light rounded-xl outline-none focus:border-brand-orange text-text-main text-xs sm:text-sm shadow-sm">
                   <option value="waitstaff">Waitstaff</option>
                   <option value="cashier">Cashier</option>
                   <option value="manager">Manager</option>
@@ -287,12 +287,12 @@ export default function HR() {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="text-sm font-bold text-text-muted mb-1 block">Monthly Salary</label>
-                  <input type="number" step="0.01" required value={formData.base_salary} onChange={e => setFormData({ ...formData, base_salary: e.target.value })} className="w-full p-3 bg-bg-main rounded-xl border border-border-light outline-none focus:border-brand-orange text-text-main shadow-sm" />
+                  <label className="text-xs font-bold text-text-muted mb-1 block uppercase tracking-wider">{t('base_salary')}</label>
+                  <input type="number" step="0.01" required value={formData.base_salary} onChange={e => setFormData({ ...formData, base_salary: e.target.value })} className="w-full p-3 bg-bg-main rounded-xl border border-border-light outline-none focus:border-brand-orange text-text-main font-mono text-xs sm:text-sm shadow-sm" />
                 </div>
                 <div>
-                  <label className="text-sm font-bold text-text-muted mb-1 block">Join Date</label>
-                  <input type="date" required value={formData.join_date} onChange={e => setFormData({ ...formData, join_date: e.target.value })} className="w-full p-3 bg-bg-main rounded-xl border border-border-light outline-none focus:border-brand-orange text-text-main shadow-sm" />
+                  <label className="text-xs font-bold text-text-muted mb-1 block uppercase tracking-wider">{t('date')}</label>
+                  <input type="date" required value={formData.join_date} onChange={e => setFormData({ ...formData, join_date: e.target.value })} className="w-full p-3 bg-bg-main rounded-xl border border-border-light outline-none focus:border-brand-orange text-text-main text-xs sm:text-sm shadow-sm" />
                 </div>
               </div>
 
@@ -306,9 +306,9 @@ export default function HR() {
               )}
 
               <div className="flex gap-3 pt-4">
-                <button type="button" onClick={() => setShowModal(false)} className="flex-1 py-3 bg-gray-100 dark:bg-stone-800 text-text-muted rounded-xl font-bold hover:bg-gray-200 transition-colors">Cancel</button>
-                <button type="submit" className="flex-[2] bg-brand-orange text-white rounded-xl font-bold hover:bg-brand-orange-hover transition-colors shadow-md active:scale-95">
-                  {isEditing ? 'Save Changes' : 'Onboard User'}
+                <button type="button" onClick={() => setShowModal(false)} className="flex-1 py-3 bg-gray-100 dark:bg-stone-800 text-text-muted rounded-xl font-bold hover:bg-gray-200 transition-colors text-xs">{t('cancel')}</button>
+                <button type="submit" className="flex-[2] bg-brand-orange text-white rounded-xl font-bold hover:bg-brand-orange-hover transition-colors shadow-md active:scale-95 text-xs">
+                  {isEditing ? t('save') : t('onboard_staff')}
                 </button>
               </div>
             </form>
@@ -318,13 +318,13 @@ export default function HR() {
 
       {isSuperAdmin && showAdjModal && (
         <div className="fixed inset-0 bg-text-main/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-surface p-6 sm:p-8 rounded-2xl w-full max-w-sm shadow-2xl border border-border-light scale-in-center">
-            <h2 className="text-xl font-bold text-text-main mb-1">Record {adjType === 'debt' ? 'Debt' : 'Bonus'}</h2>
-            <p className="text-text-muted text-sm mb-6">For {users.find(u => u.id === selectedId)?.username}</p>
+          <div className="bg-surface p-6 sm:p-8 rounded-3xl w-full max-w-sm shadow-2xl border border-border-light scale-in-center">
+            <h2 className="text-xl font-bold text-text-main mb-1">Record {adjType === 'debt' ? t('debt') : t('bonus')}</h2>
+            <p className="text-text-muted text-xs mb-6">For @{users.find(u => u.id === selectedId)?.username}</p>
 
             <form onSubmit={handleAdjustmentSubmit} className="space-y-4">
               <div>
-                <label className="text-sm font-bold text-text-muted mb-1 block">Amount (Nfk)</label>
+                <label className="text-xs font-bold text-text-muted mb-1 block uppercase tracking-wider">{t('amount_nfk')}</label>
                 <input
                   type="number" step="0.01" autoFocus required
                   value={adjAmount} onChange={e => setAdjAmount(e.target.value)}
@@ -333,18 +333,18 @@ export default function HR() {
                 />
               </div>
               <div>
-                <label className="text-sm font-bold text-text-muted mb-1 block">Description</label>
+                <label className="text-xs font-bold text-text-muted mb-1 block uppercase tracking-wider">{t('description')}</label>
                 <input
                   type="text"
                   value={adjDesc} onChange={e => setAdjDesc(e.target.value)}
                   placeholder="Optional description"
-                  className="w-full p-3 bg-bg-main border border-border-light rounded-xl outline-none focus:border-brand-orange text-text-main shadow-sm"
+                  className="w-full p-3 bg-bg-main border border-border-light rounded-xl outline-none focus:border-brand-orange text-text-main text-xs sm:text-sm shadow-sm"
                 />
               </div>
               <div className="flex gap-3 pt-4">
-                <button type="button" onClick={() => setShowAdjModal(false)} className="flex-1 py-3 bg-gray-100 dark:bg-stone-800 text-text-muted rounded-xl font-bold hover:bg-gray-200 transition-colors">Cancel</button>
-                <button type="submit" className={`flex-[2] text-white font-bold py-3 rounded-xl transition-colors shadow-md active:scale-95 ${adjType === 'debt' ? 'bg-red-500 hover:bg-red-600' : 'bg-green-500 hover:bg-green-600'}`}>
-                  Confirm
+                <button type="button" onClick={() => setShowAdjModal(false)} className="flex-1 py-3 bg-gray-100 dark:bg-stone-800 text-text-muted rounded-xl font-bold hover:bg-gray-200 transition-colors text-xs">{t('cancel')}</button>
+                <button type="submit" className={`flex-[2] text-white font-bold py-3 rounded-xl transition-colors shadow-md active:scale-95 text-xs ${adjType === 'debt' ? 'bg-red-500 hover:bg-red-600' : 'bg-green-500 hover:bg-green-600'}`}>
+                  {t('save')}
                 </button>
               </div>
             </form>

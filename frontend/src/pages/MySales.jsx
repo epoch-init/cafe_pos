@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   CalendarDays, ChevronDown, DollarSign, ShoppingBag,
   TrendingUp, Ban, Printer, Coffee, Utensils, Clock, User
@@ -10,6 +11,7 @@ import useVenueStore from '../store/venueStore';
 import { printReceipt } from '../lib/printUtils';
 
 export default function MySales() {
+  const { t } = useTranslation();
   const { user } = useAuthStore();
   const venueName = useVenueStore((state) => state.venueName) || 'Zemen POS';
 
@@ -66,7 +68,7 @@ export default function MySales() {
       <header className="px-6 md:px-8 py-5 shrink-0 border-b border-border-light bg-surface flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold text-text-main flex items-center gap-2">
-            My Shift Sales
+            {t('my_shift_sales')}
           </h1>
           <p className="text-text-muted text-xs md:text-sm mt-0.5">
             Your personal sales record, orders served, and cash-out reconciliation
@@ -75,7 +77,6 @@ export default function MySales() {
 
         {/* Server Identity Badge & Shift Selector */}
         <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-          {/* Shift Dropdown */}
           <div className="relative flex-1 sm:flex-initial">
             <select
               value={selectedShiftId}
@@ -101,7 +102,7 @@ export default function MySales() {
             disabled={loading || !salesData}
             className="flex items-center justify-center gap-2 bg-brand-orange hover:bg-brand-orange-hover text-white px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-md shadow-brand-orange/20 active:scale-95 transition-all disabled:opacity-50 print:hidden"
           >
-            <Printer size={16} /> Print / Save as PDF
+            <Printer size={16} /> {t('print_cashout_slip')}
           </button>
         </div>
       </header>
@@ -116,7 +117,7 @@ export default function MySales() {
               <DollarSign size={24} />
             </div>
             <div>
-              <div className="text-text-muted text-xs font-semibold uppercase tracking-wider">My Total Sales</div>
+              <div className="text-text-muted text-xs font-semibold uppercase tracking-wider">{t('my_total_sales')}</div>
               <div className="text-text-main text-xl md:text-2xl font-extrabold font-mono mt-0.5">
                 {Number(summary?.total_sales || 0).toFixed(2)} Nfk
               </div>
@@ -128,7 +129,7 @@ export default function MySales() {
               <ShoppingBag size={24} />
             </div>
             <div>
-              <div className="text-text-muted text-xs font-semibold uppercase tracking-wider">Orders Served</div>
+              <div className="text-text-muted text-xs font-semibold uppercase tracking-wider">{t('orders_served')}</div>
               <div className="text-text-main text-xl md:text-2xl font-extrabold font-mono mt-0.5">
                 {summary?.order_count || 0}
               </div>
@@ -140,7 +141,7 @@ export default function MySales() {
               <TrendingUp size={24} />
             </div>
             <div>
-              <div className="text-text-muted text-xs font-semibold uppercase tracking-wider">Average Order</div>
+              <div className="text-text-muted text-xs font-semibold uppercase tracking-wider">{t('average_order')}</div>
               <div className="text-text-main text-xl md:text-2xl font-extrabold font-mono mt-0.5">
                 {Number(summary?.avg_ticket || 0).toFixed(2)} Nfk
               </div>
@@ -152,7 +153,7 @@ export default function MySales() {
               <Ban size={24} />
             </div>
             <div>
-              <div className="text-text-muted text-xs font-semibold uppercase tracking-wider">Voided Rounds</div>
+              <div className="text-text-muted text-xs font-semibold uppercase tracking-wider">{t('voided_rounds')}</div>
               <div className="text-rose-500 text-xl md:text-2xl font-extrabold font-mono mt-0.5">
                 {summary?.void_count || 0} ({Number(summary?.void_amount || 0).toFixed(2)} Nfk)
               </div>
@@ -163,24 +164,22 @@ export default function MySales() {
         {/* Content Columns: Items Sold by Me + My Shift Orders */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
-          {/* 1. Items Sold Breakdown */}
           <div className="bg-surface border border-border-light rounded-3xl shadow-sm flex flex-col overflow-hidden">
             <div className="p-4 border-b border-border-light bg-gray-50/50 dark:bg-stone-800/40 flex items-center justify-between">
               <span className="font-bold text-text-main text-sm flex items-center gap-2">
                 <Utensils size={16} className="text-brand-orange" />
-                Items Sold by Me ({itemsSold.length})
+                {t('items_sold_by_me')} ({itemsSold.length})
               </span>
-              <span className="text-xs text-text-muted font-mono">Completed rounds</span>
             </div>
 
             <div className="overflow-x-auto flex-1 max-h-[420px]">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-bg-main border-b border-border-light text-text-muted uppercase font-mono tracking-wider">
-                    <th className="p-3.5 font-semibold">Item Name</th>
-                    <th className="p-3.5 font-semibold text-right">Price</th>
-                    <th className="p-3.5 font-semibold text-right">Qty</th>
-                    <th className="p-3.5 font-semibold text-right">Subtotal</th>
+                    <th className="p-3.5 font-semibold">{t('item_name')}</th>
+                    <th className="p-3.5 font-semibold text-right">{t('unit_price')}</th>
+                    <th className="p-3.5 font-semibold text-right">{t('qty_sold')}</th>
+                    <th className="p-3.5 font-semibold text-right">{t('total_price')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-light font-mono">
@@ -192,26 +191,17 @@ export default function MySales() {
                       <td className="p-3.5 text-right font-bold text-brand-orange">{Number(item?.total_price || 0).toFixed(2)} Nfk</td>
                     </tr>
                   ))}
-                  {itemsSold.length === 0 && (
-                    <tr>
-                      <td colSpan="4" className="p-8 text-center text-text-muted font-sans text-xs">
-                        No items sold by you in this shift.
-                      </td>
-                    </tr>
-                  )}
                 </tbody>
               </table>
             </div>
           </div>
 
-          {/* 2. My Shift Order History */}
           <div className="bg-surface border border-border-light rounded-3xl shadow-sm flex flex-col overflow-hidden">
             <div className="p-4 border-b border-border-light bg-gray-50/50 dark:bg-stone-800/40 flex items-center justify-between">
               <span className="font-bold text-text-main text-sm flex items-center gap-2">
                 <Clock size={16} className="text-brand-orange" />
-                My Orders in this Shift ({orders.length})
+                {t('my_orders_in_shift')} ({orders.length})
               </span>
-              <span className="text-xs text-text-muted font-mono">Chronological order</span>
             </div>
 
             <div className="overflow-y-auto flex-1 max-h-[420px] divide-y divide-border-light">
@@ -243,12 +233,6 @@ export default function MySales() {
                   </div>
                 </div>
               ))}
-
-              {orders.length === 0 && (
-                <div className="p-8 text-center text-text-muted text-xs font-sans">
-                  No orders recorded under your account for this shift.
-                </div>
-              )}
             </div>
           </div>
 
@@ -256,7 +240,6 @@ export default function MySales() {
 
       </div>
 
-      {/* Hidden container for Server Cash-out Print/PDF rendering */}
       <div id="cashout-printable-content" className="hidden">
         {salesData && (
           <div style={{ fontFamily: 'monospace', fontSize: '11px', width: '100%', maxWidth: '300px', margin: '0 auto', textAlign: 'center' }}>
