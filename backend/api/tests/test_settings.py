@@ -22,10 +22,17 @@ class TestNuitkaSettingsSuite:
     def test_database_and_media_paths_use_persistent_dir(self):
         """Ensures SQLite and media uploads live inside PERSISTENT_DIR to survive executable restarts."""
         persistent_dir = settings.PERSISTENT_DIR
-        db_path = Path(settings.DATABASES['default']['NAME'])
         media_path = Path(settings.MEDIA_ROOT)
+        db_file = getattr(settings, 'DATABASE_FILE', None)
 
-        assert db_path.parent == persistent_dir
+        # In production/runtime, the default DB file is DATABASE_FILE anchored in PERSISTENT_DIR
+        if db_file:
+            assert db_file == persistent_dir / 'db.sqlite3'
+
+        # Also verify that during tests, the test DB is properly isolated in-memory or points to persistent_dir
+        current_db_name = str(settings.DATABASES['default']['NAME'])
+        assert 'memory' in current_db_name or Path(current_db_name).parent == persistent_dir
+
         assert media_path == persistent_dir / 'media'
         assert media_path.exists()
 

@@ -26,6 +26,9 @@ else:
 
 os.makedirs(PERSISTENT_DIR, exist_ok=True)
 
+# Persistent Database File Path
+DATABASE_FILE = PERSISTENT_DIR / 'db.sqlite3'
+
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.environ.get(
     'DJANGO_SECRET_KEY',
@@ -112,7 +115,7 @@ WSGI_APPLICATION = 'backend.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': PERSISTENT_DIR / 'db.sqlite3',
+        'NAME': DATABASE_FILE,
     }
 }
 
