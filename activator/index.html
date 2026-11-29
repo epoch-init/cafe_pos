@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Zemen Activator Tool</title>
+  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+  <style>
+    :root {
+      --bg: #090807;
+      --surface: #141210;
+      --border: #292420;
+      --orange: #f97316;
+      --text: #f5f5f4;
+      --muted: #a8a29e;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 16px;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 20px;
+      width: 100%;
+      max-width: 420px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
+      margin-bottom: 16px;
+    }
+
+    h1 {
+      font-size: 1.25rem;
+      font-weight: 800;
+      text-align: center;
+      margin-bottom: 4px;
+      color: #fff;
+    }
+
+    p.sub {
+      font-size: 0.75rem;
+      text-align: center;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+
+    #reader {
+      width: 100%;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 2px dashed var(--orange);
+      background: #000;
+      min-height: 220px;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 14px;
+      background: var(--orange);
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.9rem;
+      border-radius: 14px;
+      border: none;
+      cursor: pointer;
+      margin-top: 12px;
+      transition: opacity 0.2s;
+    }
+
+    .btn:active {
+      opacity: 0.8;
+    }
+
+    .key-box {
+      background: #000;
+      border: 1px solid var(--orange);
+      border-radius: 16px;
+      padding: 16px;
+      text-align: center;
+      margin-top: 16px;
+      display: none;
+    }
+
+    .key-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 1.4rem;
+      font-weight: 900;
+      color: var(--orange);
+      letter-spacing: 2px;
+      margin: 8px 0;
+      user-select: all;
+    }
+
+    .info-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 4px;
+      font-family: monospace;
+    }
+
+    input {
+      width: 100%;
+      padding: 12px;
+      background: #000;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      color: #fff;
+      font-family: monospace;
+      font-size: 0.85rem;
+      outline: none;
+      margin-top: 6px;
+    }
+
+    input:focus {
+      border-color: var(--orange);
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="card">
+    <h1>Zemen Activator</h1>
+    <p class="sub">Technician Offline Hardware QR Scanner</p>
+
+    <!-- Camera Viewfinder -->
+    <div id="reader"></div>
+
+    <button id="scanBtn" class="btn" onclick="startScanner()">Open Camera Scanner</button>
+
+    <!-- Key Output Box -->
+    <div id="keyBox" class="key-box">
+      <div style="font-size: 0.7rem; text-transform: uppercase; color: var(--muted); font-weight: bold;">One-Time
+        Activation Key</div>
+      <div id="keyText" class="key-val">----</div>
+      <div class="info-row"><span>Machine:</span><span id="midVal">--</span></div>
+      <div class="info-row"><span>Nonce:</span><span id="nonceVal">--</span></div>
+      <button class="btn" style="background: #222; border: 1px solid #444;" onclick="copyKey()">Copy Key to
+        Clipboard</button>
+    </div>
+  </div>
+
+  <!-- Manual Entry Fallback -->
+  <div class="card">
+    <div style="font-size: 0.8rem; font-weight: bold; margin-bottom: 8px;">Manual Code Entry (Optional)</div>
+    <input type="text" id="manualMid" placeholder="Machine ID (e.g. ZMN-8F3A-7B2C-1E4D)">
+    <input type="text" id="manualNonce" placeholder="One-time Nonce (e.g. N7X9K2P4)">
+    <button class="btn" onclick="generateFromManual()">Generate Key</button>
+  </div>
+
+  <script>
+    // Embedded Master Secret Key (Keep on your private phone)
+    const MASTER_SECRET = "ZEMEN_POS_MASTER_CRYPTO_SEED_2026_OFFLINE_SECRET_KEY";
+
+    async function computeHmacSignature(machineId, nonce) {
+      const encoder = new TextEncoder();
+      const cleanMid = machineId.trim().toUpperCase();
+      const cleanNonce = nonce.trim().toUpperCase();
+      const payload = `${cleanMid}:${cleanNonce}`;
+
+      const keyData = encoder.encode(MASTER_SECRET);
+      const cryptoKey = await crypto.subtle.importKey(
+        "raw",
+        keyData,
+        { name: "HMAC", hash: { name: "SHA-256" } },
+        false,
+        ["sign"]
+      );
+
+      const signature = await crypto.subtle.sign("HMAC", cryptoKey, encoder.encode(payload));
+      const hashArray = Array.from(new Uint8Array(signature));
+      const hex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+
+      return `${hex.slice(0, 4)}-${hex.slice(4, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}`;
+    }
+
+    async function processPayload(text) {
+      // Expected format: ZMN_ACT:ZMN-XXXX-XXXX-XXXX:NONCE
+      const parts = text.split(":");
+      if (parts.length >= 3 && parts[0] === "ZMN_ACT") {
+        const mid = parts[1];
+        const nonce = parts[2];
+        const key = await computeHmacSignature(mid, nonce);
+
+        document.getElementById("keyBox").style.display = "block";
+        document.getElementById("keyText").innerText = key;
+        document.getElementById("midVal").innerText = mid;
+        document.getElementById("nonceVal").innerText = nonce;
+
+        if (navigator.vibrate) navigator.vibrate(100);
+      } else {
+        alert("Invalid QR payload format: " + text);
+      }
+    }
+
+    async function generateFromManual() {
+      const mid = document.getElementById("manualMid").value.trim();
+      const nonce = document.getElementById("manualNonce").value.trim();
+      if (!mid || !nonce) return alert("Enter both Machine ID and Nonce");
+      await processPayload(`ZMN_ACT:${mid}:${nonce}`);
+    }
+
+    function copyKey() {
+      const text = document.getElementById("keyText").innerText;
+      navigator.clipboard.writeText(text);
+      alert("Key copied: " + text);
+    }
+
+    let html5QrCode = null;
+    function startScanner() {
+      html5QrCode = new Html5Qrcode("reader");
+      html5QrCode.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 200, height: 200 } },
+        (decodedText) => {
+          html5QrCode.stop();
+          processPayload(decodedText);
+        },
+        (errorMessage) => { }
+      ).catch((err) => {
+        alert("Camera error: " + err);
+      });
+    }
+  </script>
+</body>
+
+</html>
