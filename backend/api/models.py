@@ -22,6 +22,12 @@ class Setting(models.Model):
     logo = models.ImageField(upload_to='settings/', blank=True, null=True)
     footer_text = models.TextField(default="Thank you for dining with us!")
     is_setup_completed = models.BooleanField(default=False)
+    
+    # DRM & Licensing Fields
+    is_activated = models.BooleanField(default=False)
+    license_key = models.CharField(max_length=64, blank=True, null=True)
+    activation_nonce = models.CharField(max_length=32, blank=True, null=True)
+    activated_at = models.DateTimeField(blank=True, null=True)
 
     def __str__(self):
         return self.venue_name

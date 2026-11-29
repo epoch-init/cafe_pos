@@ -24,6 +24,11 @@ urlpatterns = [
     path('setup/status/', views.SetupStatusView.as_view(), name='setup-status'),
     path('setup/initialize/', views.SetupInitializeView.as_view(), name='setup-initialize'),
 
+    # DRM & Licensing Endpoints
+    path('drm/status/', views.DRMStatusView.as_view(), name='drm-status'),
+    path('drm/refresh-nonce/', views.DRMRefreshNonceView.as_view(), name='drm-refresh-nonce'),
+    path('drm/activate/', views.DRMActivateView.as_view(), name='drm-activate'),
+
     # Auth endpoints
     path('auth/login/', views.CustomTokenObtainPairView.as_view(), name='token_obtain_pair'),
     path('auth/refresh/', TokenRefreshView.as_view(), name='token_refresh'),

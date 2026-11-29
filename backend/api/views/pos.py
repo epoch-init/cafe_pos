@@ -15,6 +15,7 @@ from api.serializers.pos import (
     InventoryMappingSerializer, KitchenSerializer
 )
 from api.permissions import IsCashierOrAdmin, IsSuperAdminUser, IsSuperAdminOrReadOnly, IsAdminUserRole
+from api.services.drm_service import is_system_activated, TRIAL_MAX_PRODUCTS
 
 class KitchenViewSet(viewsets.ModelViewSet):
     queryset = Kitchen.objects.all().order_by('name')
@@ -45,12 +46,21 @@ class ProductViewSet(viewsets.ModelViewSet):
             return [IsAdminUserRole()]
         return [IsSuperAdminUser()]
 
+    def create(self, request, *args, **kwargs):
+        # DRM Trial Check: Cap at 5 products if unlicensed
+        if not is_system_activated():
+            if Product.objects.count() >= TRIAL_MAX_PRODUCTS:
+                return Response(
+                    {
+                        "error": "license_required",
+                        "message": f"Trial version is limited to {TRIAL_MAX_PRODUCTS} products. Please activate the software."
+                    },
+                    status=status.HTTP_403_FORBIDDEN
+                )
+        return super().create(request, *args, **kwargs)
+
     @action(detail=True, methods=['get'])
     def sales_report(self, request, pk=None):
-        """
-        Returns detailed sales metrics, variant performance, recent orders,
-        and current inventory level for a specific product over a date range.
-        """
         product = self.get_object()
 
         start_date_str = request.query_params.get('start_date')
@@ -76,7 +86,6 @@ class ProductViewSet(viewsets.ModelViewSet):
         total_cost = total_qty_sold * cost_price
         total_profit = total_revenue - total_cost
 
-        # Variant / portion breakdown
         variants_breakdown = []
         for variant in product.variants.all():
             v_items = sale_items.filter(variant=variant)
@@ -91,7 +100,6 @@ class ProductViewSet(viewsets.ModelViewSet):
                 'revenue': v_rev
             })
 
-        # Standalone base sales (if sold directly without variant)
         base_items = sale_items.filter(variant__isnull=True)
         if base_items.exists():
             b_qty = float(base_items.aggregate(val=Sum('qty'))['val'] or 0)
@@ -105,7 +113,6 @@ class ProductViewSet(viewsets.ModelViewSet):
                 'revenue': b_rev
             })
 
-        # Recent transactions ledger
         recent_sales_qs = sale_items.select_related('sale', 'sale__user', 'sale__table', 'variant').order_by('-sale__created_at')[:30]
         recent_sales = [
             {

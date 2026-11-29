@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Edit2, Trash2, Search, Image as ImageIcon, BarChart2 } from 'lucide-react';
+import { Plus, Edit2, Trash2, Search, Image as ImageIcon, BarChart2, ShieldCheck, Sparkles } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../lib/axios';
 import useAuthStore from '../../store/authStore';
 import ProductFormModal from '../../components/ProductFormModal';
+import ActivationModal from '../../components/ActivationModal';
 
 export default function Products() {
   const navigate = useNavigate();
@@ -12,14 +13,17 @@ export default function Products() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [search, setSearch] = useState('');
+  const [drmStatus, setDrmStatus] = useState(null);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [productToEdit, setProductToEdit] = useState(null);
+  const [isActivationModalOpen, setIsActivationModalOpen] = useState(false);
 
   const isSuperAdmin = user?.role === 'superadmin' || user?.is_superuser;
 
   useEffect(() => {
     fetchData();
+    fetchDrm();
   }, []);
 
   const fetchData = async () => {
@@ -35,7 +39,19 @@ export default function Products() {
     }
   };
 
+  const fetchDrm = async () => {
+    try {
+      const res = await api.get('drm/status/');
+      setDrmStatus(res.data);
+    } catch (e) { }
+  };
+
   const handleOpenAdd = () => {
+    // Check trial limit: max 5 products
+    if (drmStatus && !drmStatus.is_activated && products.length >= drmStatus.max_products) {
+      setIsActivationModalOpen(true);
+      return;
+    }
     setProductToEdit(null);
     setIsModalOpen(true);
   };
@@ -53,6 +69,7 @@ export default function Products() {
         await api.delete(`products/${id}/`);
         toast.success('Product deleted.');
         fetchData();
+        fetchDrm();
       } catch (error) {
         toast.error('Failed to delete product.');
       }
@@ -70,8 +87,22 @@ export default function Products() {
     <div className="max-w-7xl mx-auto flex flex-col h-full">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6 shrink-0">
         <div>
-          <h1 className="text-2xl font-bold text-text-main">Products</h1>
-          <p className="text-text-muted text-sm">
+          <div className="flex items-center gap-3">
+            <h1 className="text-2xl font-bold text-text-main">Products</h1>
+            {drmStatus && (
+              <span
+                onClick={() => !drmStatus.is_activated && setIsActivationModalOpen(true)}
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase cursor-pointer border ${drmStatus.is_activated
+                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 border-emerald-500/30'
+                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 border-amber-500/40 animate-pulse'
+                  }`}
+                title={drmStatus.is_activated ? 'Machine Licensed' : 'Click to activate full license'}
+              >
+                {drmStatus.is_activated ? '✓ Licensed' : `Trial (${products.length}/${drmStatus.max_products})`}
+              </span>
+            )}
+          </div>
+          <p className="text-text-muted text-sm mt-0.5">
             {isSuperAdmin
               ? 'Click any product to view its sales details & inventory audit'
               : 'POS menu catalog (Read-only for Admin)'}
@@ -90,7 +121,10 @@ export default function Products() {
             />
           </div>
           {isSuperAdmin && (
-            <button onClick={handleOpenAdd} className="flex items-center gap-2 bg-brand-orange text-white px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-brand-orange-hover active:scale-95 transition-all shadow-md shrink-0">
+            <button
+              onClick={handleOpenAdd}
+              className="flex items-center gap-2 bg-brand-orange text-white px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-brand-orange-hover active:scale-95 transition-all shadow-md shrink-0"
+            >
               <Plus size={18} /> <span className="hidden sm:inline">Add Product</span>
             </button>
           )}
@@ -194,9 +228,22 @@ export default function Products() {
           onSuccess={() => {
             setIsModalOpen(false);
             fetchData();
+            fetchDrm();
           }}
+          onLimitReached={() => setIsActivationModalOpen(true)}
         />
       )}
+
+      {/* Hardware License Activation Modal with QR Code */}
+      <ActivationModal
+        isOpen={isActivationModalOpen}
+        onClose={() => setIsActivationModalOpen(false)}
+        onSuccess={() => {
+          fetchDrm();
+          fetchData();
+        }}
+        triggerReason="Trial limit reached (Maximum 5 products). Scan QR code with the Mobile Activator to activate this machine."
+      />
     </div>
   );
 }

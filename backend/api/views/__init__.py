@@ -6,3 +6,4 @@ from .tables import TableViewSet
 from .sales import SaleViewSet, CheckoutAPIView, BilliardsCheckoutAPIView, VoidSaleAPIView, MyShiftSalesView
 from .reports import ReportDashboardView, ZReportView, BottleEquivalentView, StaffPerformanceView
 from .setup import SetupStatusView, SetupInitializeView
+from .drm import DRMStatusView, DRMRefreshNonceView, DRMActivateView

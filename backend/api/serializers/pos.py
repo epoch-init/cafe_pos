@@ -2,6 +2,7 @@ import json
 from rest_framework import serializers
 from django.db import transaction
 from api.models import Category, Product, ProductVariant, InventoryItem, InventoryMapping, Kitchen
+from api.services.drm_service import is_system_activated, TRIAL_MAX_VARIANTS_PER_PRODUCT
 
 class KitchenSerializer(serializers.ModelSerializer):
     class Meta:
@@ -40,6 +41,14 @@ class ProductSerializer(serializers.ModelSerializer):
                     mutable_data['variants'] = []
             return super().to_internal_value(mutable_data)
         return super().to_internal_value(data)
+
+    def validate_variants(self, value):
+        # DRM Trial Check: Max 2 variants per product if unlicensed
+        if not is_system_activated() and len(value) > TRIAL_MAX_VARIANTS_PER_PRODUCT:
+            raise serializers.ValidationError(
+                f"Trial version is limited to {TRIAL_MAX_VARIANTS_PER_PRODUCT} portions per product. Please activate the software."
+            )
+        return value
 
     @transaction.atomic
     def create(self, validated_data):

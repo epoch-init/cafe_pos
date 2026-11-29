@@ -1,10 +1,17 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { X, Plus, Trash2, Save, Image as ImageIcon, Layers, Globe } from 'lucide-react';
+import { X, Plus, Trash2, Save, Image as ImageIcon, Layers } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
 
-export default function ProductFormModal({ isOpen, onClose, productToEdit = null, categories = [], onSuccess }) {
+export default function ProductFormModal({
+  isOpen,
+  onClose,
+  productToEdit = null,
+  categories = [],
+  onSuccess,
+  onLimitReached = null
+}) {
   const { t } = useTranslation();
   const [formData, setFormData] = useState({
     name: '',
@@ -21,9 +28,11 @@ export default function ProductFormModal({ isOpen, onClose, productToEdit = null
   const [kitchens, setKitchens] = useState([]);
   const [variants, setVariants] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [drmStatus, setDrmStatus] = useState(null);
 
   useEffect(() => {
     api.get('kitchens/').then(res => setKitchens(res.data)).catch(() => { });
+    api.get('drm/status/').then(res => setDrmStatus(res.data)).catch(() => { });
   }, []);
 
   useEffect(() => {
@@ -80,6 +89,13 @@ export default function ProductFormModal({ isOpen, onClose, productToEdit = null
   };
 
   const addVariant = () => {
+    // Check trial limit: max 2 variants per product
+    if (drmStatus && !drmStatus.is_activated && variants.length >= drmStatus.max_variants) {
+      toast.error(`Trial limit reached: max ${drmStatus.max_variants} portions. Activate full license.`);
+      if (onLimitReached) onLimitReached();
+      return;
+    }
+
     setVariants([
       ...variants,
       { variant_name: '', variant_name_ti: '', variant_price: '', shots_per_variant: '1.00' }
@@ -102,12 +118,7 @@ export default function ProductFormModal({ isOpen, onClose, productToEdit = null
     try {
       const payload = new FormData();
       payload.append('name', formData.name.trim());
-      if (formData.name_ti && formData.name_ti.trim()) {
-        payload.append('name_ti', formData.name_ti.trim());
-      } else {
-        payload.append('name_ti', '');
-      }
-
+      payload.append('name_ti', formData.name_ti && formData.name_ti.trim() ? formData.name_ti.trim() : '');
       payload.append('price', formData.price || 0);
       payload.append('cost_price', formData.cost_price || 0);
       payload.append('stock_quantity', formData.stock_quantity || 0);
@@ -142,7 +153,12 @@ export default function ProductFormModal({ isOpen, onClose, productToEdit = null
       }
       onSuccess();
     } catch (error) {
-      toast.error(error.response?.data?.error || 'Failed to save product. Please check inputs.');
+      if (error.response?.data?.error === 'license_required') {
+        toast.error(error.response.data.message);
+        if (onLimitReached) onLimitReached();
+      } else {
+        toast.error(error.response?.data?.error || error.response?.data?.message || 'Failed to save product.');
+      }
     } finally {
       setLoading(false);
     }
@@ -325,7 +341,11 @@ export default function ProductFormModal({ isOpen, onClose, productToEdit = null
                     <h3 className="text-sm font-bold text-text-main leading-tight">
                       {t('portions_variants') || 'Portions & Variants'}
                     </h3>
-                    <p className="text-[11px] text-text-muted">Configure servings with English & optional Tigrinya labels.</p>
+                    <p className="text-[11px] text-text-muted">
+                      {drmStatus && !drmStatus.is_activated
+                        ? `Trial Mode: Maximum ${drmStatus.max_variants} portions allowed.`
+                        : 'Configure serving sizes with custom prices and ratios.'}
+                    </p>
                   </div>
                 </div>
 
