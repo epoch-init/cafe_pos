@@ -91,7 +91,7 @@ def compute_activation_signature(machine_id, nonce):
 
 def get_or_create_setting():
     setting, _ = Setting.objects.get_or_create(id=1)
-    if not setting.activation_nonce:
+    if not setting.is_activated and not setting.activation_nonce:
         setting.activation_nonce = generate_nonce()
         setting.save()
     return setting
@@ -138,7 +138,7 @@ def get_drm_status():
     product_count = Product.objects.count()
 
     # The payload encoded inside the QR code
-    qr_payload = f"ZMN_ACT:{current_mid}:{setting.activation_nonce or 'EXPIRED'}"
+    qr_payload = f"ZMN_ACT:{current_mid}:{setting.activation_nonce or 'ACTIVATED'}"
 
     return {
         "is_activated": setting.is_activated,
