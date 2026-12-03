@@ -14,15 +14,15 @@ jobs:
       - name: Checkout Source Code
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - name: Set up Node.js 22 LTS
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
-      - name: Build React Production Bundle
+      - name: Install and Build Frontend Bundle
         working-directory: ./frontend
         run: |
-          npm ci || npm install
+          npm install --legacy-peer-deps --no-audit --no-fund
           npm run build
 
       - name: Set up Python 3.11
