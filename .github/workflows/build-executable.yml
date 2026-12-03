@@ -48,7 +48,6 @@ jobs:
             --include-package=rest_framework `
             --include-package-data=rest_framework `
             --include-package=rest_framework_simplejwt `
-            --include-package=corsheaders `
             --include-package=waitress `
             --include-package=api `
             --include-package-data=api `
