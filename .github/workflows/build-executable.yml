@@ -37,25 +37,31 @@ jobs:
           pip install -r backend/requirements.txt
 
       - name: Compile Executable with Nuitka
-        run: |
+
           python -m nuitka `
             --standalone `
             --onefile `
+            --enable-plugin=django `
+            --django-settings-module=backend.settings `
+            --include-data-dir=frontend/dist=frontend/dist `
+            --include-data-dir=activator=activator `
             --include-package=django `
             --include-package-data=django `
             --include-package=rest_framework `
             --include-package-data=rest_framework `
             --include-package=rest_framework_simplejwt `
-            --include-package=whitenoise `
+            --include-package=corsheaders `
+            --include-package=waitress `
             --include-package=api `
-            --include-data-dir=frontend/dist=frontend/dist `
-            --include-data-dir=activator=activator `
+            --include-package-data=api `
+            --include-package=backend `
+            --include-package-data=backend `
             --include-module=sqlite3 `
             --windows-console-mode=force `
             --assume-yes-for-downloads `
             --output-dir=build_output `
             --output-filename=zemen-pos.exe `
-            backend/run.py
+            run.py
 
       - name: Upload Standalone Executable Artifact
         uses: actions/upload-artifact@v4
