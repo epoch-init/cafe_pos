@@ -41,7 +41,6 @@ jobs:
           python -m nuitka `
             --standalone `
             --onefile `
-            --include-data-dir=build=build `
             --include-package=django `
             --include-package-data=django `
             --include-package=rest_framework `
