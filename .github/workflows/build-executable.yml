@@ -41,7 +41,6 @@ jobs:
           python -m nuitka `
             --standalone `
             --onefile `
-            --django-settings-module=backend.settings `
             --include-data-dir=frontend/dist=frontend/dist `
             --include-data-dir=activator=activator `
             --include-package=django `
