@@ -37,6 +37,7 @@ jobs:
           pip install -r backend/requirements.txt
 
       - name: Compile Executable with Nuitka
+        run: |
           python -m nuitka `
             --standalone `
             --onefile `
