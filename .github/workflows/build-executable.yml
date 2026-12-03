@@ -41,17 +41,23 @@ jobs:
           python -m nuitka `
             --standalone `
             --onefile `
-            --enable-plugin=django `
+            --include-data-dir=build=build `
+            --include-package=django `
+            --include-package-data=django `
+            --include-package=rest_framework `
+            --include-package-data=rest_framework `
+            --include-package=rest_framework_simplejwt `
+            --include-package=whitenoise `
+            --include-package=api `
             --django-settings-module=backend.settings `
             --include-data-dir=frontend/dist=frontend/dist `
             --include-data-dir=activator=activator `
-            --include-package=api `
-            --include-package=backend `
+            --include-module=sqlite3 `
             --windows-console-mode=force `
             --assume-yes-for-downloads `
             --output-dir=build_output `
             --output-filename=zemen-pos.exe `
-            run.py
+            backend/run.py
 
       - name: Upload Standalone Executable Artifact
         uses: actions/upload-artifact@v4
