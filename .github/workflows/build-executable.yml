@@ -49,7 +49,6 @@ jobs:
             --include-package=rest_framework_simplejwt `
             --include-package=whitenoise `
             --include-package=api `
-            --django-settings-module=backend.settings `
             --include-data-dir=frontend/dist=frontend/dist `
             --include-data-dir=activator=activator `
             --include-module=sqlite3 `
