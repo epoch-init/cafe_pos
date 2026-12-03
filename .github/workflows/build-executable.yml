@@ -1,0 +1,65 @@
+name: Build Standalone Executable with Nuitka
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    name: Compile Windows Executable
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build React Production Bundle
+        working-directory: ./frontend
+        run: |
+          npm ci || npm install
+          npm run build
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install Python Dependencies & Nuitka
+        run: |
+          python -m pip install --upgrade pip setuptools wheel
+          pip install -r requirements.txt
+
+      - name: Run Backend Pytest Suite
+        run: |
+          pytest -v
+
+      - name: Compile Executable with Nuitka
+        run: |
+          python -m nuitka `
+            --standalone `
+            --onefile `
+            --enable-plugin=django `
+            --django-settings-module=backend.settings `
+            --include-data-dir=frontend/dist=frontend/dist `
+            --include-data-dir=activator=activator `
+            --include-package=api `
+            --include-package=backend `
+            --windows-console-mode=force `
+            --assume-yes-for-downloads `
+            --output-dir=build_output `
+            --output-filename=zemen-pos.exe `
+            run.py
+
+      - name: Upload Standalone Executable Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zemen-pos-windows-x64
+          path: build_output/zemen-pos.exe
+          retention-days: 30
