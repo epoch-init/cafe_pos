@@ -25,11 +25,9 @@ class TestNuitkaSettingsSuite:
         media_path = Path(settings.MEDIA_ROOT)
         db_file = getattr(settings, 'DATABASE_FILE', None)
 
-        # In production/runtime, the default DB file is DATABASE_FILE anchored in PERSISTENT_DIR
         if db_file:
             assert db_file == persistent_dir / 'db.sqlite3'
 
-        # Also verify that during tests, the test DB is properly isolated in-memory or points to persistent_dir
         current_db_name = str(settings.DATABASES['default']['NAME'])
         assert 'memory' in current_db_name or Path(current_db_name).parent == persistent_dir
 
@@ -54,15 +52,19 @@ class TestNuitkaSettingsSuite:
         2. Media endpoint serves files from MEDIA_ROOT.
         3. Non-existent frontend routes resolve via the SPA catch-all without 500 crashes.
         """
-        # API route must take precedence
         res_api = client.get('/api/setup/status/')
         assert res_api.status_code == 200
         assert 'is_setup_completed' in res_api.data
 
-        # Non-existent static media file returns 404 (handled by serve view, not 500)
         res_media = client.get('/media/non_existent_image.png')
         assert res_media.status_code == 404
 
-        # Non-API route hitting SPA catch-all returns 404 when unbuilt without crashing
         res_spa = client.get('/tables/some-unbuilt-route')
         assert res_spa.status_code == 404
+
+    def test_standalone_runner_entrypoint(self):
+        """Verifies that run.py standalone launcher is properly structured and configured."""
+        import run
+        assert hasattr(run, 'main')
+        assert hasattr(run, 'launch_browser')
+        assert os.environ.get('DJANGO_SETTINGS_MODULE') == 'backend.settings'
