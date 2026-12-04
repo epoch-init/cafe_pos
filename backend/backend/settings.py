@@ -57,21 +57,10 @@ INSTALLED_APPS = [
     'api',
 ]
 
-# Check if whitenoise is available in the environment (common for standalone builds)
-try:
-    import whitenoise
-    HAS_WHITENOISE = True
-    INSTALLED_APPS.append('whitenoise.runserver_nostatic')
-except ImportError:
-    HAS_WHITENOISE = False
-
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',  # MUST be at the top
     'django.middleware.security.SecurityMiddleware',
 ]
-
-if HAS_WHITENOISE:
-    MIDDLEWARE.append('whitenoise.middleware.WhiteNoiseMiddleware')
 
 MIDDLEWARE.extend([
     'django.contrib.sessions.middleware.SessionMiddleware',
