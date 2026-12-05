@@ -2,12 +2,12 @@ name: Build Standalone Executable with Nuitka
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [main, master]
   workflow_dispatch:
 
 jobs:
   build-windows:
-    name: Compile Windows Executable
+    name: Compile Windows Executable & Installer
     runs-on: windows-latest
 
     steps:
@@ -23,21 +23,27 @@ jobs:
         working-directory: ./frontend
         run: |
           npm install --legacy-peer-deps --no-audit --no-fund
+          npm install react-is --legacy-peer-deps --no-audit --no-fund
           npm run build
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
-          cache: 'pip'
+          python-version: "3.11"
+          cache: "pip"
 
       - name: Install Python Dependencies & Nuitka
         run: |
           python -m pip install --upgrade pip setuptools wheel
-          pip install -r backend/requirements.txt
+          pip install -r requirements.txt
 
       - name: Compile Executable with Nuitka
         run: |
+          $ICON_ARG = @()
+          if (Test-Path "frontend/dist/favicon.ico") {
+              $ICON_ARG = @("--windows-icon-from-ico=frontend/dist/favicon.ico")
+          }
+
           python -m nuitka `
             --standalone `
             --onefile `
@@ -59,11 +65,27 @@ jobs:
             --assume-yes-for-downloads `
             --output-dir=build_output `
             --output-filename=zemen-pos.exe `
-            backend/run.py
+            $ICON_ARG `
+            run.py
 
-      - name: Upload Standalone Executable Artifact
+      - name: Install Inno Setup
+        run: |
+          choco install innosetup --no-progress
+
+      - name: Build Windows Installer with Inno Setup
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer/setup.iss
+
+      - name: Upload Standalone Executable
         uses: actions/upload-artifact@v4
         with:
-          name: zemen-pos-windows-x64
+          name: zemen-pos-standalone-exe
           path: build_output/zemen-pos.exe
+          retention-days: 30
+
+      - name: Upload Inno Setup Windows Installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZemenPOS-Windows-Installer
+          path: installer_output/ZemenPOS-Setup.exe
           retention-days: 30

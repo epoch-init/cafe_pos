@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 from django.conf import settings
 from rest_framework.test import APIClient
+from backend.settings import get_persistent_dir
 
 @pytest.fixture
 def client():
@@ -34,6 +35,20 @@ class TestNuitkaSettingsSuite:
         assert media_path == persistent_dir / 'media'
         assert media_path.exists()
 
+    def test_nuitka_onefile_binary_env_resolves_exe_directory(self, monkeypatch, tmp_path):
+        """Verifies that NUITKA_ONEFILE_BINARY forces persistent storage next to the .exe file."""
+        fake_exe = tmp_path / "app_folder" / "zemen-pos.exe"
+        fake_exe.parent.mkdir(parents=True, exist_ok=True)
+        fake_exe.touch()
+
+        monkeypatch.setenv("NUITKA_ONEFILE_BINARY", str(fake_exe))
+        monkeypatch.delenv("ZEMEN_POS_BASE_DIR", raising=False)
+        monkeypatch.delenv("LODI_POS_BASE_DIR", raising=False)
+        monkeypatch.delenv("INVENTOR_IO_BASE_DIR", raising=False)
+
+        resolved_dir = get_persistent_dir()
+        assert resolved_dir == fake_exe.parent
+
     def test_timezone_configuration_is_valid(self):
         """Ensures TIME_ZONE resolves to an active operational timezone without crashing."""
         assert settings.TIME_ZONE in ['Africa/Asmara', 'Africa/Nairobi', 'UTC']
@@ -45,13 +60,20 @@ class TestNuitkaSettingsSuite:
         assert 'rest_framework_simplejwt.authentication.JWTAuthentication' in auth_classes
         assert 'rest_framework.authentication.SessionAuthentication' in auth_classes
 
+    def test_installed_apps_and_middleware_have_no_missing_dependencies(self):
+        """Ensures all apps and middleware in settings resolve without ModuleNotFoundError."""
+        from django.apps import apps
+        from django.utils.module_loading import import_string
+
+        for app in settings.INSTALLED_APPS:
+            assert apps.is_installed(app) or app.startswith('django.')
+
+        for middleware_path in settings.MIDDLEWARE:
+            middleware_cls = import_string(middleware_path)
+            assert middleware_cls is not None
+
     def test_media_and_spa_catch_all_routes_configured(self, client):
-        """
-        Verifies that:
-        1. API endpoints take precedence over the SPA catch-all.
-        2. Media endpoint serves files from MEDIA_ROOT.
-        3. Non-existent frontend routes resolve via the SPA catch-all without 500 crashes.
-        """
+        """Verifies route precedence and confirms API and media endpoints resolve cleanly."""
         res_api = client.get('/api/setup/status/')
         assert res_api.status_code == 200
         assert 'is_setup_completed' in res_api.data

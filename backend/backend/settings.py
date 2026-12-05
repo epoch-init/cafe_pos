@@ -13,20 +13,39 @@ from datetime import timedelta
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # --- BULLETPROOF STORAGE FIX FOR NUITKA COMPILED BINARIES ---
-# When running as a frozen executable (sys.frozen), store data next to the .exe,
-# or in the location defined by ZEMEN_POS_BASE_DIR, so data survives temp folder cleanup.
-persistent_env = os.environ.get('ZEMEN_POS_BASE_DIR', os.environ.get('LODI_POS_BASE_DIR', os.environ.get('INVENTOR_IO_BASE_DIR')))
-if persistent_env:
-    PERSISTENT_DIR = Path(persistent_env)
-else:
-    if getattr(sys, 'frozen', False):
-        PERSISTENT_DIR = Path(sys.executable).resolve().parent
-    else:
-        PERSISTENT_DIR = BASE_DIR
+# In Nuitka --onefile mode, the binary unpacks code to a temp folder, but sets
+# NUITKA_ONEFILE_BINARY to the actual persistent .exe location. We anchor storage
+# in the folder containing the executable so db.sqlite3 is never lost on exit.
+def get_persistent_dir():
+    # 1. Environment variable override
+    env_dir = os.environ.get('ZEMEN_POS_BASE_DIR') or os.environ.get('LODI_POS_BASE_DIR') or os.environ.get('INVENTOR_IO_BASE_DIR')
+    if env_dir:
+        return Path(env_dir).resolve()
 
+    # 2. Nuitka onefile executable path
+    nuitka_binary = os.environ.get('NUITKA_ONEFILE_BINARY')
+    if nuitka_binary:
+        return Path(nuitka_binary).resolve().parent
+
+    # 3. Invoked binary argument on Windows
+    if sys.argv and sys.argv[0]:
+        argv_p = Path(sys.argv[0]).resolve()
+        if argv_p.is_file() and argv_p.suffix.lower() in ('.exe', '.bin'):
+            return argv_p.parent
+
+    # 4. Standard frozen executable
+    if getattr(sys, 'frozen', False):
+        exe_p = Path(sys.executable).resolve()
+        if 'temp' not in str(exe_p).lower() and 'tmp' not in str(exe_p).lower():
+            return exe_p.parent
+
+    # 5. Fallback in development
+    return BASE_DIR
+
+PERSISTENT_DIR = get_persistent_dir()
 os.makedirs(PERSISTENT_DIR, exist_ok=True)
 
-# Persistent Database File Path
+# Persistent Database File Path (Placed right next to zemen-pos.exe)
 DATABASE_FILE = PERSISTENT_DIR / 'db.sqlite3'
 
 # SECURITY WARNING: keep the secret key used in production secret!
@@ -60,16 +79,13 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',  # MUST be at the top
     'django.middleware.security.SecurityMiddleware',
-]
-
-MIDDLEWARE.extend([
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-])
+]
 
 ROOT_URLCONF = 'backend.urls'
 
@@ -150,7 +166,7 @@ STATICFILES_DIRS = [
     ] if os.path.isdir(d)
 ]
 
-# Media files: Stored in PERSISTENT_DIR/media so product images survive restarts
+# Media files: Stored in PERSISTENT_DIR/media next to executable
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(PERSISTENT_DIR, 'media')
 os.makedirs(MEDIA_ROOT, exist_ok=True)

@@ -10,7 +10,17 @@ import webbrowser
 import threading
 from pathlib import Path
 
-# Ensure Django settings are configured
+# --- LOCATE PERSISTENT EXECUTABLE DIRECTORY ---
+# Nuitka onefile extracts code to a temp directory, but sets NUITKA_ONEFILE_BINARY
+# to the true location of the .exe file. We anchor ZEMEN_POS_BASE_DIR next to the .exe.
+if 'NUITKA_ONEFILE_BINARY' in os.environ:
+    APP_DIR = Path(os.environ['NUITKA_ONEFILE_BINARY']).resolve().parent
+elif sys.argv and sys.argv[0] and Path(sys.argv[0]).suffix.lower() in ('.exe', '.bin'):
+    APP_DIR = Path(sys.argv[0]).resolve().parent
+else:
+    APP_DIR = Path(__file__).resolve().parent
+
+os.environ['ZEMEN_POS_BASE_DIR'] = str(APP_DIR)
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'backend.settings')
 
 def launch_browser(url):
@@ -30,6 +40,7 @@ def main():
     print("==================================================")
     print("      🍸 ZEMEN POS — STANDALONE DESKTOP RUNNER    ")
     print("==================================================")
+    print(f"[*] Persistent Data Directory: {APP_DIR}")
 
     # 1. Automatically apply database migrations on launch
     print("[1/3] Verifying and migrating database...")
