@@ -41,7 +41,7 @@ jobs:
         run: |
           $ICON_ARG = @()
           if (Test-Path "frontend/dist/favicon.ico") {
-              $ICON_ARG = @("--windows-icon-from-ico=frontend/dist/favicon.ico")
+              $ICON_ARG = @("--windows-icon-from-ico=frontend/dist/icon.png")
           }
 
           python -m nuitka `
