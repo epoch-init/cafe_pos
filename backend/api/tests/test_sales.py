@@ -101,6 +101,48 @@ def test_successful_checkout(api_client, setup_pos_data):
     assert product.stock_quantity == 98.00
 
 @pytest.mark.django_db
+def test_sale_receipt_line_items_integrity(api_client, setup_pos_data):
+    """
+    Verifies that checkout returns exact item quantities, prices,
+    and line subtotals required for dynamic receipt layout rendering.
+    """
+    user = setup_pos_data['admin']
+    beer = setup_pos_data['product']
+    burger = setup_pos_data['burger']
+    api_client.force_authenticate(user=user)
+
+    payload = {
+        "items": [
+            {"product_id": beer.id, "variant_id": 0, "name": beer.name, "receipt_name": beer.name, "qty": "3.00", "price": "50.00"},
+            {"product_id": burger.id, "variant_id": 0, "name": burger.name, "receipt_name": burger.name, "qty": "2.00", "price": "150.00"}
+        ],
+        "table_id": None,
+        "payment_method": "cash"
+    }
+
+    response = api_client.post('/api/pos/checkout/', payload, format='json')
+    assert response.status_code == 200
+    
+    sale = Sale.objects.get(id=response.data['sale_id'])
+    items = list(sale.items.all().order_by('product_name'))
+    assert len(items) == 2
+
+    # Beer: 3 * 50 = 150
+    assert items[0].product_name == 'Asmara Beer'
+    assert items[0].qty == Decimal('3.00')
+    assert items[0].unit_price == Decimal('50.00')
+    assert items[0].subtotal == Decimal('150.00')
+
+    # Burger: 2 * 150 = 300
+    assert items[1].product_name == 'Burger'
+    assert items[1].qty == Decimal('2.00')
+    assert items[1].unit_price == Decimal('150.00')
+    assert items[1].subtotal == Decimal('300.00')
+
+    # Total must equal 450
+    assert sale.total == Decimal('450.00')
+
+@pytest.mark.django_db
 def test_multi_kitchen_checkout_creates_isolated_tickets(api_client, setup_pos_data):
     """
     Verifies that ordering items assigned to different kitchens produces
@@ -127,7 +169,6 @@ def test_multi_kitchen_checkout_creates_isolated_tickets(api_client, setup_pos_d
     assert response.status_code == 200
     k_tickets = response.data['kitchen_tickets']
 
-    # Exactly 2 station tickets created: Main Bar & Grill Station
     assert len(k_tickets) == 2
 
     grill_ticket = next((k for k in k_tickets if k['kitchen_name'] == 'Grill Station'), None)

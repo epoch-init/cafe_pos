@@ -22,9 +22,13 @@ export function generateReceiptPdfBytes({
   const now = new Date();
   const dateStr = `${now.toLocaleDateString()} ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
 
-  const pageWidth = 226;
-  const itemHeight = items.length * 22;
-  const pageHeight = Math.max(340, 210 + itemHeight);
+  const pageWidth = 226; // 80mm in PostScript points
+  // Calculate exact vertical height to prevent excess blank page space
+  const headerHeight = 110;
+  const itemsHeight = items.length * 20;
+  const totalsHeight = 70;
+  const footerHeight = 45;
+  const pageHeight = Math.max(260, headerHeight + itemsHeight + totalsHeight + footerHeight);
 
   const leftMargin = 12;
   const rightMargin = 214;
@@ -54,7 +58,7 @@ export function generateReceiptPdfBytes({
     stream += `[2 2] 0 d 0.5 w ${leftMargin} ${y.toFixed(2)} m ${rightMargin} ${y.toFixed(2)} l S [] 0 d\n`;
   };
 
-  let curY = pageHeight - 20;
+  let curY = pageHeight - 18;
 
   writeCentered(venueName.toUpperCase(), curY, 'F2', 12);
   curY -= 13;
@@ -171,8 +175,10 @@ export function generateKitchenTicketPdfBytes({
   const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   const pageWidth = 226;
-  const itemHeight = items.length * 20;
-  const pageHeight = Math.max(260, 160 + itemHeight);
+  const headerHeight = 90;
+  const itemsHeight = items.length * 18;
+  const footerHeight = 35;
+  const pageHeight = Math.max(180, headerHeight + itemsHeight + footerHeight);
 
   const leftMargin = 12;
   const rightMargin = 214;
@@ -195,7 +201,7 @@ export function generateKitchenTicketPdfBytes({
     stream += `${lineWidth} w ${leftMargin} ${y.toFixed(2)} m ${rightMargin} ${y.toFixed(2)} l S\n`;
   };
 
-  let curY = pageHeight - 20;
+  let curY = pageHeight - 18;
 
   writeCentered(`*** ${stationName.toUpperCase()} ***`, curY, 'F2', 12);
   curY -= 12;

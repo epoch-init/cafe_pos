@@ -1,8 +1,9 @@
 /**
  * Standalone receipt printing & unique naming engine.
- * Attaches receipt HTML directly to document.body, dynamically formats
- * document.title so browser's "Save as PDF" uses a clean, collision-free filename,
- * and launches the native print/PDF dialog.
+ * Dynamically measures content height in pixels, converts to millimeters,
+ * and sets an exact `@page { size: 80mm <measured_height>mm }` rule.
+ * This forces Chrome, Edge, and Safari to size the print sheet/PDF to the
+ * exact content height rather than falling back to A4 or Letter.
  */
 
 export function getUniqueFileTimestamp() {
@@ -25,9 +26,10 @@ export function printReceipt(title, htmlContent) {
   iframe.style.position = 'fixed';
   iframe.style.right = '0';
   iframe.style.bottom = '0';
-  iframe.style.width = '0';
-  iframe.style.height = '0';
+  iframe.style.width = '80mm';
+  iframe.style.height = '600px';
   iframe.style.border = 'none';
+  iframe.style.visibility = 'hidden';
   document.body.appendChild(iframe);
 
   const cleanTitle = (title || 'Receipt').replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -40,9 +42,9 @@ export function printReceipt(title, htmlContent) {
       <head>
         <meta charset="UTF-8">
         <title>${cleanTitle}</title>
-        <style>
+        <style id="page-style">
           @page {
-            size: 80mm auto;
+            size: 80mm 200mm;
             margin: 0;
           }
           html, body {
@@ -52,6 +54,7 @@ export function printReceipt(title, htmlContent) {
             color: #000000;
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
             box-sizing: border-box;
+            width: 76mm;
           }
           * {
             box-sizing: border-box;
@@ -61,19 +64,56 @@ export function printReceipt(title, htmlContent) {
         </style>
       </head>
       <body>
-        ${htmlContent}
+        <div id="receipt-container" style="width: 76mm; max-width: 76mm; margin: 0 auto; padding: 2mm 0;">
+          ${htmlContent}
+        </div>
       </body>
     </html>
   `);
   doc.close();
 
   setTimeout(() => {
-    iframe.contentWindow.focus();
-    iframe.contentWindow.print();
-    setTimeout(() => {
-      if (document.body.contains(iframe)) {
-        document.body.removeChild(iframe);
+    try {
+      const container = doc.getElementById('receipt-container');
+      const scrollHeightPx = container ? container.scrollHeight : doc.body.scrollHeight;
+
+      // Convert measured pixel height to millimeters (1px ≈ 0.264583 mm at 96 DPI)
+      // Add 6mm buffer for thermal cutter margin and bottom tear line
+      const heightMm = Math.max(45, Math.ceil(scrollHeightPx * 0.264583) + 6);
+
+      const styleEl = doc.getElementById('page-style');
+      if (styleEl) {
+        styleEl.innerHTML = `
+          @page {
+            size: 80mm ${heightMm}mm !important;
+            margin: 0 !important;
+          }
+          html, body {
+            margin: 0 !important;
+            padding: 0 !important;
+            width: 76mm !important;
+            background: #ffffff !important;
+            color: #000000 !important;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+          }
+          * {
+            box-sizing: border-box !important;
+            color: #000000 !important;
+            background: transparent !important;
+          }
+        `;
       }
-    }, 2500);
+
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+    } catch (e) {
+      window.print();
+    } finally {
+      setTimeout(() => {
+        if (document.body.contains(iframe)) {
+          document.body.removeChild(iframe);
+        }
+      }, 2500);
+    }
   }, 250);
 }

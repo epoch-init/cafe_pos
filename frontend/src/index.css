@@ -172,7 +172,7 @@
   }
 
   @page {
-    size: 80mm auto !important;
+    size: 80mm 200mm;
     margin: 0 !important;
   }
 
