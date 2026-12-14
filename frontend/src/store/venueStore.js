@@ -4,6 +4,7 @@ import api from '../lib/axios';
 const useVenueStore = create((set) => ({
   venueName: 'Zemen POS',
   footerText: 'Thank you for dining with us!',
+  loginBackground: null,
   isSetupCompleted: true, // Default to true while checking to prevent layout flash
   isCheckingSetup: true,
 
@@ -14,6 +15,7 @@ const useVenueStore = create((set) => ({
         isSetupCompleted: res.data.is_setup_completed,
         venueName: res.data.venue_name || 'Zemen POS',
         footerText: res.data.footer_text || 'Thank you for dining with us!',
+        loginBackground: res.data.login_background || null,
         isCheckingSetup: false
       });
       return res.data;
@@ -23,12 +25,13 @@ const useVenueStore = create((set) => ({
     }
   },
 
-  setVenueDetails: (venueName, footerText) => {
-    set({
-      venueName,
-      footerText,
+  setVenueDetails: (venueName, footerText, loginBackground = null) => {
+    set((state) => ({
+      venueName: venueName || state.venueName,
+      footerText: footerText || state.footerText,
+      loginBackground: loginBackground !== undefined ? loginBackground : state.loginBackground,
       isSetupCompleted: true
-    });
+    }));
   }
 }));
 

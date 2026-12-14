@@ -39,6 +39,7 @@ export default function Login() {
   const login = useAuthStore((state) => state.login);
   const { theme, toggleTheme, initTheme } = useThemeStore();
   const venueName = useVenueStore((state) => state.venueName);
+  const loginBackground = useVenueStore((state) => state.loginBackground);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -184,20 +185,23 @@ export default function Login() {
 
   const isDark = theme === 'dark';
 
+  // Resolves custom uploaded background image with fallback to default wallpaper
+  const activeBg = loginBackground || '/background.jpg';
+
   return (
     <div className={`relative h-[100dvh] w-screen overflow-hidden flex flex-col items-center justify-between p-3 sm:p-6 md:p-8 select-none transition-colors duration-300 ${isDark ? 'bg-[#090807] text-stone-100' : 'bg-slate-100 text-stone-800'}`}>
 
-      {/* Background Image Layer */}
+      {/* Dynamic Background Image Layer */}
       <div
         className="absolute inset-0 bg-cover bg-center transition-all duration-700 pointer-events-none scale-105"
-        style={{ backgroundImage: `url('/background.jpg')` }}
+        style={{ backgroundImage: `url('${activeBg}')` }}
       />
 
       {/* Dimming Overlay to prevent glare */}
       <div
         className={`absolute inset-0 pointer-events-none transition-colors duration-500 ${isDark
-            ? 'bg-gradient-to-b from-black/85 via-black/75 to-black/90 backdrop-blur-[1px]'
-            : 'bg-gradient-to-b from-slate-950/70 via-slate-900/60 to-slate-950/75 backdrop-blur-[1px]'
+          ? 'bg-gradient-to-b from-black/85 via-black/75 to-black/90 backdrop-blur-[1px]'
+          : 'bg-gradient-to-b from-slate-950/70 via-slate-900/60 to-slate-950/75 backdrop-blur-[1px]'
           }`}
       />
 
@@ -287,10 +291,10 @@ export default function Login() {
                     key={tab.id}
                     onClick={() => setSelectedRole(tab.id)}
                     className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-mono font-bold whitespace-nowrap transition-all duration-200 active:scale-95 border ${isActive
-                        ? 'bg-brand-orange text-white border-brand-orange shadow-md shadow-brand-orange/20'
-                        : isDark
-                          ? 'bg-white/[0.03] text-stone-400 border-white/5 hover:bg-white/[0.08]'
-                          : 'bg-slate-100 text-stone-600 border-slate-200 hover:bg-slate-200'
+                      ? 'bg-brand-orange text-white border-brand-orange shadow-md shadow-brand-orange/20'
+                      : isDark
+                        ? 'bg-white/[0.03] text-stone-400 border-white/5 hover:bg-white/[0.08]'
+                        : 'bg-slate-100 text-stone-600 border-slate-200 hover:bg-slate-200'
                       }`}
                   >
                     <TabIcon size={13} />
@@ -313,8 +317,8 @@ export default function Login() {
                     setPin('');
                   }}
                   className={`p-4 sm:p-5 rounded-2xl flex flex-col items-center justify-center text-center cursor-pointer select-none relative overflow-hidden border transition-all duration-200 active:scale-95 ${isDark
-                      ? 'vault-card hover:border-brand-orange/60'
-                      : 'bg-slate-50/90 border-slate-200/90 hover:bg-orange-50/60 hover:border-brand-orange/60 shadow-sm'
+                    ? 'vault-card hover:border-brand-orange/60'
+                    : 'bg-slate-50/90 border-slate-200/90 hover:bg-orange-50/60 hover:border-brand-orange/60 shadow-sm'
                     }`}
                 >
                   <div className="absolute top-2.5 right-2.5 flex items-center gap-1">
@@ -322,8 +326,8 @@ export default function Login() {
                   </div>
 
                   <div className={`w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center text-base sm:text-lg font-mono font-bold mb-3 shadow-md transition-all ${isDark
-                      ? 'bg-gradient-to-b from-stone-800 to-stone-950 border border-white/10 text-amber-200'
-                      : 'bg-gradient-to-b from-white to-slate-100 border border-slate-200 text-brand-orange'
+                    ? 'bg-gradient-to-b from-stone-800 to-stone-950 border border-white/10 text-amber-200'
+                    : 'bg-gradient-to-b from-white to-slate-100 border border-slate-200 text-brand-orange'
                     }`}>
                     {getInitials(u.username)}
                   </div>
@@ -374,8 +378,8 @@ export default function Login() {
 
             <div className="flex flex-col items-center text-center mb-5 mt-1">
               <div className={`w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center text-xl sm:text-2xl font-mono font-bold mb-2.5 shadow-md border ${isDark
-                  ? 'bg-gradient-to-b from-amber-600/30 to-stone-950 border-amber-500/50 text-amber-200'
-                  : 'bg-gradient-to-b from-brand-orange-light to-white border-brand-orange/40 text-brand-orange'
+                ? 'bg-gradient-to-b from-amber-600/30 to-stone-950 border-amber-500/50 text-amber-200'
+                : 'bg-gradient-to-b from-brand-orange-light to-white border-brand-orange/40 text-brand-orange'
                 }`}>
                 {getInitials(selectedUser.username)}
               </div>
@@ -393,10 +397,10 @@ export default function Login() {
                   <div
                     key={i}
                     className={`rounded-full transition-all duration-200 ${filled
-                        ? 'w-4 h-4 bg-brand-orange border-2 border-amber-300 shadow-[0_0_15px_#f97316] scale-110'
-                        : isDark
-                          ? 'w-3 h-3 bg-stone-900 border border-white/15'
-                          : 'w-3 h-3 bg-slate-200 border border-slate-300'
+                      ? 'w-4 h-4 bg-brand-orange border-2 border-amber-300 shadow-[0_0_15px_#f97316] scale-110'
+                      : isDark
+                        ? 'w-3 h-3 bg-stone-900 border border-white/15'
+                        : 'w-3 h-3 bg-slate-200 border border-slate-300'
                       }`}
                   />
                 );
@@ -415,12 +419,12 @@ export default function Login() {
                     type="button"
                     onClick={() => handleKeyClick(key)}
                     className={`h-14 sm:h-16 rounded-2xl font-mono font-bold text-xl sm:text-2xl transition-all duration-100 active:scale-90 flex items-center justify-center select-none shadow-sm border ${isClear
-                        ? 'bg-rose-500/10 border-rose-500/30 text-rose-500 hover:bg-rose-500/20'
-                        : isBack
-                          ? isDark ? 'bg-stone-900/60 border-white/10 text-stone-400 hover:bg-stone-800' : 'bg-slate-100 border-slate-200 text-stone-500 hover:bg-slate-200'
-                          : isDark
-                            ? 'bg-white/[0.04] border-white/10 text-stone-100 hover:border-brand-orange/50 hover:bg-brand-orange/10'
-                            : 'bg-slate-50 border-slate-200 text-stone-800 hover:border-brand-orange hover:bg-amber-50'
+                      ? 'bg-rose-500/10 border-rose-500/30 text-rose-500 hover:bg-rose-500/20'
+                      : isBack
+                        ? isDark ? 'bg-stone-900/60 border-white/10 text-stone-400 hover:bg-stone-800' : 'bg-slate-100 border-slate-200 text-stone-500 hover:bg-slate-200'
+                        : isDark
+                          ? 'bg-white/[0.04] border-white/10 text-stone-100 hover:border-brand-orange/50 hover:bg-brand-orange/10'
+                          : 'bg-slate-50 border-slate-200 text-stone-800 hover:border-brand-orange hover:bg-amber-50'
                       }`}
                   >
                     {isClear ? <span className="text-xs sm:text-sm font-sans font-bold">CLR</span> : isBack ? <Delete size={20} /> : key}

@@ -323,4 +323,4 @@ class LogAdmin(admin.ModelAdmin):
 
 @admin.register(Setting)
 class SettingAdmin(admin.ModelAdmin):
-    list_display = ('venue_name', 'is_setup_completed', 'footer_text')
+    list_display = ('venue_name', 'is_setup_completed', 'footer_text', 'login_background')

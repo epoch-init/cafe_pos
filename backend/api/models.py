@@ -20,6 +20,7 @@ class User(AbstractUser):
 class Setting(models.Model):
     venue_name = models.CharField(max_length=255, default='Zemen Lounge')
     logo = models.ImageField(upload_to='settings/', blank=True, null=True)
+    login_background = models.ImageField(upload_to='settings/', blank=True, null=True)
     footer_text = models.TextField(default="Thank you for dining with us!")
     is_setup_completed = models.BooleanField(default=False)
     

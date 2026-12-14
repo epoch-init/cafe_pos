@@ -20,9 +20,10 @@ router.register(r'tables', views.TableViewSet, basename='table')
 router.register(r'sales', views.SaleViewSet, basename='sale')
 
 urlpatterns = [
-    # System Setup / Onboarding
+    # System Setup / Onboarding & Super-Admin Configuration
     path('setup/status/', views.SetupStatusView.as_view(), name='setup-status'),
     path('setup/initialize/', views.SetupInitializeView.as_view(), name='setup-initialize'),
+    path('setup/settings/', views.VenueSettingView.as_view(), name='venue-settings'),
 
     # DRM & Licensing Endpoints
     path('drm/status/', views.DRMStatusView.as_view(), name='drm-status'),

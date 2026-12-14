@@ -5,5 +5,5 @@ from .accounting import AccountingDayViewSet, ExpenseViewSet, ShiftScheduleViewS
 from .tables import TableViewSet
 from .sales import SaleViewSet, CheckoutAPIView, BilliardsCheckoutAPIView, VoidSaleAPIView, MyShiftSalesView
 from .reports import ReportDashboardView, ZReportView, BottleEquivalentView, StaffPerformanceView
-from .setup import SetupStatusView, SetupInitializeView
+from .setup import SetupStatusView, SetupInitializeView, VenueSettingView
 from .drm import DRMStatusView, DRMRefreshNonceView, DRMActivateView
