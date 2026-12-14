@@ -144,10 +144,13 @@ class Sale(models.Model):
     created_at = models.DateTimeField(default=timezone.now)
     is_paid = models.BooleanField(default=True)
     is_void = models.BooleanField(default=False)
+    void_reason = models.CharField(max_length=255, blank=True, null=True)
+    voided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='voided_sales')
+    voided_at = models.DateTimeField(blank=True, null=True)
     printed = models.BooleanField(default=False)
 
     def __str__(self):
-        return f"Sale #{self.id} - {self.total} Nfk"
+        return f"Sale #{self.id} - {self.total} Nfk {'(VOID)' if self.is_void else ''}"
 
 class SaleItem(models.Model):
     sale = models.ForeignKey(Sale, on_delete=models.CASCADE, related_name='items')

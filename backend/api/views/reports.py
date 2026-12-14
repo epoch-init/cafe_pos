@@ -27,7 +27,6 @@ class ReportDashboardView(APIView):
         total_orders = completed_sales.count()
         total_voided = voided_sales.aggregate(val=Sum('paid_amount'))['val'] or 0
 
-        # Revenue Trend
         sales_trend = (
             completed_sales.annotate(date=TruncDate('created_at'))
             .values('date')
@@ -36,7 +35,6 @@ class ReportDashboardView(APIView):
         )
         trend_data = [{"date": e['date'].strftime('%b %d'), "revenue": float(e['revenue']), "orders": e['orders']} for e in sales_trend]
 
-        # Top Products
         top_products = (
             SaleItem.objects.filter(sale__in=completed_sales)
             .values('product_name')
@@ -45,7 +43,6 @@ class ReportDashboardView(APIView):
         )
         product_data = [{"name": e['product_name'], "qty": float(e['total_qty']), "revenue": float(e['total_revenue'])} for e in top_products]
 
-        # Hourly Heatmap (Busiest Times)
         hourly_data = (
             completed_sales.annotate(hour=ExtractHour('created_at'))
             .values('hour')
@@ -73,7 +70,6 @@ class ZReportView(APIView):
         all_sales = Sale.objects.filter(accounting_day=shift)
         all_expenses = Expense.objects.filter(accounting_day=shift, voided=False)
 
-        # Build list of employees with activity during this shift
         staff_ids = all_sales.exclude(user__isnull=True).values_list('user_id', flat=True).distinct()
         employees_list = []
         if staff_ids:
@@ -111,7 +107,6 @@ class ZReportView(APIView):
 
         completed_sales = sales.filter(is_void=False)
 
-        # Itemized items sold breakdown
         items_sold_qs = (
             SaleItem.objects.filter(sale__in=completed_sales)
             .values('product_name', 'unit_price')
@@ -131,7 +126,6 @@ class ZReportView(APIView):
             for item in items_sold_qs
         ]
 
-        # Station/Category breakdown
         categories = (
             SaleItem.objects.filter(sale__in=completed_sales)
             .values(cat_name=F('product__category__name'))
@@ -139,6 +133,22 @@ class ZReportView(APIView):
             .order_by('-revenue')
         )
         cat_breakdown = [{"name": c['cat_name'] or "Services/Other", "revenue": float(c['revenue'])} for c in categories]
+
+        # Itemized Voided Orders list for Auditor Inspection
+        voided_sales_qs = sales.filter(is_void=True).select_related('user', 'table', 'voided_by').order_by('-created_at')
+        voided_orders_list = [
+            {
+                "id": v.id,
+                "created_at": v.created_at,
+                "server": v.user.username if v.user else "Unknown",
+                "destination": f"Table {v.table.name}" if v.table else "Walk-in",
+                "amount": float(v.total),
+                "reason": v.void_reason or "Unspecified Reason",
+                "voided_by": v.voided_by.username if v.voided_by else "Self",
+                "voided_at": v.voided_at
+            }
+            for v in voided_sales_qs
+        ]
 
         return Response({
             "shift_id": shift.id,
@@ -161,7 +171,8 @@ class ZReportView(APIView):
                 "expected_drawer": float(expected_drawer)
             },
             "items_sold": items_sold,
-            "category_breakdown": cat_breakdown
+            "category_breakdown": cat_breakdown,
+            "voided_orders": voided_orders_list
         })
 
 class BottleEquivalentView(APIView):

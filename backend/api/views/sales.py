@@ -3,7 +3,9 @@ from rest_framework.response import Response
 from django.db import transaction
 from django.db.models import Sum
 from django.shortcuts import get_object_or_404
-from api.models import Sale, SaleItem, Product, ProductVariant, Table, TableOrder, AccountingDay, Kitchen
+from django.utils import timezone
+from decimal import Decimal
+from api.models import Sale, SaleItem, Product, ProductVariant, Table, TableOrder, AccountingDay, Kitchen, Log
 from api.serializers.sales import SaleSerializer, CheckoutInputSerializer, BilliardsCheckoutSerializer
 from api.permissions import IsCashierOrAdmin, IsSuperAdminUser
 from api.services.shift_service import get_current_active_shift
@@ -188,23 +190,79 @@ class BilliardsCheckoutAPIView(views.APIView):
         return Response({"status": "success", "sale_id": sale.id})
 
 class VoidSaleAPIView(views.APIView):
-    permission_classes = [IsSuperAdminUser]
+    """
+    Direct Void Execution (Option B):
+    - Restores inventory stock immediately.
+    - If associated with an open table tab, decrements table balance and resets table if empty.
+    - Records reason, voided_by, and voided_at for the auditor's end-of-day checklist.
+    """
+    permission_classes = [IsCashierOrAdmin]
 
     @transaction.atomic
     def post(self, request):
         sale_id = request.data.get('sale_id')
-        sale = get_object_or_404(Sale, id=sale_id, is_void=False)
+        reason = request.data.get('reason', '').strip() or "Customer Cancellation / Order Error"
         
+        sale = get_object_or_404(Sale, id=sale_id)
+        if sale.is_void:
+            return Response({"error": "Order has already been voided."}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Waitstaff can only void their own orders; Managers/Admins can void any order
+        user = request.user
+        is_owner = (sale.user_id == user.id)
+        is_manager = (user.is_superuser or user.role in ['superadmin', 'admin', 'manager'])
+        if not is_owner and not is_manager:
+            return Response({"error": "Permission Denied: You can only void your own orders."}, status=status.HTTP_403_FORBIDDEN)
+
+        # 1. Restore exact deducted inventory stock
         for item in sale.items.all():
             if item.product:
                 product = Product.objects.select_for_update().get(id=item.product.id)
                 product.stock_quantity += item.stock_deducted
                 product.save()
 
+        # 2. Adjust dining floor table balance if this was an open table tab
+        table_cleared = False
+        if sale.table:
+            table = Table.objects.select_for_update().get(id=sale.table.id)
+            # Close open table order associated with this sale
+            TableOrder.objects.filter(sale=sale, is_open=True).update(is_open=False)
+
+            # Reduce running balance
+            table.running_total = max(Decimal('0.00'), table.running_total - sale.total)
+            
+            # If table running total is zero or no active orders remain, free the table
+            active_orders_exist = table.orders.filter(is_open=True).exists()
+            if table.running_total <= Decimal('0.00') or not active_orders_exist:
+                table.status = 'free'
+                table.running_total = Decimal('0.00')
+                table.opener_user = None
+                table.active_order_id = None
+                table_cleared = True
+            table.save()
+
+        # 3. Mark sale as void with audit attribution
         sale.is_void = True
+        sale.void_reason = reason
+        sale.voided_by = user
+        sale.voided_at = timezone.now()
         sale.save()
 
-        return Response({"status": "success", "message": f"Sale #{sale.id} successfully voided and stock restored."})
+        # 4. Write audit log
+        Log.objects.create(
+            user=user,
+            action=f"VOID_ORDER_{sale.id}",
+            meta=f"Order #{sale.id} ({sale.total} Nfk) voided. Reason: {reason}. Table: {sale.table.name if sale.table else 'Walk-in'}."
+        )
+
+        return Response({
+            "status": "success",
+            "message": f"Order #{sale.id} voided successfully and stock restored.",
+            "sale_id": sale.id,
+            "is_void": True,
+            "void_reason": sale.void_reason,
+            "table_cleared": table_cleared
+        })
 
 class MyShiftSalesView(views.APIView):
     """
@@ -278,7 +336,7 @@ class MyShiftSalesView(views.APIView):
             for item in items_sold_qs
         ]
 
-        orders_qs = completed_sales.select_related('table').prefetch_related('items').order_by('-created_at')
+        orders_qs = user_sales.select_related('table').prefetch_related('items').order_by('-created_at')
         orders_data = [
             {
                 "id": sale.id,
@@ -287,6 +345,8 @@ class MyShiftSalesView(views.APIView):
                 "payment_method": sale.payment_method,
                 "total": float(sale.total),
                 "is_paid": sale.is_paid,
+                "is_void": sale.is_void,
+                "void_reason": sale.void_reason,
                 "items": [
                     {
                         "name": item.product_name,

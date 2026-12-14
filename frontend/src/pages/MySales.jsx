@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   CalendarDays, ChevronDown, DollarSign, ShoppingBag,
-  TrendingUp, Ban, Printer, Coffee, Utensils, Clock, User
+  TrendingUp, Ban, Printer, Coffee, Utensils, Clock, User, X, AlertTriangle
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
@@ -19,6 +19,12 @@ export default function MySales() {
   const [selectedShiftId, setSelectedShiftId] = useState('');
   const [salesData, setSalesData] = useState(null);
   const [loading, setLoading] = useState(false);
+
+  // Void Modal State
+  const [selectedOrderToVoid, setSelectedOrderToVoid] = useState(null);
+  const [voidReason, setVoidReason] = useState('Customer Cancelled / Left');
+  const [customReason, setCustomReason] = useState('');
+  const [voidLoading, setVoidLoading] = useState(false);
 
   useEffect(() => {
     fetchMySales(selectedShiftId);
@@ -38,6 +44,29 @@ export default function MySales() {
       toast.error('Failed to load your shift sales.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleConfirmVoid = async (e) => {
+    e.preventDefault();
+    if (!selectedOrderToVoid) return;
+
+    setVoidLoading(true);
+    const finalReason = voidReason === 'Other' ? (customReason.trim() || 'Unspecified Error') : voidReason;
+
+    try {
+      const res = await api.post('pos/void/', {
+        sale_id: selectedOrderToVoid.id,
+        reason: finalReason
+      });
+      toast.success(res.data.message || `Order #${selectedOrderToVoid.id} marked as void.`);
+      setSelectedOrderToVoid(null);
+      setCustomReason('');
+      fetchMySales(selectedShiftId);
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to void order.');
+    } finally {
+      setVoidLoading(false);
     }
   };
 
@@ -177,9 +206,9 @@ export default function MySales() {
                 <thead>
                   <tr className="bg-bg-main border-b border-border-light text-text-muted uppercase font-mono tracking-wider">
                     <th className="p-3.5 font-semibold">{t('item_name')}</th>
-                    <th className="p-3.5 font-semibold text-right">{t('unit_price')}</th>
-                    <th className="p-3.5 font-semibold text-right">{t('qty_sold')}</th>
-                    <th className="p-3.5 font-semibold text-right">{t('total_price')}</th>
+                    <th className="p-3.5 text-right">{t('unit_price')}</th>
+                    <th className="p-3.5 text-right">{t('qty_sold')}</th>
+                    <th className="p-3.5 text-right">{t('total_price')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-light font-mono">
@@ -206,23 +235,50 @@ export default function MySales() {
 
             <div className="overflow-y-auto flex-1 max-h-[420px] divide-y divide-border-light">
               {orders.map(order => (
-                <div key={order.id} className="p-4 hover:bg-gray-50/50 dark:hover:bg-stone-800/30 transition-colors">
+                <div key={order.id} className={`p-4 transition-colors ${order.is_void ? 'bg-rose-50/40 dark:bg-rose-950/20 opacity-75' : 'hover:bg-gray-50/50 dark:hover:bg-stone-800/30'}`}>
                   <div className="flex justify-between items-start mb-1.5">
                     <div className="flex items-center gap-2">
-                      <span className="font-bold text-text-main text-sm">Order #{order.id}</span>
+                      <span className={`font-bold text-sm ${order.is_void ? 'line-through text-rose-500' : 'text-text-main'}`}>
+                        Order #{order.id}
+                      </span>
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-bg-main border border-border-light text-text-muted">
                         {order.destination}
                       </span>
+                      {order.is_void && (
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-900 dark:text-rose-200">
+                          VOIDED
+                        </span>
+                      )}
                     </div>
-                    <span className="font-extrabold text-brand-orange font-mono text-sm">
-                      {Number(order?.total || 0).toFixed(2)} Nfk
-                    </span>
+
+                    <div className="flex items-center gap-3">
+                      <span className={`font-extrabold font-mono text-sm ${order.is_void ? 'line-through text-rose-500' : 'text-brand-orange'}`}>
+                        {Number(order?.total || 0).toFixed(2)} Nfk
+                      </span>
+
+                      {!order.is_void && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedOrderToVoid(order)}
+                          className="p-1 text-text-muted hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition-colors"
+                          title="Void this order"
+                        >
+                          <Ban size={15} />
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div className="flex justify-between items-center text-xs text-text-muted font-mono">
                     <span>{new Date(order.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                     <span className="capitalize">{order.payment_method} • {order.is_paid ? 'Paid' : 'Open Tab'}</span>
                   </div>
+
+                  {order.is_void && order.void_reason && (
+                    <div className="text-[11px] text-rose-600 dark:text-rose-400 mt-1 font-sans italic">
+                      Reason: {order.void_reason}
+                    </div>
+                  )}
 
                   <div className="flex flex-wrap gap-1.5 mt-2">
                     {order.items?.map((i, idx) => (
@@ -240,6 +296,89 @@ export default function MySales() {
 
       </div>
 
+      {/* Void Order Confirmation Modal */}
+      {selectedOrderToVoid && (
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-surface p-6 sm:p-8 rounded-[2.5rem] w-full max-w-md shadow-2xl border border-rose-500/30 scale-in-center relative">
+            <button
+              onClick={() => setSelectedOrderToVoid(null)}
+              className="absolute top-4 right-4 p-2 text-text-muted hover:text-text-main bg-bg-main rounded-full"
+            >
+              <X size={18} />
+            </button>
+
+            <div className="text-center mb-5">
+              <div className="w-14 h-14 bg-rose-500/10 text-rose-500 rounded-2xl flex items-center justify-center mx-auto mb-2 border border-rose-500/20">
+                <AlertTriangle size={26} />
+              </div>
+              <h2 className="text-xl font-bold text-text-main">Void Order #{selectedOrderToVoid.id}</h2>
+              <p className="text-xs text-text-muted mt-0.5">
+                Surrender the physical kitchen chit to the auditor at the end of your shift.
+              </p>
+            </div>
+
+            <form onSubmit={handleConfirmVoid} className="space-y-4">
+              <div className="p-3.5 bg-bg-main rounded-2xl border border-border-light text-xs font-mono flex justify-between items-center">
+                <span className="text-text-muted">Order Total to Cancel:</span>
+                <span className="font-extrabold text-rose-500 text-sm">{selectedOrderToVoid.total?.toFixed(2)} Nfk</span>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">
+                  Reason for Cancellation *
+                </label>
+                <select
+                  value={voidReason}
+                  onChange={(e) => setVoidReason(e.target.value)}
+                  className="w-full p-3 bg-bg-main border border-border-light rounded-xl font-bold text-xs text-text-main outline-none focus:border-brand-orange cursor-pointer"
+                >
+                  <option>Customer Cancelled / Left</option>
+                  <option>Wrong Order Punched</option>
+                  <option>Kitchen Out of Stock / Rejected</option>
+                  <option>Food / Drink Spilled or Defective</option>
+                  <option>Test Order / Training</option>
+                  <option value="Other">Other (Custom Reason)</option>
+                </select>
+              </div>
+
+              {voidReason === 'Other' && (
+                <div>
+                  <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">
+                    Custom Reason Note
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Briefly state the reason..."
+                    value={customReason}
+                    onChange={(e) => setCustomReason(e.target.value)}
+                    className="w-full p-3 bg-bg-main border border-border-light rounded-xl text-xs text-text-main font-semibold outline-none focus:border-brand-orange"
+                  />
+                </div>
+              )}
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedOrderToVoid(null)}
+                  className="flex-1 py-3 bg-gray-100 dark:bg-stone-800 text-text-muted rounded-xl font-bold text-xs hover:bg-gray-200 transition-colors"
+                >
+                  Keep Order
+                </button>
+                <button
+                  type="submit"
+                  disabled={voidLoading}
+                  className="flex-[2] py-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold text-xs shadow-md shadow-rose-600/30 transition-all active:scale-95 disabled:opacity-50"
+                >
+                  {voidLoading ? 'Canceling...' : 'Confirm Void & Cancel Order'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Hidden container for Server Cash-out Print/PDF */}
       <div id="cashout-printable-content" className="hidden">
         {salesData && (
           <div style={{ fontFamily: 'monospace', fontSize: '11px', width: '100%', maxWidth: '300px', margin: '0 auto', textAlign: 'center' }}>
