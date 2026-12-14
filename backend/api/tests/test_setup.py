@@ -32,6 +32,23 @@ class TestSetupSuite:
         assert res.data['venue_name'] == 'Zemen Lounge'
         assert 'login_background' in res.data
 
+    def test_setup_status_requires_both_flag_and_superuser(self, client):
+        """Ensures is_setup_completed evaluates to False if either the flag is false or no superuser exists."""
+        Setting.objects.all().delete()
+        User.objects.all().delete()
+
+        # Flag is True, but no superuser exists in DB
+        Setting.objects.create(is_setup_completed=True, venue_name='FlagOnly')
+        res_no_user = client.get('/api/setup/status/')
+        assert res_no_user.status_code == 200
+        assert res_no_user.data['is_setup_completed'] is False
+
+        # Add superuser: now both are satisfied
+        User.objects.create_superuser(username='super_admin', password='password123', role='superadmin')
+        res_ready = client.get('/api/setup/status/')
+        assert res_ready.status_code == 200
+        assert res_ready.data['is_setup_completed'] is True
+
     def test_setup_initialize_with_background_image(self, client):
         """Initializes custom venue name, background image, and super-admin."""
         Setting.objects.all().delete()

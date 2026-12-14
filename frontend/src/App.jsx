@@ -28,14 +28,18 @@ import Reports from './pages/admin/Reports';
 
 function ProtectedRoute({ children }) {
   const { token, isInitialized } = useAuthStore();
+  const { isSetupCompleted } = useVenueStore();
   if (!isInitialized) return null;
+  if (!isSetupCompleted) return <Navigate to="/onboarding" replace />;
   if (!token) return <Navigate to="/login" replace />;
   return children;
 }
 
 function AdminRoute({ children }) {
   const { user, token, isInitialized } = useAuthStore();
+  const { isSetupCompleted } = useVenueStore();
   if (!isInitialized) return null;
+  if (!isSetupCompleted) return <Navigate to="/onboarding" replace />;
   if (!token) return <Navigate to="/login" replace />;
 
   const canAccessAdmin = user?.role === 'superadmin' || user?.role === 'admin' || user?.role === 'manager' || user?.is_superuser === true;
@@ -55,24 +59,36 @@ export default function App() {
   }, [initializeAuth, fetchSetupStatus]);
 
   if (isCheckingSetup) {
-    return <div className="h-screen w-screen bg-[#090807] flex items-center justify-center text-brand-orange font-mono text-sm">INITIALIZING TERMINAL...</div>;
+    return (
+      <div className="h-screen w-screen bg-[#090807] flex items-center justify-center text-brand-orange font-mono text-sm">
+        INITIALIZING TERMINAL...
+      </div>
+    );
   }
 
+  // Pre-onboarding state: Every URL strictly redirects to /onboarding
+  if (!isSetupCompleted) {
+    return (
+      <BrowserRouter>
+        <Toaster position="top-right" />
+        <Routes>
+          <Route path="/onboarding" element={<Onboarding />} />
+          <Route path="*" element={<Navigate to="/onboarding" replace />} />
+        </Routes>
+      </BrowserRouter>
+    );
+  }
+
+  // Post-onboarding state: Full application routes enabled
   return (
     <BrowserRouter>
       <Toaster position="top-right" />
       <Routes>
-        {/* Onboarding Wizard */}
-        <Route
-          path="/onboarding"
-          element={!isSetupCompleted ? <Onboarding /> : <Navigate to="/login" replace />}
-        />
+        {/* Onboarding complete: lock out /onboarding and send to login */}
+        <Route path="/onboarding" element={<Navigate to="/login" replace />} />
 
         {/* Login Page */}
-        <Route
-          path="/login"
-          element={!isSetupCompleted ? <Navigate to="/onboarding" replace /> : <Login />}
-        />
+        <Route path="/login" element={<Login />} />
 
         {/* Authenticated POS & Floor App */}
         <Route
