@@ -15,7 +15,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # --- BULLETPROOF STORAGE FIX FOR NUITKA COMPILED BINARIES ---
 # In Nuitka --onefile mode, the binary unpacks code to a temp folder, but sets
 # NUITKA_ONEFILE_BINARY to the actual persistent .exe location. We anchor storage
-# in the folder containing the executable so db.sqlite3 is never lost on exit.
+# in the folder containing the executable so db.sqlite3 and media/ are never lost on exit.
 def get_persistent_dir():
     # 1. Environment variable override
     env_dir = os.environ.get('ZEMEN_POS_BASE_DIR') or os.environ.get('LODI_POS_BASE_DIR') or os.environ.get('INVENTOR_IO_BASE_DIR')
@@ -47,6 +47,15 @@ os.makedirs(PERSISTENT_DIR, exist_ok=True)
 
 # Persistent Database File Path (Placed right next to zemen-pos.exe)
 DATABASE_FILE = PERSISTENT_DIR / 'db.sqlite3'
+
+# Persistent Media Directory (Placed right next to zemen-pos.exe and db.sqlite3)
+MEDIA_DIR = PERSISTENT_DIR / 'media'
+MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+(MEDIA_DIR / 'products').mkdir(parents=True, exist_ok=True)
+(MEDIA_DIR / 'settings').mkdir(parents=True, exist_ok=True)
+
+MEDIA_URL = '/media/'
+MEDIA_ROOT = str(MEDIA_DIR)
 
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.environ.get(
@@ -165,11 +174,6 @@ STATICFILES_DIRS = [
         os.path.join(BASE_DIR, 'static'),
     ] if os.path.isdir(d)
 ]
-
-# Media files: Stored in PERSISTENT_DIR/media next to executable
-MEDIA_URL = '/media/'
-MEDIA_ROOT = os.path.join(PERSISTENT_DIR, 'media')
-os.makedirs(MEDIA_ROOT, exist_ok=True)
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 

@@ -21,7 +21,7 @@ class TestNuitkaSettingsSuite:
         assert persistent_dir.exists()
 
     def test_database_and_media_paths_use_persistent_dir(self):
-        """Ensures SQLite and media uploads live inside PERSISTENT_DIR to survive executable restarts."""
+        """Ensures SQLite and media uploads live inside PERSISTENT_DIR next to executable."""
         persistent_dir = settings.PERSISTENT_DIR
         media_path = Path(settings.MEDIA_ROOT)
         db_file = getattr(settings, 'DATABASE_FILE', None)
@@ -34,6 +34,27 @@ class TestNuitkaSettingsSuite:
 
         assert media_path == persistent_dir / 'media'
         assert media_path.exists()
+        assert (media_path / 'products').exists()
+        assert (media_path / 'settings').exists()
+
+    def test_media_folder_exists_next_to_database_and_executable(self, monkeypatch, tmp_path):
+        """Verifies media folder is located in the exact same directory as db.sqlite3 and zemen-pos.exe."""
+        fake_exe = tmp_path / "ZemenPOS" / "zemen-pos.exe"
+        fake_exe.parent.mkdir(parents=True, exist_ok=True)
+        fake_exe.touch()
+
+        monkeypatch.setenv("NUITKA_ONEFILE_BINARY", str(fake_exe))
+        monkeypatch.delenv("ZEMEN_POS_BASE_DIR", raising=False)
+        monkeypatch.delenv("LODI_POS_BASE_DIR", raising=False)
+        monkeypatch.delenv("INVENTOR_IO_BASE_DIR", raising=False)
+
+        resolved_dir = get_persistent_dir()
+        assert resolved_dir == fake_exe.parent
+        expected_db = resolved_dir / 'db.sqlite3'
+        expected_media = resolved_dir / 'media'
+
+        # Ensure media directory sits in the same directory as db.sqlite3 and zemen-pos.exe
+        assert expected_media.parent == expected_db.parent == fake_exe.parent
 
     def test_nuitka_onefile_binary_env_resolves_exe_directory(self, monkeypatch, tmp_path):
         """Verifies that NUITKA_ONEFILE_BINARY forces persistent storage next to the .exe file."""

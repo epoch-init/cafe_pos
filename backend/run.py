@@ -23,6 +23,12 @@ else:
 os.environ['ZEMEN_POS_BASE_DIR'] = str(APP_DIR)
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'backend.settings')
 
+# Ensure persistent storage directories exist right next to the executable
+MEDIA_DIR = APP_DIR / 'media'
+MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+(MEDIA_DIR / 'products').mkdir(parents=True, exist_ok=True)
+(MEDIA_DIR / 'settings').mkdir(parents=True, exist_ok=True)
+
 def launch_browser(url):
     """Waits for the local server to bind, then launches the browser."""
     time.sleep(1.8)
@@ -40,7 +46,9 @@ def main():
     print("==================================================")
     print("      🍸 ZEMEN POS — STANDALONE DESKTOP RUNNER    ")
     print("==================================================")
-    print(f"[*] Persistent Data Directory: {APP_DIR}")
+    print(f"[*] Executable Location: {APP_DIR}")
+    print(f"[*] Persistent Database: {APP_DIR / 'db.sqlite3'}")
+    print(f"[*] Persistent Media:    {MEDIA_DIR}")
 
     # 1. Automatically apply database migrations on launch
     print("[1/3] Verifying and migrating database...")
