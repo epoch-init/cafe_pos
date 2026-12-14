@@ -1,6 +1,6 @@
 import { Printer, X, Download, CheckCircle2 } from 'lucide-react';
 import useVenueStore from '../store/venueStore';
-import { printReceipt } from '../lib/printUtils';
+import { printReceipt, generateUniqueFileName } from '../lib/printUtils';
 import { downloadReceiptPdf } from '../lib/pdfReceiptGenerator';
 import { generateCustomerReceiptHtml } from '../lib/receiptTemplate';
 
@@ -39,7 +39,7 @@ export default function ReceiptPreviewModal({
   };
 
   const handlePrint = () => {
-    const fileName = `Receipt_${tableName.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}`;
+    const fileName = generateUniqueFileName(`Receipt_${tableName}`);
     printReceipt(fileName, receiptHtml);
   };
 

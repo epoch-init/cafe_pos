@@ -2,13 +2,13 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Coffee, Plus, Banknote, X, MonitorSmartphone,
-  CheckCircle, Lock, ArrowRightLeft, Printer
+  Lock, ArrowRightLeft, Printer
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
 import useAuthStore from '../store/authStore';
 import useVenueStore from '../store/venueStore';
-import { printReceipt } from '../lib/printUtils';
+import { printReceipt, generateUniqueFileName } from '../lib/printUtils';
 import { generateCustomerReceiptHtml } from '../lib/receiptTemplate';
 
 export default function Tables() {
@@ -109,7 +109,7 @@ export default function Tables() {
         footerText
       });
 
-      const fileName = `Receipt_Table_${selectedTable.name}_${new Date().toISOString().slice(0, 10)}`;
+      const fileName = generateUniqueFileName(`Receipt_Table_${selectedTable.name}_Final_Bill`);
       printReceipt(fileName, receiptHtml);
 
       setIsSettleModalOpen(false);

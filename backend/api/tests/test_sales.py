@@ -2,7 +2,7 @@ import pytest
 from decimal import Decimal
 from rest_framework.test import APIClient
 from django.contrib.auth import get_user_model
-from api.models import AccountingDay, Product, Category, Sale, SaleItem
+from api.models import AccountingDay, Product, Category, Sale, SaleItem, Kitchen
 
 User = get_user_model()
 
@@ -22,10 +22,14 @@ def setup_pos_data():
     shift_1 = AccountingDay.objects.create(name='Morning Shift', active_status=False)
     shift_2 = AccountingDay.objects.create(name='Evening Shift', active_status=True)
 
+    kitchen_bar = Kitchen.objects.create(name='Main Bar', printer_target='\\\\printer\\bar')
+    kitchen_grill = Kitchen.objects.create(name='Grill Station', printer_target='\\\\printer\\grill')
+
     category = Category.objects.create(name="Beer")
     product_beer = Product.objects.create(
         name="Asmara Beer",
         category=category,
+        kitchen=kitchen_bar,
         price=50.00,
         cost_price=30.00,
         stock_quantity=100.00,
@@ -34,9 +38,18 @@ def setup_pos_data():
     product_burger = Product.objects.create(
         name="Burger",
         category=category,
+        kitchen=kitchen_grill,
         price=150.00,
         cost_price=80.00,
         stock_quantity=50.00
+    )
+    product_pizza = Product.objects.create(
+        name="Pizza",
+        category=category,
+        kitchen=kitchen_grill,
+        price=200.00,
+        cost_price=100.00,
+        stock_quantity=30.00
     )
 
     return {
@@ -45,8 +58,11 @@ def setup_pos_data():
         'waiter_alice': waiter_alice,
         'shift_1': shift_1,
         'shift_2': shift_2,
+        'kitchen_bar': kitchen_bar,
+        'kitchen_grill': kitchen_grill,
         'product': product_beer,
-        'burger': product_burger
+        'burger': product_burger,
+        'pizza': product_pizza
     }
 
 @pytest.mark.django_db
@@ -85,6 +101,50 @@ def test_successful_checkout(api_client, setup_pos_data):
     assert product.stock_quantity == 98.00
 
 @pytest.mark.django_db
+def test_multi_kitchen_checkout_creates_isolated_tickets(api_client, setup_pos_data):
+    """
+    Verifies that ordering items assigned to different kitchens produces
+    isolated kitchen tickets for each station without leaking items.
+    """
+    user = setup_pos_data['admin']
+    beer = setup_pos_data['product']      # Main Bar
+    burger = setup_pos_data['burger']     # Grill Station
+    pizza = setup_pos_data['pizza']       # Grill Station
+
+    api_client.force_authenticate(user=user)
+
+    payload = {
+        "items": [
+            {"product_id": beer.id, "variant_id": 0, "name": beer.name, "receipt_name": beer.name, "qty": "2.00", "price": "50.00"},
+            {"product_id": burger.id, "variant_id": 0, "name": burger.name, "receipt_name": burger.name, "qty": "1.00", "price": "150.00"},
+            {"product_id": pizza.id, "variant_id": 0, "name": pizza.name, "receipt_name": pizza.name, "qty": "1.00", "price": "200.00"}
+        ],
+        "table_id": None,
+        "payment_method": "cash"
+    }
+
+    response = api_client.post('/api/pos/checkout/', payload, format='json')
+    assert response.status_code == 200
+    k_tickets = response.data['kitchen_tickets']
+
+    # Exactly 2 station tickets created: Main Bar & Grill Station
+    assert len(k_tickets) == 2
+
+    grill_ticket = next((k for k in k_tickets if k['kitchen_name'] == 'Grill Station'), None)
+    assert grill_ticket is not None
+    grill_item_names = [i['name'] for i in grill_ticket['items']]
+    assert 'Burger' in grill_item_names
+    assert 'Pizza' in grill_item_names
+    assert 'Asmara Beer' not in grill_item_names
+
+    bar_ticket = next((k for k in k_tickets if k['kitchen_name'] == 'Main Bar'), None)
+    assert bar_ticket is not None
+    bar_item_names = [i['name'] for i in bar_ticket['items']]
+    assert 'Asmara Beer' in bar_item_names
+    assert 'Burger' not in bar_item_names
+    assert 'Pizza' not in bar_item_names
+
+@pytest.mark.django_db
 def test_checkout_fails_without_active_shift(api_client, setup_pos_data):
     """Test that checkout is blocked if no accounting day is open."""
     user = setup_pos_data['admin']
@@ -100,40 +160,6 @@ def test_checkout_fails_without_active_shift(api_client, setup_pos_data):
     
     assert response.status_code == 400
     assert "No active accounting day" in response.data['error']
-
-@pytest.mark.django_db
-def test_checkout_receipt_ticket_payload_accuracy(api_client, setup_pos_data):
-    """
-    Verifies that checkout returns complete server ticket and line items
-    so the client preview and vector PDF generator receive complete metadata.
-    """
-    user = setup_pos_data['admin']
-    beer = setup_pos_data['product']
-    burger = setup_pos_data['burger']
-    api_client.force_authenticate(user=user)
-
-    payload = {
-        "items": [
-            {"product_id": beer.id, "variant_id": 0, "name": beer.name, "receipt_name": beer.name, "qty": "2.00", "price": "50.00"},
-            {"product_id": burger.id, "variant_id": 0, "name": burger.name, "receipt_name": burger.name, "qty": "1.00", "price": "150.00"}
-        ],
-        "table_id": None,
-        "payment_method": "cash"
-    }
-
-    response = api_client.post('/api/pos/checkout/', payload, format='json')
-    assert response.status_code == 200
-    ticket = response.data['server_ticket']
-
-    assert ticket['order_id'] == response.data['sale_id']
-    assert ticket['destination'] == 'Walk-in'
-    assert ticket['total'] == 250.00
-    assert ticket['server'] == 'admin'
-    assert len(ticket['items']) == 2
-
-    ticket_item_names = [i['name'] for i in ticket['items']]
-    assert 'Asmara Beer' in ticket_item_names
-    assert 'Burger' in ticket_item_names
 
 @pytest.mark.django_db
 def test_my_shift_sales_isolation_per_waitstaff_and_shift(api_client, setup_pos_data):

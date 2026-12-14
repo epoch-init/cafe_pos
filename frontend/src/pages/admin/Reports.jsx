@@ -5,13 +5,13 @@ import {
 } from 'recharts';
 import {
   Calendar, DollarSign, ShoppingBag, Ban, Printer, FileText,
-  PackageCheck, Users, ChevronDown, CheckCircle, UserCheck, Layers, Utensils
+  PackageCheck, Users, ChevronDown, CheckCircle, Layers, Utensils
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../lib/axios';
 import useAuthStore from '../../store/authStore';
 import useVenueStore from '../../store/venueStore';
-import { printReceipt } from '../../lib/printUtils';
+import { printReceipt, generateUniqueFileName } from '../../lib/printUtils';
 
 export default function Reports() {
   const { t } = useTranslation();
@@ -111,7 +111,7 @@ export default function Reports() {
     const printableElement = document.getElementById('zreport-printable-content');
     if (printableElement && zReportData) {
       const scopeTag = zReportData.employee ? `Server_${zReportData.employee.username}` : 'Total_Venue';
-      const fileName = `ZReport_Shift_${zReportData.shift_id}_${scopeTag}`;
+      const fileName = generateUniqueFileName(`ZReport_Shift_${zReportData.shift_id}_${scopeTag}`);
       printReceipt(fileName, printableElement.innerHTML);
     }
   };

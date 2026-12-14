@@ -8,7 +8,7 @@ import toast from 'react-hot-toast';
 import api from '../lib/axios';
 import useAuthStore from '../store/authStore';
 import useVenueStore from '../store/venueStore';
-import { printReceipt } from '../lib/printUtils';
+import { printReceipt, generateUniqueFileName } from '../lib/printUtils';
 
 export default function MySales() {
   const { t } = useTranslation();
@@ -56,7 +56,7 @@ export default function MySales() {
     const printableElement = document.getElementById('cashout-printable-content');
     if (printableElement && salesData) {
       const shiftId = currentShift?.id || 'Active';
-      const fileName = `Server_CashOut_${user?.username || 'Staff'}_Shift_${shiftId}`;
+      const fileName = generateUniqueFileName(`Server_CashOut_${user?.username || 'Staff'}_Shift_${shiftId}`);
       printReceipt(fileName, printableElement.innerHTML);
     }
   };

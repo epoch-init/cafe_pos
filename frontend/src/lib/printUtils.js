@@ -1,8 +1,25 @@
 /**
- * Isolated iframe thermal print engine.
- * Spawns an off-screen, completely styled iframe formatted strictly to 80mm thermal paper,
- * eliminating blank screens, unmounted React modals, and paper-size mismatches.
+ * Standalone receipt printing & unique naming engine.
+ * Attaches receipt HTML directly to document.body, dynamically formats
+ * document.title so browser's "Save as PDF" uses a clean, collision-free filename,
+ * and launches the native print/PDF dialog.
  */
+
+export function getUniqueFileTimestamp() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const dateStr = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+  const timeStr = `${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+  const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
+  return `${dateStr}_${timeStr}_${rand}`;
+}
+
+export function generateUniqueFileName(prefix, extension = 'pdf') {
+  const cleanPrefix = (prefix || 'Document').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const ts = getUniqueFileTimestamp();
+  return `${cleanPrefix}_${ts}.${extension}`;
+}
+
 export function printReceipt(title, htmlContent) {
   const iframe = document.createElement('iframe');
   iframe.style.position = 'fixed';
