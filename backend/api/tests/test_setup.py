@@ -33,24 +33,24 @@ class TestSetupSuite:
         assert 'login_background' in res.data
 
     def test_setup_status_requires_both_flag_and_superuser(self, client):
-        """Ensures is_setup_completed evaluates to False if either the flag is false or no superuser exists."""
+        """Ensures is_setup_completed evaluates to False in the database if either the flag is false or no superuser exists."""
         Setting.objects.all().delete()
         User.objects.all().delete()
 
-        # Flag is True, but no superuser exists in DB
+        # Database flag is True, but no superuser exists in the database
         Setting.objects.create(is_setup_completed=True, venue_name='FlagOnly')
         res_no_user = client.get('/api/setup/status/')
         assert res_no_user.status_code == 200
         assert res_no_user.data['is_setup_completed'] is False
 
-        # Add superuser: now both are satisfied
+        # Add superuser: now both database conditions are satisfied
         User.objects.create_superuser(username='super_admin', password='password123', role='superadmin')
         res_ready = client.get('/api/setup/status/')
         assert res_ready.status_code == 200
         assert res_ready.data['is_setup_completed'] is True
 
-    def test_setup_initialize_with_background_image(self, client):
-        """Initializes custom venue name, background image, and super-admin."""
+    def test_setup_initialize_persists_is_setup_completed_in_database(self, client):
+        """Verifies that POST /api/setup/initialize/ commits is_setup_completed to the database table."""
         Setting.objects.all().delete()
         User.objects.all().delete()
 
@@ -65,17 +65,19 @@ class TestSetupSuite:
         res = client.post('/api/setup/initialize/', payload, format='multipart')
         assert res.status_code == 200
         assert res.data['status'] == 'success'
+        assert res.data['is_setup_completed'] is True
         assert res.data['venue_name'] == 'Massawa Seafood & Lounge'
         assert res.data['login_background'] is not None
 
+        # Verify backend database state directly
         setting = Setting.objects.first()
-        assert setting.venue_name == 'Massawa Seafood & Lounge'
         assert setting.is_setup_completed is True
+        assert setting.venue_name == 'Massawa Seafood & Lounge'
         assert 'lounge_bg' in setting.login_background.name
         assert setting.login_background.name.endswith('.jpg')
 
     def test_superadmin_can_update_venue_settings(self, client):
-        """Super-admin can update venue name, footer, and background image anytime."""
+        """Super-admin can update venue name, footer, and background image anytime in the database."""
         setting = Setting.objects.create(
             venue_name='Old Bar',
             footer_text='Old Footer',
@@ -97,11 +99,14 @@ class TestSetupSuite:
         }
         res_patch = client.patch('/api/setup/settings/', payload, format='multipart')
         assert res_patch.status_code == 200
+        assert res_patch.data['is_setup_completed'] is True
         assert res_patch.data['venue_name'] == 'Zemen Royal Lounge'
         assert res_patch.data['footer_text'] == 'Modern Eritrean Dining'
         assert res_patch.data['login_background'] is not None
 
+        # Confirm database persistence
         setting.refresh_from_db()
+        assert setting.is_setup_completed is True
         assert setting.venue_name == 'Zemen Royal Lounge'
         assert setting.footer_text == 'Modern Eritrean Dining'
         assert 'new_bar' in setting.login_background.name

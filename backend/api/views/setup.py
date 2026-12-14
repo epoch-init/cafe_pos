@@ -10,13 +10,16 @@ from api.permissions import IsSuperAdminUser
 User = get_user_model()
 
 class SetupStatusView(APIView):
-    """Public endpoint to check if the initial system onboarding has occurred."""
+    """
+    Public endpoint to check if the initial system onboarding has occurred.
+    Reads directly from the backend database Setting record.
+    """
     permission_classes = []
 
     def get(self, request):
         setting, _ = Setting.objects.get_or_create(id=1)
         has_superuser = User.objects.filter(is_superuser=True).exists()
-        is_ready = setting.is_setup_completed and has_superuser
+        is_ready = bool(setting.is_setup_completed and has_superuser)
 
         bg_url = None
         if setting.login_background:
@@ -30,7 +33,10 @@ class SetupStatusView(APIView):
         })
 
 class SetupInitializeView(APIView):
-    """Initializes the venue profile, background, and registers the master super-admin account."""
+    """
+    Initializes venue profile, registers master super-admin account,
+    and commits is_setup_completed = True to the database.
+    """
     permission_classes = []
 
     @transaction.atomic
@@ -40,7 +46,7 @@ class SetupInitializeView(APIView):
 
         if setting.is_setup_completed and has_superuser:
             return Response(
-                {'error': 'System has already completed initial onboarding.'}, 
+                {'error': 'System has already completed initial onboarding in the database.'}, 
                 status=status.HTTP_400_BAD_REQUEST
             )
 
@@ -67,7 +73,7 @@ class SetupInitializeView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # 1. Update Venue Profile & Background Image
+        # 1. Commit Venue Profile & is_setup_completed to the Database
         setting.venue_name = venue_name
         if footer_text:
             setting.footer_text = footer_text
@@ -76,7 +82,7 @@ class SetupInitializeView(APIView):
         setting.is_setup_completed = True
         setting.save()
 
-        # 2. Register Super-Admin User
+        # 2. Register Super-Admin in Database
         user = User(
             username=username,
             role='superadmin',
@@ -99,6 +105,7 @@ class SetupInitializeView(APIView):
 
         return Response({
             'status': 'success',
+            'is_setup_completed': setting.is_setup_completed,
             'venue_name': setting.venue_name,
             'footer_text': setting.footer_text,
             'login_background': bg_url,
@@ -113,20 +120,23 @@ class SetupInitializeView(APIView):
         })
 
 class VenueSettingView(APIView):
-    """Allows Super-Admin to inspect and edit onboarding options (name, footer, login background)."""
+    """Allows Super-Admin to inspect and update venue settings stored in the database."""
     permission_classes = [IsSuperAdminUser]
 
     def get(self, request):
         setting, _ = Setting.objects.get_or_create(id=1)
+        has_superuser = User.objects.filter(is_superuser=True).exists()
+        is_ready = bool(setting.is_setup_completed and has_superuser)
+
         bg_url = None
         if setting.login_background:
             bg_url = request.build_absolute_uri(setting.login_background.url) if request else setting.login_background.url
 
         return Response({
+            'is_setup_completed': is_ready,
             'venue_name': setting.venue_name,
             'footer_text': setting.footer_text,
             'login_background': bg_url,
-            'is_setup_completed': setting.is_setup_completed,
         })
 
     @transaction.atomic
@@ -148,12 +158,16 @@ class VenueSettingView(APIView):
 
         setting.save()
 
+        has_superuser = User.objects.filter(is_superuser=True).exists()
+        is_ready = bool(setting.is_setup_completed and has_superuser)
+
         bg_url = None
         if setting.login_background:
             bg_url = request.build_absolute_uri(setting.login_background.url) if request else setting.login_background.url
 
         return Response({
             'status': 'success',
+            'is_setup_completed': is_ready,
             'venue_name': setting.venue_name,
             'footer_text': setting.footer_text,
             'login_background': bg_url,

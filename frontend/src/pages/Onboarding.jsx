@@ -64,10 +64,15 @@ export default function Onboarding() {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
 
-      // 1. Update Global Venue Store with new background and details
-      setVenueDetails(res.data.venue_name, res.data.footer_text, res.data.login_background);
+      // Synchronize client store strictly using the database response values
+      setVenueDetails({
+        venueName: res.data.venue_name,
+        footerText: res.data.footer_text,
+        loginBackground: res.data.login_background,
+        isSetupCompleted: res.data.is_setup_completed
+      });
 
-      // 2. Auto-login super-admin
+      // Auto-login super-admin
       login(res.data.access);
       localStorage.setItem('refresh_token', res.data.refresh);
 
@@ -329,7 +334,7 @@ export default function Onboarding() {
                   disabled={loading}
                   className="flex-[2] py-4 bg-brand-orange hover:bg-brand-orange-hover text-white rounded-xl font-bold text-base flex items-center justify-center gap-2 shadow-xl shadow-brand-orange/30 transition-all active:scale-95 disabled:opacity-50"
                 >
-                  <Sparkles size={18} /> {loading ? 'Initializing...' : 'Launch Terminal'}
+                  <Sparkles size={20} /> {loading ? 'Initializing...' : 'Launch Terminal'}
                 </button>
               </div>
             </div>

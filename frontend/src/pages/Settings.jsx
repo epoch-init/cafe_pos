@@ -77,8 +77,13 @@ export default function Settings() {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
 
-      // Update client store immediately
-      setVenueDetails(res.data.venue_name, res.data.footer_text, res.data.login_background);
+      // Update store strictly from database response
+      setVenueDetails({
+        venueName: res.data.venue_name,
+        footerText: res.data.footer_text,
+        loginBackground: res.data.login_background,
+        isSetupCompleted: res.data.is_setup_completed
+      });
       setNewBgFile(null);
       toast.success('Venue configuration & login wallpaper updated!');
     } catch (error) {
