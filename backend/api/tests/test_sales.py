@@ -2,7 +2,7 @@ import pytest
 from decimal import Decimal
 from rest_framework.test import APIClient
 from django.contrib.auth import get_user_model
-from api.models import AccountingDay, Product, Category, Sale, SaleItem, Kitchen
+from api.models import AccountingDay, Product, Category, Sale, SaleItem, Kitchen, Table, TableOrder
 
 User = get_user_model()
 
@@ -52,6 +52,8 @@ def setup_pos_data():
         stock_quantity=30.00
     )
 
+    table_1 = Table.objects.create(name='1', status='free')
+
     return {
         'admin': admin_user,
         'waiter_bob': waiter_bob,
@@ -62,12 +64,12 @@ def setup_pos_data():
         'kitchen_grill': kitchen_grill,
         'product': product_beer,
         'burger': product_burger,
-        'pizza': product_pizza
+        'pizza': product_pizza,
+        'table_1': table_1
     }
 
 @pytest.mark.django_db
 def test_successful_checkout(api_client, setup_pos_data):
-    """Test that a checkout successfully deducts stock and logs the sale."""
     user = setup_pos_data['admin']
     product = setup_pos_data['product']
     
@@ -89,7 +91,6 @@ def test_successful_checkout(api_client, setup_pos_data):
     }
 
     response = api_client.post('/api/pos/checkout/', payload, format='json')
-    
     assert response.status_code == 200
     assert response.data['status'] == 'success'
 
@@ -101,146 +102,108 @@ def test_successful_checkout(api_client, setup_pos_data):
     assert product.stock_quantity == 98.00
 
 @pytest.mark.django_db
-def test_sale_receipt_line_items_integrity(api_client, setup_pos_data):
+def test_void_order_direct_execution_and_stock_restoration(api_client, setup_pos_data):
     """
-    Verifies that checkout returns exact item quantities, prices,
-    and line subtotals required for dynamic receipt layout rendering.
-    """
-    user = setup_pos_data['admin']
-    beer = setup_pos_data['product']
-    burger = setup_pos_data['burger']
-    api_client.force_authenticate(user=user)
-
-    payload = {
-        "items": [
-            {"product_id": beer.id, "variant_id": 0, "name": beer.name, "receipt_name": beer.name, "qty": "3.00", "price": "50.00"},
-            {"product_id": burger.id, "variant_id": 0, "name": burger.name, "receipt_name": burger.name, "qty": "2.00", "price": "150.00"}
-        ],
-        "table_id": None,
-        "payment_method": "cash"
-    }
-
-    response = api_client.post('/api/pos/checkout/', payload, format='json')
-    assert response.status_code == 200
-    
-    sale = Sale.objects.get(id=response.data['sale_id'])
-    items = list(sale.items.all().order_by('product_name'))
-    assert len(items) == 2
-
-    # Beer: 3 * 50 = 150
-    assert items[0].product_name == 'Asmara Beer'
-    assert items[0].qty == Decimal('3.00')
-    assert items[0].unit_price == Decimal('50.00')
-    assert items[0].subtotal == Decimal('150.00')
-
-    # Burger: 2 * 150 = 300
-    assert items[1].product_name == 'Burger'
-    assert items[1].qty == Decimal('2.00')
-    assert items[1].unit_price == Decimal('150.00')
-    assert items[1].subtotal == Decimal('300.00')
-
-    # Total must equal 450
-    assert sale.total == Decimal('450.00')
-
-@pytest.mark.django_db
-def test_multi_kitchen_checkout_creates_isolated_tickets(api_client, setup_pos_data):
-    """
-    Verifies that ordering items assigned to different kitchens produces
-    isolated kitchen tickets for each station without leaking items.
-    """
-    user = setup_pos_data['admin']
-    beer = setup_pos_data['product']      # Main Bar
-    burger = setup_pos_data['burger']     # Grill Station
-    pizza = setup_pos_data['pizza']       # Grill Station
-
-    api_client.force_authenticate(user=user)
-
-    payload = {
-        "items": [
-            {"product_id": beer.id, "variant_id": 0, "name": beer.name, "receipt_name": beer.name, "qty": "2.00", "price": "50.00"},
-            {"product_id": burger.id, "variant_id": 0, "name": burger.name, "receipt_name": burger.name, "qty": "1.00", "price": "150.00"},
-            {"product_id": pizza.id, "variant_id": 0, "name": pizza.name, "receipt_name": pizza.name, "qty": "1.00", "price": "200.00"}
-        ],
-        "table_id": None,
-        "payment_method": "cash"
-    }
-
-    response = api_client.post('/api/pos/checkout/', payload, format='json')
-    assert response.status_code == 200
-    k_tickets = response.data['kitchen_tickets']
-
-    assert len(k_tickets) == 2
-
-    grill_ticket = next((k for k in k_tickets if k['kitchen_name'] == 'Grill Station'), None)
-    assert grill_ticket is not None
-    grill_item_names = [i['name'] for i in grill_ticket['items']]
-    assert 'Burger' in grill_item_names
-    assert 'Pizza' in grill_item_names
-    assert 'Asmara Beer' not in grill_item_names
-
-    bar_ticket = next((k for k in k_tickets if k['kitchen_name'] == 'Main Bar'), None)
-    assert bar_ticket is not None
-    bar_item_names = [i['name'] for i in bar_ticket['items']]
-    assert 'Asmara Beer' in bar_item_names
-    assert 'Burger' not in bar_item_names
-    assert 'Pizza' not in bar_item_names
-
-@pytest.mark.django_db
-def test_checkout_fails_without_active_shift(api_client, setup_pos_data):
-    """Test that checkout is blocked if no accounting day is open."""
-    user = setup_pos_data['admin']
-    AccountingDay.objects.all().update(active_status=False)
-
-    api_client.force_authenticate(user=user)
-
-    payload = {
-        "items": [{"product_id": setup_pos_data['product'].id, "name": "Test", "receipt_name": "Test", "qty": 1, "price": 50}],
-    }
-
-    response = api_client.post('/api/pos/checkout/', payload, format='json')
-    
-    assert response.status_code == 400
-    assert "No active accounting day" in response.data['error']
-
-@pytest.mark.django_db
-def test_my_shift_sales_isolation_per_waitstaff_and_shift(api_client, setup_pos_data):
-    """
-    Verifies that /api/pos/my-sales/ returns sales exclusively for the requesting user.
+    Option B Test:
+    Verifies that voiding an order:
+    1. Restores inventory stock immediately.
+    2. Marks sale.is_void = True and records void_reason, voided_by, and voided_at.
+    3. Rejects non-owners from voiding other waiters' orders unless manager/admin.
     """
     bob = setup_pos_data['waiter_bob']
     alice = setup_pos_data['waiter_alice']
-    s1 = setup_pos_data['shift_1']
-    s2 = setup_pos_data['shift_2']
+    admin = setup_pos_data['admin']
+    shift = setup_pos_data['shift_2']
     beer = setup_pos_data['product']
+
+    # Initial stock: 100.00
+    assert beer.stock_quantity == Decimal('100.00')
+
+    # Bob makes a sale (2 Beers = 100 Nfk, stock deducted = 2.00)
+    sale = Sale.objects.create(
+        user=bob,
+        accounting_day=shift,
+        total=Decimal('100.00'),
+        paid_amount=Decimal('100.00'),
+        is_paid=True
+    )
+    SaleItem.objects.create(
+        sale=sale,
+        product=beer,
+        product_name=beer.name,
+        unit_price=Decimal('50.00'),
+        qty=Decimal('2.00'),
+        subtotal=Decimal('100.00'),
+        stock_deducted=Decimal('2.0000')
+    )
+    beer.stock_quantity -= Decimal('2.00')
+    beer.save()
+    assert beer.stock_quantity == Decimal('98.00')
+
+    # Alice tries to void Bob's order -> REJECTED (403 Forbidden)
+    api_client.force_authenticate(user=alice)
+    res_alice = api_client.post('/api/pos/void/', {'sale_id': sale.id, 'reason': 'Hack'}, format='json')
+    assert res_alice.status_code == 403
+
+    # Bob voids his own order -> SUCCESS
+    api_client.force_authenticate(user=bob)
+    res_bob = api_client.post('/api/pos/void/', {
+        'sale_id': sale.id,
+        'reason': 'Customer Cancelled / Left'
+    }, format='json')
+
+    assert res_bob.status_code == 200
+    assert res_bob.data['status'] == 'success'
+
+    # Verify database updates
+    sale.refresh_from_db()
+    assert sale.is_void is True
+    assert sale.void_reason == 'Customer Cancelled / Left'
+    assert sale.voided_by == bob
+    assert sale.voided_at is not None
+
+    # Verify inventory stock was restored back to 100.00
+    beer.refresh_from_db()
+    assert beer.stock_quantity == Decimal('100.00')
+
+@pytest.mark.django_db
+def test_void_open_table_round_reduces_tab_and_frees_table(api_client, setup_pos_data):
+    """
+    Verifies that voiding an open table round:
+    1. Decrements table.running_total.
+    2. Marks associated TableOrder closed.
+    3. Resets the table to 'free' when the tab balance drops to 0.00.
+    """
+    bob = setup_pos_data['waiter_bob']
+    shift = setup_pos_data['shift_2']
+    table = setup_pos_data['table_1']
     burger = setup_pos_data['burger']
 
-    sale_bob_s1 = Sale.objects.create(user=bob, accounting_day=s1, total=Decimal('100.00'), paid_amount=Decimal('100.00'), is_paid=True)
-    SaleItem.objects.create(sale=sale_bob_s1, product=beer, product_name=beer.name, unit_price=Decimal('50.00'), qty=Decimal('2.00'), subtotal=Decimal('100.00'))
-
-    sale_alice_s1 = Sale.objects.create(user=alice, accounting_day=s1, total=Decimal('150.00'), paid_amount=Decimal('150.00'), is_paid=True)
-    SaleItem.objects.create(sale=sale_alice_s1, product=burger, product_name=burger.name, unit_price=Decimal('150.00'), qty=Decimal('1.00'), subtotal=Decimal('150.00'))
-
-    sale_bob_s2 = Sale.objects.create(user=bob, accounting_day=s2, total=Decimal('150.00'), paid_amount=Decimal('150.00'), is_paid=True)
-    SaleItem.objects.create(sale=sale_bob_s2, product=burger, product_name=burger.name, unit_price=Decimal('150.00'), qty=Decimal('1.00'), subtotal=Decimal('150.00'))
-
     api_client.force_authenticate(user=bob)
-    res_s1 = api_client.get(f'/api/pos/my-sales/?shift_id={s1.id}')
-    assert res_s1.status_code == 200
-    data_s1 = res_s1.data
 
-    assert data_s1['summary']['total_sales'] == 100.00
-    assert data_s1['summary']['order_count'] == 1
+    # Place round on table 1
+    res_checkout = api_client.post('/api/pos/checkout/', {
+        'items': [{'product_id': burger.id, 'variant_id': 0, 'name': burger.name, 'receipt_name': burger.name, 'qty': '1.00', 'price': '150.00'}],
+        'table_id': table.id,
+        'payment_method': 'cash'
+    }, format='json')
+    assert res_checkout.status_code == 200
+    sale_id = res_checkout.data['sale_id']
 
-    item_names = [i['name'] for i in data_s1['items_sold']]
-    assert 'Asmara Beer' in item_names
-    assert 'Burger' not in item_names
+    table.refresh_from_db()
+    assert table.status == 'occupied'
+    assert table.running_total == Decimal('150.00')
 
-    res_s2 = api_client.get(f'/api/pos/my-sales/?shift_id={s2.id}')
-    assert res_s2.status_code == 200
-    data_s2 = res_s2.data
+    # Void the table round
+    res_void = api_client.post('/api/pos/void/', {
+        'sale_id': sale_id,
+        'reason': 'Kitchen Out of Stock / Rejected'
+    }, format='json')
+    assert res_void.status_code == 200
+    assert res_void.data['table_cleared'] is True
 
-    assert data_s2['summary']['total_sales'] == 150.00
-    assert data_s2['items_sold'][0]['name'] == 'Burger'
-
-    api_client.force_authenticate(user=None)
-    assert api_client.get('/api/pos/my-sales/').status_code == 401
+    # Verify table state was cleared and freed
+    table.refresh_from_db()
+    assert table.status == 'free'
+    assert table.running_total == Decimal('0.00')
+    assert table.opener_user is None

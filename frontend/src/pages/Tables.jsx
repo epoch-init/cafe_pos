@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Coffee, Plus, Banknote, X, MonitorSmartphone,
-  Lock, ArrowRightLeft, Printer
+  Lock, ArrowRightLeft, Printer, Ban
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
@@ -93,7 +93,6 @@ export default function Tables() {
       });
       toast.success(`Table ${selectedTable.name} settled and closed!`);
 
-      // Print Complete Itemized Final Customer Bill with all items ordered
       const receiptHtml = generateCustomerReceiptHtml({
         venueName,
         receiptTitle: 'FINAL TABLE BILL',
@@ -139,6 +138,39 @@ export default function Tables() {
       fetchTables();
     } catch (error) {
       toast.error(error.response?.data?.error || 'Failed to transfer table');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Void entire open table tab
+  const handleVoidCurrentTab = async () => {
+    if (!selectedTable) return;
+    const isOpener = selectedTable.opener_id === user?.id || selectedTable.opener_username === user?.username;
+    if (!isOpener && !isUserPrivileged) {
+      return toast.error('Permission Denied: Only the opener or a manager can void this tab.');
+    }
+
+    const reason = window.prompt(`Reason for voiding Table ${selectedTable.name} tab:`, 'Guest Left / Order Error');
+    if (reason === null) return; // User cancelled prompt
+
+    setLoading(true);
+    try {
+      // Find open sales for this table and void them
+      const resTable = await api.get(`tables/${selectedTable.id}/`);
+      const openOrderId = resTable.data.active_order_id;
+
+      // Call pos/void/ with the active order sale
+      await api.post('pos/void/', {
+        sale_id: selectedTable.active_order_id,
+        reason: reason.trim() || 'Tab Cancelled'
+      });
+
+      toast.success(`Table ${selectedTable.name} tab voided and freed.`);
+      setIsDetailModalOpen(false);
+      fetchTables();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to void tab.');
     } finally {
       setLoading(false);
     }
@@ -285,6 +317,16 @@ export default function Tables() {
                     <Banknote size={15} /> Settle & Pay
                   </button>
                 </div>
+
+                {/* Direct Void & Cancel Tab Button */}
+                <button
+                  type="button"
+                  onClick={handleVoidCurrentTab}
+                  disabled={loading}
+                  className="w-full py-2.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/70 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-colors mt-1"
+                >
+                  <Ban size={14} /> Void Tab & Free Table
+                </button>
               </div>
 
             </div>
