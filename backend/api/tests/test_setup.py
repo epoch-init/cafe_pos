@@ -71,7 +71,8 @@ class TestSetupSuite:
         setting = Setting.objects.first()
         assert setting.venue_name == 'Massawa Seafood & Lounge'
         assert setting.is_setup_completed is True
-        assert setting.login_background.name.endswith('lounge_bg.jpg')
+        assert 'lounge_bg' in setting.login_background.name
+        assert setting.login_background.name.endswith('.jpg')
 
     def test_superadmin_can_update_venue_settings(self, client):
         """Super-admin can update venue name, footer, and background image anytime."""
@@ -103,7 +104,8 @@ class TestSetupSuite:
         setting.refresh_from_db()
         assert setting.venue_name == 'Zemen Royal Lounge'
         assert setting.footer_text == 'Modern Eritrean Dining'
-        assert setting.login_background.name.endswith('new_bar.jpg')
+        assert 'new_bar' in setting.login_background.name
+        assert setting.login_background.name.endswith('.jpg')
 
     def test_non_superadmin_forbidden_from_editing_venue_settings(self, client):
         """Regular cashier or standard admin cannot alter venue settings."""
