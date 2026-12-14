@@ -3,12 +3,13 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft, Calendar, DollarSign, Package, ShoppingBag,
-  TrendingUp, AlertTriangle, Printer, Layers, Clock, Utensils
+  TrendingUp, AlertTriangle, Printer, Layers, Clock
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../lib/axios';
 import useVenueStore from '../../store/venueStore';
-import { printReceipt } from '../../lib/printUtils';
+import { printReport, generateUniqueFileName } from '../../lib/printUtils';
+import { generateProductAuditA4Html } from '../../lib/receiptTemplate';
 
 export default function ProductDetailReport() {
   const { id } = useParams();
@@ -42,13 +43,17 @@ export default function ProductDetailReport() {
     }
   };
 
-  const handlePrint = () => {
-    const el = document.getElementById('product-report-printable');
-    if (el && reportData) {
-      const prodName = reportData.product.name.replace(/[^a-zA-Z0-9_-]/g, '_');
-      const fileName = `Product_Report_${prodName}_${dateRange.start_date}_to_${dateRange.end_date}`;
-      printReceipt(fileName, el.innerHTML);
-    }
+  // Prints the Product Sales & Inventory Audit as a clean A4 executive document
+  const handlePrintA4 = () => {
+    if (!reportData) return;
+    const a4Html = generateProductAuditA4Html({
+      venueName,
+      reportData,
+      dateRange
+    });
+    const prodName = reportData.product.name.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const fileName = generateUniqueFileName(`Product_Audit_${prodName}_${dateRange.start_date}_to_${dateRange.end_date}`);
+    printReport(fileName, a4Html);
   };
 
   const setPreset = (days) => {
@@ -131,11 +136,11 @@ export default function ProductDetailReport() {
           </div>
 
           <button
-            onClick={handlePrint}
+            onClick={handlePrintA4}
             disabled={loading || !reportData}
             className="flex items-center gap-2 bg-brand-orange hover:bg-brand-orange-hover text-white px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-md shadow-brand-orange/20 active:scale-95 transition-all disabled:opacity-50"
           >
-            <Printer size={16} /> Print / Save as PDF
+            <Printer size={16} /> Print A4 Report / Save PDF
           </button>
         </div>
       </div>
@@ -147,7 +152,7 @@ export default function ProductDetailReport() {
           {/* KPI Cards: Inventory Left + Sales Volume */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
 
-            {/* 1. Inventory Left (Prompt Requirement) */}
+            {/* Inventory Left */}
             <div className={`p-5 rounded-3xl border shadow-sm flex items-center gap-4 ${product?.is_low_stock
                 ? 'bg-rose-50/70 dark:bg-rose-950/20 border-rose-300 dark:border-rose-900'
                 : 'bg-surface border-border-light'
@@ -171,7 +176,7 @@ export default function ProductDetailReport() {
               </div>
             </div>
 
-            {/* 2. Total Quantity Sold */}
+            {/* Total Quantity Sold */}
             <div className="bg-surface p-5 rounded-3xl border border-border-light shadow-sm flex items-center gap-4">
               <div className="w-12 h-12 rounded-2xl bg-blue-100 dark:bg-blue-950 text-blue-600 dark:text-blue-400 flex items-center justify-center shadow-sm shrink-0">
                 <ShoppingBag size={24} />
@@ -185,7 +190,7 @@ export default function ProductDetailReport() {
               </div>
             </div>
 
-            {/* 3. Total Revenue */}
+            {/* Total Revenue */}
             <div className="bg-surface p-5 rounded-3xl border border-border-light shadow-sm flex items-center gap-4">
               <div className="w-12 h-12 rounded-2xl bg-brand-orange-light text-brand-orange flex items-center justify-center shadow-sm shrink-0">
                 <DollarSign size={24} />
@@ -198,7 +203,7 @@ export default function ProductDetailReport() {
               </div>
             </div>
 
-            {/* 4. Estimated Profit */}
+            {/* Estimated Profit */}
             <div className="bg-surface p-5 rounded-3xl border border-border-light shadow-sm flex items-center gap-4">
               <div className="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shadow-sm shrink-0">
                 <TrendingUp size={24} />
@@ -299,58 +304,6 @@ export default function ProductDetailReport() {
               </div>
             </div>
 
-          </div>
-
-          {/* Hidden Container for Thermal / PDF Print Engine */}
-          <div id="product-report-printable" className="hidden">
-            <div style={{ fontFamily: 'monospace', fontSize: '11px', width: '100%', maxWidth: '300px', margin: '0 auto', textAlign: 'center' }}>
-              <h2 style={{ fontSize: '16px', margin: '0 0 4px 0', fontWeight: 'bold' }}>{venueName.toUpperCase()}</h2>
-              <p style={{ margin: '0 0 4px 0', fontSize: '12px', fontWeight: 'bold' }}>PRODUCT SALES & STOCK AUDIT</p>
-              <p style={{ margin: '0 0 6px 0', fontSize: '11px', fontWeight: 'bold' }}>{product.name} {product.name_ti ? `(${product.name_ti})` : ''}</p>
-
-              <div style={{ borderTop: '1px dashed black', borderBottom: '1px dashed black', padding: '6px 0', margin: '8px 0', textAlign: 'left' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span>Period:</span>
-                  <span>{dateRange.start_date} → {dateRange.end_date}</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span>Printed:</span>
-                  <span>{new Date().toLocaleDateString()} {new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px', fontWeight: 'bold' }}>
-                  <span>Inventory Remaining:</span>
-                  <span>{summary.current_stock?.toFixed(2)} units</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
-                  <span>Total Portions Sold:</span>
-                  <span>{summary.total_quantity_sold}</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
-                  <span>Gross Revenue:</span>
-                  <span>${summary.total_revenue?.toFixed(2)} Nfk</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span>Estimated Profit:</span>
-                  <span>${summary.total_profit?.toFixed(2)} Nfk</span>
-                </div>
-              </div>
-
-              {variants.length > 0 && (
-                <div style={{ textAlign: 'left', marginTop: '8px' }}>
-                  <p style={{ fontWeight: 'bold', textAlign: 'center', margin: '0 0 4px 0', textTransform: 'uppercase' }}>-- Portions Sold --</p>
-                  {variants.map((v, idx) => (
-                    <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', marginBottom: '2px' }}>
-                      <span>{v.quantity_sold}x {v.variant_name}</span>
-                      <span>${v.revenue?.toFixed(2)} Nfk</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div style={{ borderTop: '1px dashed black', paddingTop: '6px', marginTop: '10px', fontSize: '10px' }}>
-                <p style={{ margin: '0 0 2px 0' }}>*** PRODUCT AUDIT COMPLETE ***</p>
-              </div>
-            </div>
           </div>
         </>
       )}

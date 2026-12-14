@@ -1,9 +1,7 @@
 /**
- * Standalone receipt printing & unique naming engine.
- * Dynamically measures content height in pixels, converts to millimeters,
- * and sets an exact `@page { size: 80mm <measured_height>mm }` rule.
- * This forces Chrome, Edge, and Safari to size the print sheet/PDF to the
- * exact content height rather than falling back to A4 or Letter.
+ * Standalone printing & PDF engine supporting dual formats:
+ * 1. printReceipt: Compact 80mm continuous thermal receipt format with 4-sided margins (left-padding buffer).
+ * 2. printReport: Standard A4 portrait format with 15mm executive document margins for management reports.
  */
 
 export function getUniqueFileTimestamp() {
@@ -21,6 +19,10 @@ export function generateUniqueFileName(prefix, extension = 'pdf') {
   return `${cleanPrefix}_${ts}.${extension}`;
 }
 
+/**
+ * Prints compact 80mm thermal receipts (Walk-in, Table Settlement, Kitchen KOT, Server Slip).
+ * Sized tightly to content with 4-sided margins so left characters never touch the paper edge.
+ */
 export function printReceipt(title, htmlContent) {
   const iframe = document.createElement('iframe');
   iframe.style.position = 'fixed';
@@ -54,7 +56,7 @@ export function printReceipt(title, htmlContent) {
             color: #000000;
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
             box-sizing: border-box;
-            width: 76mm;
+            width: 72mm;
           }
           * {
             box-sizing: border-box;
@@ -64,7 +66,7 @@ export function printReceipt(title, htmlContent) {
         </style>
       </head>
       <body>
-        <div id="receipt-container" style="width: 76mm; max-width: 76mm; margin: 0 auto; padding: 2mm 0;">
+        <div id="receipt-container" style="width: 72mm; max-width: 72mm; margin: 0 auto; padding: 2mm 4mm 6mm 4mm;">
           ${htmlContent}
         </div>
       </body>
@@ -77,8 +79,8 @@ export function printReceipt(title, htmlContent) {
       const container = doc.getElementById('receipt-container');
       const scrollHeightPx = container ? container.scrollHeight : doc.body.scrollHeight;
 
-      // Convert measured pixel height to millimeters (1px ≈ 0.264583 mm at 96 DPI)
-      // Add 6mm buffer for thermal cutter margin and bottom tear line
+      // Convert measured pixel height to millimeters (1px ≈ 0.264583 mm)
+      // Add 6mm buffer for bottom margin and cutter tear line
       const heightMm = Math.max(45, Math.ceil(scrollHeightPx * 0.264583) + 6);
 
       const styleEl = doc.getElementById('page-style');
@@ -91,7 +93,7 @@ export function printReceipt(title, htmlContent) {
           html, body {
             margin: 0 !important;
             padding: 0 !important;
-            width: 76mm !important;
+            width: 72mm !important;
             background: #ffffff !important;
             color: #000000 !important;
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
@@ -116,4 +118,72 @@ export function printReceipt(title, htmlContent) {
       }, 2500);
     }
   }, 250);
+}
+
+/**
+ * Prints managerial reports in standard A4 portrait format (Z-Reports, Product Sales Audits).
+ * Uses structured tabular layouts with 15mm document margins.
+ */
+export function printReport(title, htmlContent) {
+  const iframe = document.createElement('iframe');
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '210mm';
+  iframe.style.height = '297mm';
+  iframe.style.border = 'none';
+  iframe.style.visibility = 'hidden';
+  document.body.appendChild(iframe);
+
+  const cleanTitle = (title || 'Report').replace(/[^a-zA-Z0-9_-]/g, '_');
+
+  const doc = iframe.contentWindow.document;
+  doc.open();
+  doc.write(`
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <meta charset="UTF-8">
+        <title>${cleanTitle}</title>
+        <style>
+          @page {
+            size: A4 portrait !important;
+            margin: 12mm 15mm 15mm 15mm !important;
+          }
+          html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            background: #ffffff;
+            color: #111827;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            font-size: 12px;
+            line-height: 1.45;
+            box-sizing: border-box;
+          }
+          * {
+            box-sizing: border-box;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+        </style>
+      </head>
+      <body>
+        <div style="width: 100%; max-width: 180mm; margin: 0 auto;">
+          ${htmlContent}
+        </div>
+      </body>
+    </html>
+  `);
+  doc.close();
+
+  setTimeout(() => {
+    iframe.contentWindow.focus();
+    iframe.contentWindow.print();
+    setTimeout(() => {
+      if (document.body.contains(iframe)) {
+        document.body.removeChild(iframe);
+      }
+    }, 2500);
+  }, 300);
 }

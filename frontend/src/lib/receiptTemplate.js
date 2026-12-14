@@ -1,6 +1,8 @@
 /**
- * Universal Professional 80mm Thermal Receipt HTML Template Generator.
- * Used across POS Walk-ins, Table Bills, Kitchen KOT Tickets, Z-Reports, and Server Cash-Out slips.
+ * Universal Template Generator:
+ * 1. Customer Receipts (Walk-in & Table Settlement): 72mm compact with left/right padding.
+ * 2. Kitchen KOT Tickets: 72mm compact with bold prep items.
+ * 3. Z-Reports & Product Audits: Full-page executive A4 layout.
  */
 
 export function generateCustomerReceiptHtml({
@@ -26,12 +28,12 @@ export function generateCustomerReceiptHtml({
     const price = parseFloat(item.price || item.unit_price || 0);
     const lineTotal = (qty * price).toFixed(2);
     return `
-      <div style="margin-bottom: 5px;">
+      <div style="margin-bottom: 5px; padding: 0 1mm;">
         <div style="display: flex; justify-content: space-between; font-weight: bold; font-size: 11px;">
           <span>${qty}x ${item.receipt_name || item.name}</span>
-          <span>${lineTotal} Nfk</span>
+          <span style="font-family: monospace;">${lineTotal} Nfk</span>
         </div>
-        <div style="font-size: 9px; color: #555; padding-left: 14px;">
+        <div style="font-size: 9px; color: #444; padding-left: 10px;">
           @ ${price.toFixed(2)} Nfk each
         </div>
       </div>
@@ -39,32 +41,33 @@ export function generateCustomerReceiptHtml({
   }).join('');
 
   return `
-    <div style="width: 76mm; max-width: 76mm; margin: 0 auto; padding: 2mm 0; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; color: #000; font-size: 11px; line-height: 1.35;">
+    <div style="width: 72mm; max-width: 72mm; margin: 0 auto; padding: 2mm 4mm 6mm 4mm; box-sizing: border-box; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; color: #000; font-size: 11px; line-height: 1.35;">
       
       <!-- Establishment Header -->
       <div style="text-align: center; padding-bottom: 8px; border-bottom: 2px dashed #000;">
-        <h1 style="font-size: 16px; font-weight: 900; margin: 0 0 2px 0; letter-spacing: 2px;">${venueName.toUpperCase()}</h1>
+        <h1 style="font-size: 15px; font-weight: 900; margin: 0 0 2px 0; letter-spacing: 1.5px;">${venueName.toUpperCase()}</h1>
         <p style="font-size: 9px; margin: 0; text-transform: uppercase; letter-spacing: 1px;">HOSPITALITY TERMINAL</p>
         <p style="font-size: 9px; margin: 2px 0 0 0; color: #333;">Asmara, Eritrea</p>
       </div>
 
-      <!-- Receipt Type & Meta -->
+      <!-- Receipt Title -->
       <div style="text-align: center; padding: 6px 0; border-bottom: 1px dashed #000; font-weight: bold; font-size: 10px; letter-spacing: 1px;">
         *** ${receiptTitle} ***
       </div>
 
-      <div style="padding: 6px 0; border-bottom: 1px dashed #000; font-size: 10px;">
-        <div style="display: flex; justify-content: space-between;">
+      <!-- Metadata Lines -->
+      <div style="padding: 6px 1mm; border-bottom: 1px dashed #000; font-size: 10px;">
+        <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
           <span>Date:</span><span>${dateStr}</span>
         </div>
-        <div style="display: flex; justify-content: space-between;">
+        <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
           <span>Server:</span><span style="font-weight: bold;">@${serverName}</span>
         </div>
-        <div style="display: flex; justify-content: space-between;">
+        <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
           <span>Destination:</span><span style="font-weight: bold;">${tableName}</span>
         </div>
         ${orderNumber ? `
-          <div style="display: flex; justify-content: space-between;">
+          <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
             <span>Order #:</span><span>#${orderNumber}</span>
           </div>
         ` : ''}
@@ -75,19 +78,19 @@ export function generateCustomerReceiptHtml({
         ` : ''}
       </div>
 
-      <!-- Itemized Table Header -->
-      <div style="padding: 6px 0 4px 0; display: flex; justify-content: space-between; font-weight: bold; font-size: 10px; border-bottom: 1px solid #000;">
+      <!-- Table Header -->
+      <div style="padding: 6px 1mm 4px 1mm; display: flex; justify-content: space-between; font-weight: bold; font-size: 10px; border-bottom: 1px solid #000;">
         <span>QTY  ITEM DESCRIPTION</span>
         <span>TOTAL</span>
       </div>
 
-      <!-- Line Items -->
+      <!-- Items Section -->
       <div style="padding: 6px 0; border-bottom: 1px dashed #000;">
         ${itemsHtml || '<div style="text-align:center; padding: 4px;">No items</div>'}
       </div>
 
       <!-- Financial Totals -->
-      <div style="padding: 6px 0; font-size: 11px;">
+      <div style="padding: 6px 1mm; font-size: 11px;">
         <div style="display: flex; justify-content: space-between; margin-bottom: 3px;">
           <span>Subtotal:</span>
           <span>${parseFloat(subtotal).toFixed(2)} Nfk</span>
@@ -97,7 +100,7 @@ export function generateCustomerReceiptHtml({
           <span>${parseFloat(tax).toFixed(2)} Nfk</span>
         </div>
 
-        <div style="border: 2px solid #000; padding: 6px; margin: 4px 0; display: flex; justify-content: space-between; font-size: 13px; font-weight: 900;">
+        <div style="border: 1.5px solid #000; padding: 5px 6px; margin: 4px 0; display: flex; justify-content: space-between; font-size: 12px; font-weight: 900;">
           <span>TOTAL DUE:</span>
           <span>${parseFloat(total).toFixed(2)} Nfk</span>
         </div>
@@ -138,41 +141,289 @@ export function generateKitchenTicketHtml({
   const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   const itemsHtml = items.map(item => `
-    <div style="padding: 6px 0; border-bottom: 1px dashed #000; display: flex; justify-content: space-between; align-items: center;">
-      <span style="font-size: 15px; font-weight: 900; letter-spacing: 1px;">
+    <div style="padding: 6px 1mm; border-bottom: 1px dashed #000; display: flex; justify-content: space-between; align-items: center;">
+      <span style="font-size: 14px; font-weight: 900; letter-spacing: 0.5px;">
         [ ${item.qty} ] ${item.name || item.product_name}
       </span>
     </div>
   `).join('');
 
   return `
-    <div style="width: 76mm; max-width: 76mm; margin: 0 auto; padding: 2mm 0; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; color: #000; line-height: 1.35;">
+    <div style="width: 72mm; max-width: 72mm; margin: 0 auto; padding: 2mm 4mm 6mm 4mm; box-sizing: border-box; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; color: #000; line-height: 1.35;">
       
       <!-- Station Header -->
       <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 6px;">
-        <h1 style="font-size: 17px; font-weight: 900; margin: 0; letter-spacing: 1px;">*** ${stationName.toUpperCase()} ***</h1>
+        <h1 style="font-size: 16px; font-weight: 900; margin: 0; letter-spacing: 1px;">*** ${stationName.toUpperCase()} ***</h1>
         <p style="font-size: 9px; margin: 2px 0 0 0; text-transform: uppercase;">KITCHEN ORDER TICKET (KOT)</p>
       </div>
 
       <!-- Prominent Table & Server Banner -->
-      <div style="border-bottom: 2px solid #000; padding: 8px 0; margin-bottom: 4px; text-align: center; background: #fff;">
-        <div style="font-size: 22px; font-weight: 900; letter-spacing: 2px; text-transform: uppercase;">
+      <div style="border-bottom: 2px solid #000; padding: 6px 0; margin-bottom: 4px; text-align: center;">
+        <div style="font-size: 20px; font-weight: 900; letter-spacing: 1.5px; text-transform: uppercase;">
           ${tableName}
         </div>
-        <div style="font-size: 11px; margin-top: 2px;">
+        <div style="font-size: 10px; margin-top: 2px;">
           Server: <strong>@${serverName}</strong> • Time: <strong>${timeStr}</strong>
           ${orderId ? ` • Order: <strong>#${orderId}</strong>` : ''}
         </div>
       </div>
 
       <!-- Prep Items Checklist -->
-      <div style="margin: 6px 0;">
-        ${itemsHtml || '<div style="text-align: center;">No prep items</div>'}
+      <div style="margin: 4px 0;">
+        ${itemsHtml || '<div style="text-align: center; padding: 8px;">No prep items</div>'}
       </div>
 
       <!-- Ticket Bottom -->
-      <div style="text-align: center; border-top: 2px dashed #000; padding-top: 6px; margin-top: 6px; font-size: 10px; font-weight: bold;">
+      <div style="text-align: center; border-top: 2px dashed #000; padding-top: 6px; margin-top: 6px; font-size: 9px; font-weight: bold;">
         *** PREPARATION COPY ***
+      </div>
+
+    </div>
+  `;
+}
+
+/**
+ * Generates an executive A4 Shift Z-Report document with full-width tables and KPI summaries.
+ */
+export function generateZReportA4Html({
+  venueName = 'Zemen Lounge',
+  zReportData = null,
+  userName = 'Admin'
+}) {
+  if (!zReportData) return '';
+  const now = new Date();
+  const f = zReportData.financials || {};
+  const isAllStaff = !zReportData.employee;
+  const scopeTitle = isAllStaff ? 'TOTAL VENUE AGGREGATE' : `@${zReportData.employee.username} (${zReportData.employee.role.toUpperCase()})`;
+
+  return `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #111827; line-height: 1.5;">
+      
+      <!-- A4 Header Banner -->
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e5e7eb; padding-bottom: 16px; margin-bottom: 20px;">
+        <div>
+          <h1 style="font-size: 24px; font-weight: 900; margin: 0; color: #111827;">${venueName.toUpperCase()}</h1>
+          <p style="font-size: 12px; color: #6b7280; margin: 2px 0 0 0;">Asmara, Eritrea • Official Financial & Operational Shift Statement</p>
+        </div>
+        <div style="text-align: right;">
+          <div style="font-size: 16px; font-weight: 800; color: #f97316;">SHIFT Z-REPORT #${zReportData.shift_id}</div>
+          <div style="font-size: 11px; color: #6b7280; margin-top: 2px;">Generated: ${now.toLocaleDateString()} ${now.toLocaleTimeString()}</div>
+        </div>
+      </div>
+
+      <!-- Shift Meta Information Bar -->
+      <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; background: #f9fafb; padding: 12px 16px; border-radius: 12px; border: 1px solid #e5e7eb; margin-bottom: 24px; font-size: 11px;">
+        <div><span style="color: #6b7280; display: block;">Shift Name:</span><strong>${zReportData.shift_name}</strong></div>
+        <div><span style="color: #6b7280; display: block;">Audit Scope:</span><strong style="color: #f97316;">${scopeTitle}</strong></div>
+        <div><span style="color: #6b7280; display: block;">Shift Opened:</span><strong>${new Date(zReportData.opened_at).toLocaleString()}</strong></div>
+        <div><span style="color: #6b7280; display: block;">Shift Status:</span><strong>${zReportData.is_active ? '● ACTIVE' : 'CLOSED'}</strong></div>
+      </div>
+
+      <!-- Financial KPI Summary Cards -->
+      <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px;">
+        <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px;">
+          <div style="font-size: 10px; color: #6b7280; font-weight: 700; text-transform: uppercase;">Gross Sales</div>
+          <div style="font-size: 18px; font-weight: 900; color: #111827; margin-top: 4px;">$${f.gross_sales?.toFixed(2)} Nfk</div>
+        </div>
+        <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px;">
+          <div style="font-size: 10px; color: #6b7280; font-weight: 700; text-transform: uppercase;">Voids & Comps</div>
+          <div style="font-size: 18px; font-weight: 900; color: #ef4444; margin-top: 4px;">-$${f.voids?.toFixed(2)} Nfk</div>
+        </div>
+        <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px;">
+          <div style="font-size: 10px; color: #6b7280; font-weight: 700; text-transform: uppercase;">Net Revenue</div>
+          <div style="font-size: 18px; font-weight: 900; color: #10b981; margin-top: 4px;">$${f.net_sales?.toFixed(2)} Nfk</div>
+        </div>
+        <div style="border: 2px solid #f97316; border-radius: 12px; padding: 12px; background: #fffaf5;">
+          <div style="font-size: 10px; color: #ea580c; font-weight: 700; text-transform: uppercase;">Expected Cash Drawer</div>
+          <div style="font-size: 18px; font-weight: 900; color: #ea580c; margin-top: 4px;">$${f.expected_drawer?.toFixed(2)} Nfk</div>
+        </div>
+      </div>
+
+      <!-- Itemized Products Sold Table -->
+      <div style="margin-bottom: 24px;">
+        <h3 style="font-size: 13px; font-weight: 800; text-transform: uppercase; margin-bottom: 8px; color: #374151;">
+          Itemized Products & Portions Sold (${zReportData.items_sold?.length || 0})
+        </h3>
+        <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
+          <thead>
+            <tr style="background: #f3f4f6; border-top: 1px solid #d1d5db; border-bottom: 1px solid #d1d5db; text-align: left;">
+              <th style="padding: 8px 10px;">Item Description</th>
+              <th style="padding: 8px 10px; text-align: right;">Unit Price</th>
+              <th style="padding: 8px 10px; text-align: right;">Quantity Sold</th>
+              <th style="padding: 8px 10px; text-align: right;">Total (Nfk)</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${(zReportData.items_sold || []).map(item => `
+              <tr style="border-bottom: 1px solid #e5e7eb;">
+                <td style="padding: 7px 10px; font-weight: 600;">${item.name}</td>
+                <td style="padding: 7px 10px; text-align: right; color: #6b7280;">$${item.unit_price?.toFixed(2)}</td>
+                <td style="padding: 7px 10px; text-align: right; font-weight: 700;">${item.quantity}</td>
+                <td style="padding: 7px 10px; text-align: right; font-weight: 800; color: #f97316;">$${item.total_price?.toFixed(2)} Nfk</td>
+              </tr>
+            `).join('') || '<tr><td colspan="4" style="text-align: center; padding: 12px; color: #6b7280;">No products sold in this scope.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Station / Category Breakdown -->
+      ${zReportData.category_breakdown?.length > 0 ? `
+        <div style="margin-bottom: 30px;">
+          <h3 style="font-size: 13px; font-weight: 800; text-transform: uppercase; margin-bottom: 8px; color: #374151;">
+            Prep Station & Category Revenue
+          </h3>
+          <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
+            <thead>
+              <tr style="background: #f3f4f6; border-top: 1px solid #d1d5db; border-bottom: 1px solid #d1d5db; text-align: left;">
+                <th style="padding: 8px 10px;">Category / Station</th>
+                <th style="padding: 8px 10px; text-align: right;">Revenue</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${zReportData.category_breakdown.map(cat => `
+                <tr style="border-bottom: 1px solid #e5e7eb;">
+                  <td style="padding: 7px 10px; font-weight: 600;">${cat.name}</td>
+                  <td style="padding: 7px 10px; text-align: right; font-weight: 700;">$${cat.revenue?.toFixed(2)} Nfk</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      ` : ''}
+
+      <!-- Audit Signatures -->
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 40px; padding-top: 20px; border-top: 1px solid #e5e7eb; font-size: 11px;">
+        <div>
+          <div style="color: #6b7280; margin-bottom: 30px;">Audited By: <strong>@${userName}</strong></div>
+          <div style="border-top: 1px solid #9ca3af; width: 80%; padding-top: 4px; color: #6b7280;">Cashier / Auditor Signature</div>
+        </div>
+        <div>
+          <div style="color: #6b7280; margin-bottom: 30px;">Management Authorization:</div>
+          <div style="border-top: 1px solid #9ca3af; width: 80%; padding-top: 4px; color: #6b7280;">Manager Signature & Date</div>
+        </div>
+      </div>
+
+    </div>
+  `;
+}
+
+/**
+ * Generates an executive A4 Product Sales & Inventory Audit Document.
+ */
+export function generateProductAuditA4Html({
+  venueName = 'Zemen Lounge',
+  reportData = null,
+  dateRange = {}
+}) {
+  if (!reportData) return '';
+  const now = new Date();
+  const prod = reportData.product || {};
+  const sum = reportData.summary || {};
+  const variants = reportData.variant_breakdown || [];
+  const sales = reportData.recent_sales || [];
+
+  return `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #111827; line-height: 1.5;">
+      
+      <!-- A4 Header Banner -->
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e5e7eb; padding-bottom: 16px; margin-bottom: 20px;">
+        <div>
+          <h1 style="font-size: 24px; font-weight: 900; margin: 0; color: #111827;">${venueName.toUpperCase()}</h1>
+          <p style="font-size: 12px; color: #6b7280; margin: 2px 0 0 0;">Product Inventory & Sales Audit Statement</p>
+        </div>
+        <div style="text-align: right;">
+          <div style="font-size: 15px; font-weight: 800; color: #f97316;">${prod.name} ${prod.name_ti ? `(${prod.name_ti})` : ''}</div>
+          <div style="font-size: 11px; color: #6b7280; margin-top: 2px;">Period: ${dateRange.start_date} → ${dateRange.end_date}</div>
+        </div>
+      </div>
+
+      <!-- KPI Summary Cards -->
+      <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px;">
+        <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px;">
+          <div style="font-size: 10px; color: #6b7280; font-weight: 700; text-transform: uppercase;">Inventory Remaining</div>
+          <div style="font-size: 18px; font-weight: 900; color: ${prod.is_low_stock ? '#ef4444' : '#10b981'}; margin-top: 4px;">
+            ${sum.current_stock?.toFixed(2)} units
+          </div>
+          ${prod.is_low_stock ? '<span style="font-size: 9px; color: #ef4444; font-weight: bold;">⚠️ Low Stock Alert</span>' : ''}
+        </div>
+        <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px;">
+          <div style="font-size: 10px; color: #6b7280; font-weight: 700; text-transform: uppercase;">Quantity Sold</div>
+          <div style="font-size: 18px; font-weight: 900; color: #111827; margin-top: 4px;">${sum.total_quantity_sold} portions</div>
+        </div>
+        <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px;">
+          <div style="font-size: 10px; color: #6b7280; font-weight: 700; text-transform: uppercase;">Gross Revenue</div>
+          <div style="font-size: 18px; font-weight: 900; color: #f97316; margin-top: 4px;">$${sum.total_revenue?.toFixed(2)} Nfk</div>
+        </div>
+        <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px;">
+          <div style="font-size: 10px; color: #6b7280; font-weight: 700; text-transform: uppercase;">Gross Profit</div>
+          <div style="font-size: 18px; font-weight: 900; color: #10b981; margin-top: 4px;">$${sum.total_profit?.toFixed(2)} Nfk</div>
+        </div>
+      </div>
+
+      <!-- Serving Portions Table -->
+      ${variants.length > 0 ? `
+        <div style="margin-bottom: 24px;">
+          <h3 style="font-size: 13px; font-weight: 800; text-transform: uppercase; margin-bottom: 8px; color: #374151;">
+            Portions & Serving Sizes Performance
+          </h3>
+          <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
+            <thead>
+              <tr style="background: #f3f4f6; border-top: 1px solid #d1d5db; border-bottom: 1px solid #d1d5db; text-align: left;">
+                <th style="padding: 8px 10px;">Portion Name</th>
+                <th style="padding: 8px 10px; text-align: right;">Unit Price</th>
+                <th style="padding: 8px 10px; text-align: right;">Qty Sold</th>
+                <th style="padding: 8px 10px; text-align: right;">Revenue</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${variants.map(v => `
+                <tr style="border-bottom: 1px solid #e5e7eb;">
+                  <td style="padding: 7px 10px; font-weight: 600;">${v.variant_name} ${v.variant_name_ti ? `(${v.variant_name_ti})` : ''}</td>
+                  <td style="padding: 7px 10px; text-align: right; color: #6b7280;">$${v.unit_price?.toFixed(2)}</td>
+                  <td style="padding: 7px 10px; text-align: right; font-weight: 700;">${v.quantity_sold}</td>
+                  <td style="padding: 7px 10px; text-align: right; font-weight: 800; color: #f97316;">$${v.revenue?.toFixed(2)} Nfk</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      ` : ''}
+
+      <!-- Recent Transactions Table -->
+      <div style="margin-bottom: 30px;">
+        <h3 style="font-size: 13px; font-weight: 800; text-transform: uppercase; margin-bottom: 8px; color: #374151;">
+          Recent Order Transactions (${sales.length})
+        </h3>
+        <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
+          <thead>
+            <tr style="background: #f3f4f6; border-top: 1px solid #d1d5db; border-bottom: 1px solid #d1d5db; text-align: left;">
+              <th style="padding: 8px 10px;">Order #</th>
+              <th style="padding: 8px 10px;">Date & Time</th>
+              <th style="padding: 8px 10px;">Server</th>
+              <th style="padding: 8px 10px;">Destination</th>
+              <th style="padding: 8px 10px;">Portion</th>
+              <th style="padding: 8px 10px; text-align: right;">Qty</th>
+              <th style="padding: 8px 10px; text-align: right;">Subtotal</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${sales.map(s => `
+              <tr style="border-bottom: 1px solid #e5e7eb;">
+                <td style="padding: 6px 10px; font-weight: 700;">#${s.sale_id}</td>
+                <td style="padding: 6px 10px; color: #6b7280;">${new Date(s.created_at).toLocaleString()}</td>
+                <td style="padding: 6px 10px;">@${s.server_username}</td>
+                <td style="padding: 6px 10px; font-weight: 600;">${s.destination}</td>
+                <td style="padding: 6px 10px;">${s.portion_name}</td>
+                <td style="padding: 6px 10px; text-align: right; font-weight: 700;">${s.qty}</td>
+                <td style="padding: 6px 10px; text-align: right; font-weight: 800; color: #f97316;">$${s.subtotal?.toFixed(2)} Nfk</td>
+              </tr>
+            `).join('') || '<tr><td colspan="7" style="text-align: center; padding: 12px; color: #6b7280;">No transactions recorded.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+
+      <div style="text-align: center; border-top: 1px solid #e5e7eb; padding-top: 12px; font-size: 10px; color: #9ca3af;">
+        Zemen POS • Certified Management Audit Document • Generated ${now.toLocaleString()}
       </div>
 
     </div>
