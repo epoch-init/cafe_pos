@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Building2, ShieldCheck, Rocket, ArrowRight, ArrowLeft,
@@ -15,6 +15,12 @@ export default function Onboarding() {
   const navigate = useNavigate();
   const login = useAuthStore((state) => state.login);
   const setVenueDetails = useVenueStore((state) => state.setVenueDetails);
+
+  // Clear any old/stale token residue upon entering onboarding
+  useEffect(() => {
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('refresh_token');
+  }, []);
 
   // Step 1: Venue & Appearance
   const [venueName, setVenueName] = useState('');
@@ -64,7 +70,7 @@ export default function Onboarding() {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
 
-      // Synchronize client store strictly using the database response values
+      // Synchronize client store strictly using database values
       setVenueDetails({
         venueName: res.data.venue_name,
         footerText: res.data.footer_text,
@@ -72,7 +78,7 @@ export default function Onboarding() {
         isSetupCompleted: res.data.is_setup_completed
       });
 
-      // Auto-login super-admin
+      // Auto-login super-admin with fresh token
       login(res.data.access);
       localStorage.setItem('refresh_token', res.data.refresh);
 

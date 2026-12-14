@@ -14,6 +14,7 @@ class SetupStatusView(APIView):
     Public endpoint to check if the initial system onboarding has occurred.
     Reads directly from the backend database Setting record.
     """
+    authentication_classes = []
     permission_classes = []
 
     def get(self, request):
@@ -36,7 +37,9 @@ class SetupInitializeView(APIView):
     """
     Initializes venue profile, registers master super-admin account,
     and commits is_setup_completed = True to the database.
+    Bypasses authentication so stale client headers never trigger 401 errors.
     """
+    authentication_classes = []
     permission_classes = []
 
     @transaction.atomic

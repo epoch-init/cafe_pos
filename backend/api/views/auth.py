@@ -15,6 +15,7 @@ class CustomTokenObtainPairView(TokenObtainPairView):
 
 class PublicUserListView(APIView):
     """Returns active staff for the card login screen, strictly hiding super-admins."""
+    authentication_classes = []
     permission_classes = [] 
 
     def get(self, request):
@@ -28,6 +29,7 @@ class PublicUserListView(APIView):
 
 class PinLoginView(APIView):
     """Authenticates staff via user ID and 4-digit PIN."""
+    authentication_classes = []
     permission_classes = [] 
 
     def post(self, request):
@@ -40,6 +42,7 @@ class PinLoginView(APIView):
             refresh = RefreshToken.for_user(user)
             refresh['username'] = user.username
             refresh['role'] = 'superadmin' if (user.is_superuser or user.role == 'superadmin') else user.role
+            refresh['is_superuser'] = bool(user.is_superuser or user.role == 'superadmin')
 
             return Response({
                 'refresh': str(refresh),
@@ -50,6 +53,7 @@ class PinLoginView(APIView):
 
 class VerifyManagerPinView(APIView):
     """Validates manager or super-admin clearance for overrides."""
+    authentication_classes = []
     permission_classes = [] 
 
     def post(self, request):

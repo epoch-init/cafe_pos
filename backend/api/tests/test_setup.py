@@ -37,13 +37,11 @@ class TestSetupSuite:
         Setting.objects.all().delete()
         User.objects.all().delete()
 
-        # Database flag is True, but no superuser exists in the database
         Setting.objects.create(is_setup_completed=True, venue_name='FlagOnly')
         res_no_user = client.get('/api/setup/status/')
         assert res_no_user.status_code == 200
         assert res_no_user.data['is_setup_completed'] is False
 
-        # Add superuser: now both database conditions are satisfied
         User.objects.create_superuser(username='super_admin', password='password123', role='superadmin')
         res_ready = client.get('/api/setup/status/')
         assert res_ready.status_code == 200
@@ -69,12 +67,32 @@ class TestSetupSuite:
         assert res.data['venue_name'] == 'Massawa Seafood & Lounge'
         assert res.data['login_background'] is not None
 
-        # Verify backend database state directly
         setting = Setting.objects.first()
         assert setting.is_setup_completed is True
         assert setting.venue_name == 'Massawa Seafood & Lounge'
         assert 'lounge_bg' in setting.login_background.name
         assert setting.login_background.name.endswith('.jpg')
+
+    def test_setup_initialize_ignores_stale_or_invalid_auth_header(self, client):
+        """Verifies that public onboarding initialization succeeds even if client sends a stale/expired token."""
+        Setting.objects.all().delete()
+        User.objects.all().delete()
+
+        payload = {
+            'venue_name': 'Fresh Venue',
+            'footer_text': 'Welcome',
+            'username': 'master_boss',
+            'password': 'SecureAlphanumeric2026!'
+        }
+        res = client.post(
+            '/api/setup/initialize/',
+            payload,
+            format='json',
+            HTTP_AUTHORIZATION='Bearer invalid_expired_stale_token_12345'
+        )
+        assert res.status_code == 200
+        assert res.data['status'] == 'success'
+        assert res.data['is_setup_completed'] is True
 
     def test_superadmin_can_update_venue_settings(self, client):
         """Super-admin can update venue name, footer, and background image anytime in the database."""
@@ -104,7 +122,6 @@ class TestSetupSuite:
         assert res_patch.data['footer_text'] == 'Modern Eritrean Dining'
         assert res_patch.data['login_background'] is not None
 
-        # Confirm database persistence
         setting.refresh_from_db()
         assert setting.is_setup_completed is True
         assert setting.venue_name == 'Zemen Royal Lounge'
