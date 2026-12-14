@@ -1,20 +1,21 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Coffee, Plus, Banknote, X, AlertCircle, MonitorSmartphone,
-  CheckCircle, Lock, ArrowRightLeft, User, ShieldCheck
+  Coffee, Plus, Banknote, X, MonitorSmartphone,
+  CheckCircle, Lock, ArrowRightLeft, Printer
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
 import useAuthStore from '../store/authStore';
 import useVenueStore from '../store/venueStore';
 import { printReceipt } from '../lib/printUtils';
+import { generateCustomerReceiptHtml } from '../lib/receiptTemplate';
 
 export default function Tables() {
   const navigate = useNavigate();
   const { user } = useAuthStore();
   const venueName = useVenueStore((state) => state.venueName) || 'Zemen POS';
-  const footerText = useVenueStore((state) => state.footerText) || '*** THANK YOU FOR DINING WITH US ***';
+  const footerText = useVenueStore((state) => state.footerText) || 'Thank you for dining with us!';
 
   const [tables, setTables] = useState([]);
   const [staffUsers, setStaffUsers] = useState([]);
@@ -86,37 +87,30 @@ export default function Tables() {
     e.preventDefault();
     setLoading(true);
     try {
-      await api.post(`tables/${selectedTable.id}/settle_payment/`, {
+      const res = await api.post(`tables/${selectedTable.id}/settle_payment/`, {
         payment_method: paymentMethod,
         paid_amount: amountTendered
       });
       toast.success(`Table ${selectedTable.name} settled and closed!`);
 
-      // Generate Settlement Customer Receipt PDF
-      const now = new Date();
-      const settlementHtml = `
-        <div style="text-align: center; font-family: monospace; font-size: 11px; width: 100%;">
-          <h2 style="font-size: 16px; margin: 0 0 4px 0; font-weight: bold;">${venueName.toUpperCase()}</h2>
-          <p style="margin: 0 0 6px 0; font-size: 11px; font-weight: bold;">TABLE SETTLEMENT RECEIPT</p>
-          <div style="border-top: 1px dashed black; border-bottom: 1px dashed black; padding: 6px 0; margin: 8px 0; text-align: left;">
-            <div style="display: flex; justify-content: space-between;"><span>Table:</span><span style="font-weight: bold;">Table ${selectedTable.name}</span></div>
-            <div style="display: flex; justify-content: space-between;"><span>Server:</span><span>@${selectedTable.opener_username || user?.username}</span></div>
-            <div style="display: flex; justify-content: space-between;"><span>Date:</span><span>${now.toLocaleDateString()} ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
-            <div style="display: flex; justify-content: space-between;"><span>Payment:</span><span style="text-transform: uppercase;">${paymentMethod}</span></div>
-          </div>
-          <div style="padding: 6px 0; font-size: 13px; font-weight: bold; display: flex; justify-content: space-between;">
-            <span>TOTAL PAID:</span><span>${runningTotal.toFixed(2)} Nfk</span>
-          </div>
-          ${paymentMethod === 'cash' ? `
-            <div style="display: flex; justify-content: space-between; font-size: 11px; margin-top: 2px;"><span>Tendered:</span><span>${tendered.toFixed(2)} Nfk</span></div>
-            <div style="display: flex; justify-content: space-between; font-size: 11px;"><span>Change Due:</span><span>${changeDue.toFixed(2)} Nfk</span></div>
-          ` : ''}
-          <div style="border-top: 1px dashed black; padding-top: 8px; margin-top: 10px; font-size: 10px;">
-            <p style="margin: 0;">${footerText}</p>
-          </div>
-        </div>
-      `;
-      printReceipt(`Receipt_Table_${selectedTable.name}_${now.toISOString().slice(0, 10)}`, settlementHtml);
+      // Print Complete Itemized Final Customer Bill with all items ordered
+      const receiptHtml = generateCustomerReceiptHtml({
+        venueName,
+        receiptTitle: 'FINAL TABLE BILL',
+        tableName: `Table ${selectedTable.name}`,
+        serverName: res.data.server || selectedTable.opener_username || user?.username,
+        items: res.data.items || [],
+        subtotal: res.data.subtotal || (runningTotal / 1.15),
+        tax: res.data.tax || (runningTotal - (runningTotal / 1.15)),
+        total: res.data.final_total || runningTotal,
+        paidAmount: tendered,
+        changeDue: paymentMethod === 'cash' ? changeDue : 0,
+        paymentMethod: paymentMethod,
+        footerText
+      });
+
+      const fileName = `Receipt_Table_${selectedTable.name}_${new Date().toISOString().slice(0, 10)}`;
+      printReceipt(fileName, receiptHtml);
 
       setIsSettleModalOpen(false);
       setIsDetailModalOpen(false);
@@ -165,7 +159,6 @@ export default function Tables() {
           </p>
         </div>
 
-        {/* Role Status Tag */}
         <div className="hidden sm:flex items-center gap-2 px-3.5 py-1.5 rounded-xl border border-border-light bg-bg-main text-xs font-mono font-bold">
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
           <span className="text-text-muted uppercase tracking-wider">{user?.role}:</span>
@@ -299,7 +292,7 @@ export default function Tables() {
         );
       })()}
 
-      {/* 2. Table Handover / Transfer Modal */}
+      {/* 2. Table Handover Modal */}
       {isTransferModalOpen && selectedTable && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-surface p-6 sm:p-8 rounded-3xl w-full max-w-sm shadow-2xl border border-border-light scale-in-center relative">
@@ -360,21 +353,21 @@ export default function Tables() {
 
       {/* 3. One-Step Settle Payment Modal */}
       {isSettleModalOpen && selectedTable && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-surface p-6 sm:p-8 rounded-3xl w-full max-w-md shadow-2xl border border-border-light scale-in-center relative">
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-surface p-6 sm:p-8 rounded-[2.5rem] w-full max-w-md shadow-2xl border border-border-light scale-in-center relative">
 
             <button onClick={() => setIsSettleModalOpen(false)} className="absolute top-4 right-4 p-2 text-text-muted hover:text-text-main bg-gray-100 dark:bg-stone-800 rounded-full">
               <X size={20} />
             </button>
 
             <h2 className="text-2xl font-bold text-text-main mb-1">Settle Table {selectedTable.name}</h2>
-            <p className="text-text-muted text-xs mb-6">Finalize bill and free table for new customers.</p>
+            <p className="text-text-muted text-xs mb-6">Finalize bill, generate itemized customer receipt, and free table.</p>
 
             <form onSubmit={handleConfirmSettle} className="space-y-4">
 
               <div className="p-4 bg-brand-orange-light/40 border border-brand-orange/30 rounded-2xl flex justify-between items-center">
                 <span className="font-bold text-text-main text-sm">Total Bill Due:</span>
-                <span className="text-3xl font-extrabold text-brand-orange">${runningTotal.toFixed(2)}</span>
+                <span className="text-3xl font-extrabold text-brand-orange">${runningTotal.toFixed(2)} Nfk</span>
               </div>
 
               <div>
@@ -403,14 +396,14 @@ export default function Tables() {
               {paymentMethod === 'cash' && (
                 <div className="p-3 bg-bg-main rounded-xl border border-border-light flex justify-between items-center text-sm">
                   <span className="text-text-muted font-bold">Change Due:</span>
-                  <span className="font-extrabold text-lg text-green-600">${changeDue.toFixed(2)}</span>
+                  <span className="font-extrabold text-lg text-emerald-600">${changeDue.toFixed(2)} Nfk</span>
                 </div>
               )}
 
               <div className="flex gap-3 pt-4">
                 <button type="button" onClick={() => setIsSettleModalOpen(false)} className="flex-1 py-3 bg-gray-100 dark:bg-stone-800 text-text-muted rounded-xl font-bold text-sm">Cancel</button>
                 <button type="submit" disabled={loading} className="flex-[2] bg-brand-orange text-white rounded-xl font-bold py-3 hover:bg-brand-orange-hover shadow-md flex items-center justify-center gap-2 text-sm">
-                  <CheckCircle size={18} /> {loading ? 'Settling...' : 'Settle & Save PDF Receipt'}
+                  <Printer size={18} /> {loading ? 'Settling...' : 'Settle & Print Itemized Bill'}
                 </button>
               </div>
 

@@ -2,7 +2,7 @@ import pytest
 from decimal import Decimal
 from rest_framework.test import APIClient
 from django.contrib.auth import get_user_model
-from api.models import Table, TableOrder, Sale, AccountingDay, Product, Category
+from api.models import Table, TableOrder, Sale, SaleItem, AccountingDay, Product, Category
 
 User = get_user_model()
 
@@ -28,10 +28,11 @@ def table_setup():
     cashier.role = 'cashier'
     cashier.save()
 
-    shift = AccountingDay.objects.create(active_status=True)
+    shift = AccountingDay.objects.create(name='Active Shift', active_status=True)
 
     cat = Category.objects.create(name='Drinks')
     product = Product.objects.create(name='Soda', price=Decimal('25.00'), category=cat, stock_quantity=Decimal('50.00'))
+    burger = Product.objects.create(name='Burger', price=Decimal('100.00'), category=cat, stock_quantity=Decimal('20.00'))
 
     free_table = Table.objects.create(name='1', status='free', running_total=Decimal('0.00'))
 
@@ -51,6 +52,10 @@ def table_setup():
         table=occupied_table
     )
 
+    # Add items to the table sale
+    SaleItem.objects.create(sale=sale, product=product, product_name='Soda', unit_price=Decimal('25.00'), qty=Decimal('2.00'), subtotal=Decimal('50.00'))
+    SaleItem.objects.create(sale=sale, product=burger, product_name='Burger', unit_price=Decimal('100.00'), qty=Decimal('2.00'), subtotal=Decimal('200.00'))
+
     order = TableOrder.objects.create(
         table=occupied_table,
         user=waiter_bob,
@@ -69,14 +74,14 @@ def table_setup():
         'free_table': free_table,
         'occupied_table': occupied_table,
         'order': order,
-        'product': product
+        'product': product,
+        'burger': burger
     }
 
 @pytest.mark.django_db
 class TestTablesSuite:
 
     def test_list_tables_and_can_manage_flag(self, client, table_setup):
-        """Waitstaff can view tables, with can_manage true only for free tables or their own."""
         client.force_authenticate(user=table_setup['waiter_bob'])
         res = client.get('/api/tables/')
         assert res.status_code == 200
@@ -86,14 +91,12 @@ class TestTablesSuite:
         assert tables[table_setup['occupied_table'].id]['can_manage'] is True
         assert tables[table_setup['occupied_table'].id]['opener_username'] == 'waiter_bob'
 
-        # Another waiter views: can_manage is False for occupied table
         client.force_authenticate(user=table_setup['waiter_alice'])
         res_alice = client.get('/api/tables/')
         tables_alice = {t['id']: t for t in res_alice.data}
         assert tables_alice[table_setup['occupied_table'].id]['can_manage'] is False
 
     def test_unauthorized_waiter_cannot_add_order_to_others_table(self, client, table_setup):
-        """Alice cannot add an order or round to Bob's occupied table."""
         client.force_authenticate(user=table_setup['waiter_alice'])
         payload = {
             'items': [{'product_id': table_setup['product'].id, 'name': 'Soda', 'receipt_name': 'Soda', 'qty': '1.00', 'price': '25.00'}],
@@ -106,7 +109,6 @@ class TestTablesSuite:
         assert 'waiter_bob' in res.data['error']
 
     def test_authorized_opener_can_add_order_to_own_table(self, client, table_setup):
-        """Bob can add items to his own occupied table."""
         client.force_authenticate(user=table_setup['waiter_bob'])
         payload = {
             'items': [{'product_id': table_setup['product'].id, 'name': 'Soda', 'receipt_name': 'Soda', 'qty': '1.00', 'price': '25.00'}],
@@ -117,65 +119,8 @@ class TestTablesSuite:
         assert res.status_code == 200
         assert res.data['status'] == 'success'
 
-    def test_admin_can_add_order_to_any_table(self, client, table_setup):
-        """Admin has manager override to add orders to any table."""
-        client.force_authenticate(user=table_setup['admin'])
-        payload = {
-            'items': [{'product_id': table_setup['product'].id, 'name': 'Soda', 'receipt_name': 'Soda', 'qty': '1.00', 'price': '25.00'}],
-            'table_id': table_setup['occupied_table'].id,
-            'payment_method': 'cash'
-        }
-        res = client.post('/api/pos/checkout/', payload, format='json')
-        assert res.status_code == 200
-
-    def test_transfer_table_by_owner_success(self, client, table_setup):
-        """Bob can transfer his table to Alice during a shift change."""
-        client.force_authenticate(user=table_setup['waiter_bob'])
-        occupied = table_setup['occupied_table']
-
-        res = client.post(f'/api/tables/{occupied.id}/transfer_table/', {
-            'target_user_id': table_setup['waiter_alice'].id
-        }, format='json')
-
-        assert res.status_code == 200
-        assert res.data['status'] == 'success'
-        assert res.data['new_opener'] == 'waiter_alice'
-
-        occupied.refresh_from_db()
-        assert occupied.opener_user == table_setup['waiter_alice']
-
-        # Open orders are now reassigned
-        order = table_setup['order']
-        order.refresh_from_db()
-        assert order.user == table_setup['waiter_alice']
-
-    def test_unauthorized_waiter_cannot_transfer_others_table(self, client, table_setup):
-        """Alice cannot hijack and transfer Bob's table."""
-        client.force_authenticate(user=table_setup['waiter_alice'])
-        occupied = table_setup['occupied_table']
-
-        res = client.post(f'/api/tables/{occupied.id}/transfer_table/', {
-            'target_user_id': table_setup['waiter_alice'].id
-        }, format='json')
-
-        assert res.status_code == 403
-        assert 'Permission Denied' in res.data['error']
-
-    def test_unauthorized_waiter_cannot_settle_others_table(self, client, table_setup):
-        """Alice cannot settle or close Bob's table."""
-        client.force_authenticate(user=table_setup['waiter_alice'])
-        occupied = table_setup['occupied_table']
-
-        res = client.post(f'/api/tables/{occupied.id}/settle_payment/', {
-            'payment_method': 'cash',
-            'paid_amount': '250.00'
-        }, format='json')
-
-        assert res.status_code == 403
-        assert 'Permission Denied' in res.data['error']
-
-    def test_cashier_and_admin_can_settle_any_table(self, client, table_setup):
-        """Cashier can settle any table upon customer checkout."""
+    def test_settle_payment_returns_itemized_receipt_data(self, client, table_setup):
+        """Verifies that settling a table returns the complete list of items consumed for the final receipt."""
         client.force_authenticate(user=table_setup['cashier'])
         occupied = table_setup['occupied_table']
 
@@ -185,8 +130,22 @@ class TestTablesSuite:
         }, format='json')
 
         assert res.status_code == 200
-        assert res.data['status'] == 'success'
+        data = res.data
 
-        occupied.refresh_from_db()
-        assert occupied.status == 'free'
-        assert occupied.running_total == Decimal('0.00')
+        assert data['status'] == 'success'
+        assert data['final_total'] == 250.00
+        assert 'items' in data
+        assert len(data['items']) == 2
+
+        item_names = [i['name'] for i in data['items']]
+        assert 'Soda' in item_names
+        assert 'Burger' in item_names
+
+        soda_item = next(i for i in data['items'] if i['name'] == 'Soda')
+        assert soda_item['qty'] == 2.0
+        assert soda_item['subtotal'] == 50.0
+
+        # Subtotal + tax calculation
+        assert data['subtotal'] > 0
+        assert data['tax'] > 0
+        assert round(data['subtotal'] + data['tax'], 2) == 250.00

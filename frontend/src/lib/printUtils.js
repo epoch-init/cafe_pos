@@ -1,7 +1,7 @@
 /**
- * Isolated iframe print engine.
- * Spawns an off-screen, completely painted iframe before triggering the print
- * dialog to prevent blank white screens in WebKit and Chromium engines.
+ * Isolated iframe thermal print engine.
+ * Spawns an off-screen, completely styled iframe formatted strictly to 80mm thermal paper,
+ * eliminating blank screens, unmounted React modals, and paper-size mismatches.
  */
 export function printReceipt(title, htmlContent) {
   const iframe = document.createElement('iframe');
@@ -21,20 +21,19 @@ export function printReceipt(title, htmlContent) {
     <!DOCTYPE html>
     <html>
       <head>
+        <meta charset="UTF-8">
         <title>${cleanTitle}</title>
         <style>
           @page {
             size: 80mm auto;
-            margin: 3mm;
-          }
-          body {
-            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-            font-size: 11px;
-            line-height: 1.35;
-            color: #000000;
-            background: #ffffff;
             margin: 0;
-            padding: 3mm;
+          }
+          html, body {
+            margin: 0;
+            padding: 0;
+            background: #ffffff;
+            color: #000000;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
             box-sizing: border-box;
           }
           * {
@@ -58,6 +57,6 @@ export function printReceipt(title, htmlContent) {
       if (document.body.contains(iframe)) {
         document.body.removeChild(iframe);
       }
-    }, 2000);
+    }, 2500);
   }, 250);
 }

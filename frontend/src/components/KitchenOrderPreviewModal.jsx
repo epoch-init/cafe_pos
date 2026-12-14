@@ -1,6 +1,7 @@
-import { Printer, X, ChefHat } from 'lucide-react';
+import { Printer, X, ChefHat, CheckCircle2 } from 'lucide-react';
 import useVenueStore from '../store/venueStore';
 import { printReceipt } from '../lib/printUtils';
+import { generateKitchenTicketHtml, generateCustomerReceiptHtml } from '../lib/receiptTemplate';
 
 export default function KitchenOrderPreviewModal({
   isOpen,
@@ -16,28 +17,73 @@ export default function KitchenOrderPreviewModal({
 
   if (!isOpen) return null;
 
-  const now = new Date();
+  // Separate kitchen food preparation items from bar drink items
+  const kitchenFoodItems = items.filter(i => {
+    const kName = (i.kitchen_name || '').toLowerCase();
+    return !kName.includes('bar') && !kName.includes('drink') && !kName.includes('beverage');
+  });
 
-  const handlePrint = () => {
-    const printableElement = document.getElementById('kitchen-printable-content');
-    if (printableElement) {
-      const fileName = `Kitchen_Ticket_${tableName.replace(/\s+/g, '_')}_${now.toISOString().slice(0, 10)}`;
-      printReceipt(fileName, printableElement.innerHTML);
+  const barDrinkItems = items.filter(i => {
+    const kName = (i.kitchen_name || '').toLowerCase();
+    return kName.includes('bar') || kName.includes('drink') || kName.includes('beverage');
+  });
+
+  const handlePrintTickets = () => {
+    let combinedHtml = '';
+
+    // 1. Kitchen Food Prep Ticket (KOT)
+    if (kitchenFoodItems.length > 0) {
+      combinedHtml += generateKitchenTicketHtml({
+        venueName,
+        stationName: 'MAIN KITCHEN',
+        tableName,
+        serverName,
+        items: kitchenFoodItems
+      });
+      combinedHtml += '<div style="page-break-after: always; height: 10px;"></div>';
     }
+
+    // 2. Beverage Bar Ticket (BOT)
+    if (barDrinkItems.length > 0) {
+      combinedHtml += generateKitchenTicketHtml({
+        venueName,
+        stationName: 'BEVERAGE BAR',
+        tableName,
+        serverName,
+        items: barDrinkItems
+      });
+      combinedHtml += '<div style="page-break-after: always; height: 10px;"></div>';
+    }
+
+    // 3. Companion Server Round Check
+    combinedHtml += generateCustomerReceiptHtml({
+      venueName,
+      receiptTitle: 'SERVER ROUND CHECK',
+      tableName,
+      serverName,
+      items,
+      subtotal: total / 1.15,
+      tax: total - (total / 1.15),
+      total,
+      footerText: 'Table round dispatched for preparation'
+    });
+
+    const fileName = `KOT_${tableName.replace(/\s+/g, '_')}_${Date.now()}`;
+    printReceipt(fileName, combinedHtml);
     onConfirmSend();
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in duration-200">
-      <div className="bg-surface p-6 sm:p-8 rounded-3xl w-full max-w-lg shadow-2xl border border-border-light flex flex-col scale-in-center max-h-[90dvh]">
+    <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-[999] flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200">
+      <div className="bg-surface p-5 sm:p-7 rounded-[2.5rem] w-full max-w-lg shadow-2xl border border-border-light flex flex-col scale-in-center max-h-[94dvh]">
 
         {/* Header */}
-        <div className="flex justify-between items-center pb-4 border-b border-border-light shrink-0">
+        <div className="flex justify-between items-center pb-3 border-b border-border-light shrink-0">
           <div>
-            <h2 className="text-xl font-bold text-text-main flex items-center gap-2">
-              <ChefHat size={22} className="text-brand-orange" /> Kitchen & Server Tickets
+            <h2 className="text-lg sm:text-xl font-bold text-text-main flex items-center gap-2">
+              <ChefHat size={22} className="text-brand-orange" /> Kitchen Order Tickets (KOT)
             </h2>
-            <p className="text-xs text-text-muted mt-0.5">Sub-order tickets for prep stations and guest table record.</p>
+            <p className="text-xs text-text-muted mt-0.5">High-visibility tickets formatted for chefs and bartenders</p>
           </div>
           <button onClick={onClose} className="p-1.5 text-text-muted hover:text-text-main bg-gray-100 dark:bg-stone-800 rounded-full">
             <X size={18} />
@@ -45,33 +91,35 @@ export default function KitchenOrderPreviewModal({
         </div>
 
         {/* Tickets Preview Container */}
-        <div id="kitchen-printable-content" className="flex-1 overflow-y-auto py-4 space-y-4 font-mono text-xs">
+        <div className="flex-1 overflow-y-auto py-3 space-y-4">
 
-          {/* Server Master Sub-Order Ticket */}
-          <div className="bg-bg-main p-4 rounded-xl border border-dashed border-gray-400">
-            <div className="text-center pb-2 border-b border-dashed border-gray-400 font-bold">
-              <div>*** {venueName.toUpperCase()} ***</div>
-              <div className="text-sm font-extrabold text-brand-orange mt-1">{tableName}</div>
-              <div className="text-[11px] font-normal text-text-muted">
-                Server: @{serverName} • {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-              </div>
-            </div>
-
-            <div className="py-2.5 border-b border-dashed border-gray-400 space-y-1">
-              {items.map(item => (
-                <div key={item.key} className="flex justify-between">
-                  <span>{item.qty}x {item.receipt_name}</span>
-                  <span className="font-bold">${(item.qty * item.price).toFixed(2)}</span>
-                </div>
-              ))}
-            </div>
-
-            <div className="pt-2 flex justify-between font-bold text-sm">
-              <span>ROUND TOTAL:</span>
-              <span>${total.toFixed(2)} Nfk</span>
-            </div>
-            <div className="text-center text-[10px] text-text-muted pt-2">Deliver this receipt to table for guest review</div>
+          {/* Kitchen KOT Preview */}
+          <div className="w-full bg-white text-black p-4 rounded-2xl shadow-md border border-stone-300 mx-auto max-w-[340px]">
+            <div dangerouslySetInnerHTML={{
+              __html: generateKitchenTicketHtml({
+                venueName,
+                stationName: 'MAIN KITCHEN',
+                tableName,
+                serverName,
+                items: kitchenFoodItems.length > 0 ? kitchenFoodItems : items
+              })
+            }} />
           </div>
+
+          {/* Beverage Bar Ticket if drinks are present */}
+          {barDrinkItems.length > 0 && (
+            <div className="w-full bg-white text-black p-4 rounded-2xl shadow-md border border-stone-300 mx-auto max-w-[340px]">
+              <div dangerouslySetInnerHTML={{
+                __html: generateKitchenTicketHtml({
+                  venueName,
+                  stationName: 'BEVERAGE BAR',
+                  tableName,
+                  serverName,
+                  items: barDrinkItems
+                })
+              }} />
+            </div>
+          )}
 
         </div>
 
@@ -81,17 +129,17 @@ export default function KitchenOrderPreviewModal({
             type="button"
             onClick={onClose}
             disabled={loading}
-            className="flex-1 py-3 bg-gray-100 dark:bg-stone-800 text-text-muted rounded-xl font-bold hover:bg-gray-200 transition-colors"
+            className="flex-1 py-3.5 bg-gray-100 dark:bg-stone-800 text-text-muted rounded-xl font-bold hover:bg-gray-200 transition-colors text-xs"
           >
-            Back
+            Cancel
           </button>
           <button
             type="button"
-            onClick={handlePrint}
+            onClick={handlePrintTickets}
             disabled={loading}
-            className="flex-[2] py-3 bg-brand-orange text-white rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-brand-orange-hover shadow-md shadow-brand-orange/30 transition-all active:scale-95 disabled:opacity-50 text-sm"
+            className="flex-[2] py-3.5 bg-brand-orange text-white rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-brand-orange-hover shadow-md shadow-brand-orange/30 transition-all active:scale-95 disabled:opacity-50 text-xs sm:text-sm"
           >
-            <Printer size={18} /> {loading ? 'Dispatching...' : 'Print / Save as PDF'}
+            <Printer size={18} /> {loading ? 'Dispatching...' : 'Print KOT Tickets & Send'}
           </button>
         </div>
 

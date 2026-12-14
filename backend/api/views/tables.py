@@ -2,9 +2,10 @@ from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.db import transaction
+from django.db.models import Sum
 from django.contrib.auth import get_user_model
 from decimal import Decimal
-from api.models import Table, TableOrder
+from api.models import Table, TableOrder, SaleItem
 from api.serializers.tables import TableSerializer
 from api.permissions import IsCashierOrAdmin, IsSuperAdminUser
 
@@ -70,6 +71,10 @@ class TableViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     @transaction.atomic
     def settle_payment(self, request, pk=None):
+        """
+        Finalizes all sub-orders on the table, aggregates all consumed items
+        for the customer receipt, marks sales paid, and frees the table.
+        """
         table = self.get_object()
         user = request.user
 
@@ -88,7 +93,29 @@ class TableViewSet(viewsets.ModelViewSet):
 
         payment_method = request.data.get('payment_method', 'cash')
         paid_amount = Decimal(str(request.data.get('paid_amount', table.running_total)))
-        
+
+        # Aggregate all items sold across all rounds on this table for the final receipt
+        sale_ids = [order.sale_id for order in open_orders if order.sale_id]
+        sale_items = SaleItem.objects.filter(sale_id__in=sale_ids)
+
+        items_summary = (
+            sale_items.values('product_name', 'unit_price')
+            .annotate(qty=Sum('qty'), subtotal=Sum('subtotal'))
+            .order_by('product_name')
+        )
+        items_list = [
+            {
+                'name': item['product_name'],
+                'receipt_name': item['product_name'],
+                'qty': float(item['qty']),
+                'unit_price': float(item['unit_price']),
+                'price': float(item['unit_price']),
+                'subtotal': float(item['subtotal'])
+            }
+            for item in items_summary
+        ]
+
+        # Mark all open sales for this table as paid
         for order in open_orders:
             if order.sale:
                 order.sale.is_paid = True
@@ -97,8 +124,13 @@ class TableViewSet(viewsets.ModelViewSet):
             order.is_open = False
             order.save()
 
-        final_total = table.running_total
+        final_total = float(table.running_total)
+        subtotal = round(final_total / 1.15, 2)
+        tax_amount = round(final_total - subtotal, 2)
 
+        opener_name = table.opener_user.username if table.opener_user else user.username
+
+        # Free the table
         table.status = 'free'
         table.running_total = Decimal('0.00')
         table.opener_user = None
@@ -108,9 +140,14 @@ class TableViewSet(viewsets.ModelViewSet):
         return Response({
             "status": "success", 
             "message": f"Table {table.name} settled and freed.",
-            "final_total": float(final_total),
+            "table_name": f"Table {table.name}",
+            "server": opener_name,
+            "final_total": final_total,
+            "subtotal": subtotal,
+            "tax": tax_amount,
             "payment_method": payment_method,
-            "paid_amount": float(paid_amount)
+            "paid_amount": float(paid_amount),
+            "items": items_list
         })
 
     @action(detail=True, methods=['post'])
