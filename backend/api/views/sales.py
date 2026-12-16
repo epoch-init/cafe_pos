@@ -5,7 +5,7 @@ from django.db.models import Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from decimal import Decimal
-from api.models import Sale, SaleItem, Product, ProductVariant, Table, TableOrder, AccountingDay, Kitchen, Log
+from api.models import Sale, SaleItem, Product, ProductVariant, Table, TableOrder, AccountingDay, Kitchen, Log, User
 from api.serializers.sales import SaleSerializer, CheckoutInputSerializer, BilliardsCheckoutSerializer
 from api.permissions import IsCashierOrAdmin, IsSuperAdminUser
 from api.services.shift_service import get_current_active_shift
@@ -20,6 +20,13 @@ class CheckoutAPIView(views.APIView):
 
     @transaction.atomic
     def post(self, request):
+        # Cashier does not sell anything
+        if request.user.role == 'cashier':
+            return Response(
+                {"error": "Permission Denied: Cashiers are restricted from placing sales orders."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
         serializer = CheckoutInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -51,7 +58,6 @@ class CheckoutAPIView(views.APIView):
         total_cost = 0
         sale_items_to_create = []
 
-        # Both table orders and walk-in orders start unpaid (in queue) until manually closed
         sale = Sale.objects.create(
             user=request.user,
             accounting_day=active_day,
@@ -244,6 +250,12 @@ class BilliardsCheckoutAPIView(views.APIView):
 
     @transaction.atomic
     def post(self, request):
+        if request.user.role == 'cashier':
+            return Response(
+                {"error": "Permission Denied: Cashiers are restricted from placing sales orders."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
         serializer = BilliardsCheckoutSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -273,12 +285,6 @@ class BilliardsCheckoutAPIView(views.APIView):
         return Response({"status": "success", "sale_id": sale.id})
 
 class VoidSaleAPIView(views.APIView):
-    """
-    Direct Void Execution:
-    - Restores inventory stock immediately.
-    - If associated with an open table tab, decrements table balance and resets table if empty.
-    - Records reason, voided_by, and voided_at.
-    """
     permission_classes = [IsCashierOrAdmin]
 
     @transaction.atomic
@@ -296,14 +302,12 @@ class VoidSaleAPIView(views.APIView):
         if not is_owner and not is_manager:
             return Response({"error": "Permission Denied: You can only void your own orders."}, status=status.HTTP_403_FORBIDDEN)
 
-        # 1. Restore exact deducted inventory stock
         for item in sale.items.all():
             if item.product:
                 product = Product.objects.select_for_update().get(id=item.product.id)
                 product.stock_quantity += item.stock_deducted
                 product.save()
 
-        # 2. Adjust dining floor table balance if this was an open table tab
         table_cleared = False
         if sale.table:
             table = Table.objects.select_for_update().get(id=sale.table.id)
@@ -319,7 +323,6 @@ class VoidSaleAPIView(views.APIView):
                 table_cleared = True
             table.save()
 
-        # 3. Mark sale as void with audit attribution
         sale.is_void = True
         sale.void_reason = reason
         sale.voided_by = user
@@ -342,10 +345,6 @@ class VoidSaleAPIView(views.APIView):
         })
 
 class MyShiftSalesView(views.APIView):
-    """
-    Dedicated personal shift sales summary for waitstaff and cashiers.
-    Isolates records to strictly the logged-in user for any chosen shift.
-    """
     permission_classes = [IsCashierOrAdmin]
 
     def get(self, request):
@@ -456,4 +455,123 @@ class MyShiftSalesView(views.APIView):
             },
             "items_sold": items_sold,
             "orders": orders_data,
+        })
+
+class CashierShiftSummaryView(views.APIView):
+    """
+    Dedicated Cashier Console API:
+    Allows cashiers and managers to inspect the total cash made across the entire venue
+    and view the exact cash collected by every employee for any shift.
+    """
+    permission_classes = [IsCashierOrAdmin]
+
+    def get(self, request):
+        shift_id = request.query_params.get('shift_id')
+
+        all_shifts = AccountingDay.objects.all().order_by('-datetime_opened')
+        shifts_data = [
+            {
+                "id": s.id,
+                "name": s.name,
+                "shift_type": s.shift_type,
+                "datetime_opened": s.datetime_opened,
+                "datetime_closed": s.datetime_closed,
+                "active_status": s.active_status,
+            }
+            for s in all_shifts
+        ]
+
+        if shift_id:
+            try:
+                shift = AccountingDay.objects.get(id=shift_id)
+            except (AccountingDay.DoesNotExist, ValueError):
+                return Response({"error": "Shift not found."}, status=status.HTTP_404_NOT_FOUND)
+        else:
+            shift = get_current_active_shift(auto_rotate=True)
+            if not shift:
+                shift = all_shifts.filter(active_status=True).first() or all_shifts.first()
+
+        if not shift:
+            return Response({
+                "shift": None,
+                "shifts": shifts_data,
+                "totals": {
+                    "total_cash": 0.0,
+                    "total_card": 0.0,
+                    "total_transfer": 0.0,
+                    "grand_total": 0.0,
+                    "orders_count": 0,
+                    "void_count": 0,
+                    "void_amount": 0.0
+                },
+                "employees": []
+            })
+
+        shift_sales = Sale.objects.filter(accounting_day=shift)
+        completed_sales = shift_sales.filter(is_void=False, is_paid=True)
+        voided_sales = shift_sales.filter(is_void=True)
+
+        cash_sales = completed_sales.filter(payment_method__iexact='cash')
+        card_sales = completed_sales.filter(payment_method__iexact='card')
+        transfer_sales = completed_sales.filter(payment_method__in=['transfer', 'bank', 'mobile'])
+
+        total_cash = float(cash_sales.aggregate(val=Sum('total'))['val'] or 0)
+        total_card = float(card_sales.aggregate(val=Sum('total'))['val'] or 0)
+        total_transfer = float(transfer_sales.aggregate(val=Sum('total'))['val'] or 0)
+        grand_total = float(completed_sales.aggregate(val=Sum('total'))['val'] or 0)
+        total_orders = completed_sales.count()
+        total_voids = voided_sales.count()
+        void_amount = float(voided_sales.aggregate(val=Sum('total'))['val'] or 0)
+
+        # Per-employee breakdown
+        user_ids = shift_sales.exclude(user__isnull=True).values_list('user_id', flat=True).distinct()
+        users = User.objects.filter(id__in=user_ids)
+
+        employees_list = []
+        for u in users:
+            u_completed = completed_sales.filter(user=u)
+            u_voided = voided_sales.filter(user=u)
+
+            u_cash = float(u_completed.filter(payment_method__iexact='cash').aggregate(val=Sum('total'))['val'] or 0)
+            u_card = float(u_completed.filter(payment_method__iexact='card').aggregate(val=Sum('total'))['val'] or 0)
+            u_trans = float(u_completed.filter(payment_method__in=['transfer', 'bank', 'mobile']).aggregate(val=Sum('total'))['val'] or 0)
+            u_grand = float(u_completed.aggregate(val=Sum('total'))['val'] or 0)
+            u_void_amt = float(u_voided.aggregate(val=Sum('total'))['val'] or 0)
+
+            employees_list.append({
+                "id": u.id,
+                "username": u.username,
+                "role": u.role,
+                "cash_total": u_cash,
+                "card_total": u_card,
+                "transfer_total": u_trans,
+                "total_amount": u_grand,
+                "orders_count": u_completed.count(),
+                "void_count": u_voided.count(),
+                "void_amount": u_void_amt
+            })
+
+        # Sort with highest cash collected at top
+        employees_list.sort(key=lambda x: x['cash_total'], reverse=True)
+
+        return Response({
+            "shift": {
+                "id": shift.id,
+                "name": shift.name,
+                "shift_type": shift.shift_type,
+                "datetime_opened": shift.datetime_opened,
+                "datetime_closed": shift.datetime_closed,
+                "active_status": shift.active_status,
+            },
+            "shifts": shifts_data,
+            "totals": {
+                "total_cash": total_cash,
+                "total_card": total_card,
+                "total_transfer": total_transfer,
+                "grand_total": grand_total,
+                "orders_count": total_orders,
+                "void_count": total_voids,
+                "void_amount": void_amount
+            },
+            "employees": employees_list
         })

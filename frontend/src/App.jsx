@@ -9,6 +9,7 @@ import Layout from './components/Layout';
 import POS from './pages/POS';
 import Tables from './pages/Tables';
 import MySales from './pages/MySales';
+import CashierSummary from './pages/CashierSummary';
 import Login from './pages/Login';
 import Onboarding from './pages/Onboarding';
 import Settings from './pages/Settings';
@@ -33,6 +34,15 @@ function ProtectedRoute({ children }) {
   if (!isSetupCompleted) return <Navigate to="/onboarding" replace />;
   if (!token) return <Navigate to="/login" replace />;
   return children;
+}
+
+// Redirect cashier directly to /cashier if they try to access POS selling terminal
+function RoleBasedTerminalRoute() {
+  const { user } = useAuthStore();
+  if (user?.role === 'cashier') {
+    return <Navigate to="/cashier" replace />;
+  }
+  return <POS />;
 }
 
 function AdminRoute({ children }) {
@@ -66,7 +76,6 @@ export default function App() {
     );
   }
 
-  // Pre-onboarding state: Every URL strictly redirects to /onboarding
   if (!isSetupCompleted) {
     return (
       <BrowserRouter>
@@ -79,18 +88,14 @@ export default function App() {
     );
   }
 
-  // Post-onboarding state: Full application routes enabled
   return (
     <BrowserRouter>
       <Toaster position="top-right" />
       <Routes>
-        {/* Onboarding complete: lock out /onboarding and send to login */}
         <Route path="/onboarding" element={<Navigate to="/login" replace />} />
-
-        {/* Login Page */}
         <Route path="/login" element={<Login />} />
 
-        {/* Authenticated POS & Floor App */}
+        {/* Authenticated App Shell */}
         <Route
           path="/"
           element={
@@ -99,9 +104,11 @@ export default function App() {
             </ProtectedRoute>
           }
         >
-          <Route index element={<POS />} />
+          {/* Main index routes cashier to /cashier and waitstaff to POS terminal */}
+          <Route index element={<RoleBasedTerminalRoute />} />
           <Route path="tables" element={<Tables />} />
           <Route path="my-sales" element={<MySales />} />
+          <Route path="cashier" element={<CashierSummary />} />
           <Route path="settings" element={<Settings />} />
 
           {/* Admin Back-Office */}

@@ -30,7 +30,6 @@ export default function Login() {
   const [pin, setPin] = useState('');
   const [currentTime, setCurrentTime] = useState(new Date());
 
-  // Super-Admin Alphanumeric Modal
   const [isSuperAdminModalOpen, setIsSuperAdminModalOpen] = useState(false);
   const [superUsername, setSuperUsername] = useState('');
   const [superPassword, setSuperPassword] = useState('');
@@ -112,7 +111,13 @@ export default function Login() {
       login(response.data.access);
       localStorage.setItem('refresh_token', response.data.refresh);
       toast.success(`Welcome back, ${selectedUser.username}!`);
-      navigate('/');
+
+      // Cashiers land directly on their Cashier Console
+      if (selectedUser.role === 'cashier') {
+        navigate('/cashier');
+      } else {
+        navigate('/');
+      }
     } catch (err) {
       toast.error('Invalid Security PIN');
       setPin('');
@@ -184,20 +189,16 @@ export default function Login() {
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'backspace'];
 
   const isDark = theme === 'dark';
-
-  // Resolves custom uploaded background image with fallback to default wallpaper
   const activeBg = loginBackground || '/background.jpg';
 
   return (
     <div className={`relative h-[100dvh] w-screen overflow-hidden flex flex-col items-center justify-between p-3 sm:p-6 md:p-8 select-none transition-colors duration-300 ${isDark ? 'bg-[#090807] text-stone-100' : 'bg-slate-100 text-stone-800'}`}>
 
-      {/* Dynamic Background Image Layer */}
       <div
         className="absolute inset-0 bg-cover bg-center transition-all duration-700 pointer-events-none scale-105"
         style={{ backgroundImage: `url('${activeBg}')` }}
       />
 
-      {/* Dimming Overlay to prevent glare */}
       <div
         className={`absolute inset-0 pointer-events-none transition-colors duration-500 ${isDark
           ? 'bg-gradient-to-b from-black/85 via-black/75 to-black/90 backdrop-blur-[1px]'
@@ -205,7 +206,6 @@ export default function Login() {
           }`}
       />
 
-      {/* Top Header */}
       <header className="relative z-20 w-full max-w-6xl flex items-center justify-between py-1.5 shrink-0 px-2">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-orange to-amber-700 flex items-center justify-center font-serif font-extrabold text-white text-lg shadow-md border border-brand-orange/30">
@@ -242,11 +242,9 @@ export default function Login() {
         </div>
       </header>
 
-      {/* Main Glass Card */}
       <main className="relative z-20 my-auto w-full max-w-5xl flex flex-col items-center justify-center py-2 sm:py-4">
 
         {!selectedUser ? (
-          /* SCREEN A: STAFF CARDS */
           <div className={`w-full rounded-[2rem] sm:rounded-[2.5rem] p-5 sm:p-8 md:p-10 scale-in-vault flex flex-col border ${isDark ? 'glass-vault border-white/10 shadow-[0_30px_100px_rgba(0,0,0,0.9)]' : 'bg-white/95 border-slate-200/90 shadow-[0_25px_80px_rgba(0,0,0,0.45)] backdrop-blur-xl'}`}>
 
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6 shrink-0">
@@ -273,7 +271,6 @@ export default function Login() {
               </div>
             </div>
 
-            {/* Role Filter */}
             <div className="flex items-center gap-2 overflow-x-auto pb-3 mb-4 shrink-0 hide-scrollbar border-b border-border-light">
               {[
                 { id: 'all', label: 'All Personnel', icon: Layers },
@@ -307,7 +304,6 @@ export default function Login() {
               })}
             </div>
 
-            {/* Staff Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 max-h-[48dvh] sm:max-h-[52dvh] overflow-y-auto pr-1">
               {filteredUsers.map(u => (
                 <button
@@ -349,7 +345,6 @@ export default function Login() {
               )}
             </div>
 
-            {/* Bottom Discreet Master Super-Admin Access Button */}
             <div className="pt-4 border-t border-white/10 flex justify-center">
               <button
                 type="button"
@@ -362,7 +357,6 @@ export default function Login() {
 
           </div>
         ) : (
-          /* SCREEN B: PIN PAD */
           <div className={`w-full max-w-sm rounded-[2.5rem] p-6 sm:p-8 shadow-2xl scale-in-vault relative flex flex-col border ${isDark ? 'glass-vault border-brand-orange/30' : 'bg-white border-slate-200'}`}>
 
             <button
@@ -389,7 +383,6 @@ export default function Login() {
               {getRoleBadge(selectedUser.role)}
             </div>
 
-            {/* PIN Dots */}
             <div className="flex justify-center items-center gap-3.5 mb-6 h-8">
               {[...Array(4)].map((_, i) => {
                 const filled = i < pin.length;
@@ -407,7 +400,6 @@ export default function Login() {
               })}
             </div>
 
-            {/* Keypad */}
             <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
               {keys.map((key) => {
                 const isClear = key === 'clear';
@@ -442,7 +434,6 @@ export default function Login() {
 
       </main>
 
-      {/* Super-Admin Alphanumeric Modal */}
       {isSuperAdminModalOpen && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-md z-[999] flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-surface p-6 sm:p-8 rounded-[2rem] w-full max-w-sm shadow-2xl border border-border-light scale-in-vault relative">
@@ -496,7 +487,6 @@ export default function Login() {
         </div>
       )}
 
-      {/* Footer */}
       <footer className="relative z-20 w-full max-w-5xl flex items-center justify-between text-[10px] text-stone-400 font-mono tracking-widest py-1 px-2 border-t border-white/10">
         <div>{venueName.toUpperCase()} ARCHITECTURE</div>
         <div className="hidden sm:inline">HOSPITALITY MANAGEMENT SYSTEM</div>

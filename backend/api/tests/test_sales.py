@@ -18,6 +18,7 @@ def setup_pos_data():
 
     waiter_bob = User.objects.create_user(username='waiter_bob', role='waitstaff')
     waiter_alice = User.objects.create_user(username='waiter_alice', role='waitstaff')
+    cashier = User.objects.create_user(username='cashier_ian', role='cashier', pin='5555')
 
     shift_1 = AccountingDay.objects.create(name='Morning Shift', active_status=False)
     shift_2 = AccountingDay.objects.create(name='Evening Shift', active_status=True)
@@ -58,6 +59,7 @@ def setup_pos_data():
         'admin': admin_user,
         'waiter_bob': waiter_bob,
         'waiter_alice': waiter_alice,
+        'cashier': cashier,
         'shift_1': shift_1,
         'shift_2': shift_2,
         'kitchen_bar': kitchen_bar,
@@ -69,14 +71,71 @@ def setup_pos_data():
     }
 
 @pytest.mark.django_db
+def test_cashier_blocked_from_selling(api_client, setup_pos_data):
+    """Verifies that cashiers are strictly blocked from placing checkout orders."""
+    cashier = setup_pos_data['cashier']
+    beer = setup_pos_data['product']
+
+    api_client.force_authenticate(user=cashier)
+    payload = {
+        "items": [{"product_id": beer.id, "variant_id": 0, "name": beer.name, "receipt_name": beer.name, "qty": "1.00", "price": "50.00"}],
+        "table_id": None,
+        "payment_method": "cash"
+    }
+
+    res = api_client.post('/api/pos/checkout/', payload, format='json')
+    assert res.status_code == 403
+    assert 'Cashiers are restricted from placing sales orders' in res.data['error']
+
+    # Also blocked from billiards checkout
+    res_billiards = api_client.post('/api/pos/billiards/', {'mode': 'stecca', 'minutes': 30, 'amount': '50.00'}, format='json')
+    assert res_billiards.status_code == 403
+
+@pytest.mark.django_db
+def test_cashier_shift_summary_view(api_client, setup_pos_data):
+    """
+    Verifies that the Cashier Console endpoint returns:
+    1. Overall cash drawer total.
+    2. Per-employee cash breakdown sorted by highest cash collected.
+    """
+    bob = setup_pos_data['waiter_bob']
+    alice = setup_pos_data['waiter_alice']
+    cashier = setup_pos_data['cashier']
+    shift = setup_pos_data['shift_2']
+    beer = setup_pos_data['product']
+
+    # Bob sold 2 Beers in Cash (100 Nfk)
+    s_bob = Sale.objects.create(user=bob, accounting_day=shift, total=Decimal('100.00'), paid_amount=Decimal('100.00'), payment_method='cash', is_paid=True)
+    SaleItem.objects.create(sale=s_bob, product=beer, product_name=beer.name, unit_price=Decimal('50.00'), qty=Decimal('2.00'), subtotal=Decimal('100.00'))
+
+    # Alice sold 3 Beers in Card (150 Nfk)
+    s_alice = Sale.objects.create(user=alice, accounting_day=shift, total=Decimal('150.00'), paid_amount=Decimal('150.00'), payment_method='card', is_paid=True)
+    SaleItem.objects.create(sale=s_alice, product=beer, product_name=beer.name, unit_price=Decimal('50.00'), qty=Decimal('3.00'), subtotal=Decimal('150.00'))
+
+    api_client.force_authenticate(user=cashier)
+    res = api_client.get(f'/api/pos/cashier-summary/?shift_id={shift.id}')
+    assert res.status_code == 200
+    data = res.data
+
+    # Totals
+    assert data['totals']['total_cash'] == 100.00
+    assert data['totals']['total_card'] == 150.00
+    assert data['totals']['grand_total'] == 250.00
+    assert data['totals']['orders_count'] == 2
+
+    # Employees breakdown
+    assert len(data['employees']) == 2
+    bob_record = next(e for e in data['employees'] if e['username'] == 'waiter_bob')
+    alice_record = next(e for e in data['employees'] if e['username'] == 'waiter_alice')
+
+    assert bob_record['cash_total'] == 100.00
+    assert bob_record['card_total'] == 0.00
+
+    assert alice_record['cash_total'] == 0.00
+    assert alice_record['card_total'] == 150.00
+
+@pytest.mark.django_db
 def test_walkin_checkout_enters_queue_and_settles_manually(api_client, setup_pos_data):
-    """
-    Verifies that:
-    1. Walk-in order starts in the queue (is_paid=False, table=None).
-    2. Stocks are deducted upon queue placement.
-    3. pos/walkin-queue/ returns the pending order.
-    4. pos/settle-walkin/ settles payment without tax calculations.
-    """
     user = setup_pos_data['admin']
     product = setup_pos_data['product']
     api_client.force_authenticate(user=user)
@@ -107,17 +166,14 @@ def test_walkin_checkout_enters_queue_and_settles_manually(api_client, setup_pos
     assert sale.is_paid is False
     assert sale.total == Decimal('100.00')
 
-    # Stock was deducted immediately for the kitchen
     product.refresh_from_db()
     assert product.stock_quantity == Decimal('98.00')
 
-    # Query active walk-in queue
     res_queue = api_client.get('/api/pos/walkin-queue/')
     assert res_queue.status_code == 200
     queue_ids = [q['id'] for q in res_queue.data]
     assert sale_id in queue_ids
 
-    # Settle the walk-in order manually
     res_settle = api_client.post('/api/pos/settle-walkin/', {
         "sale_id": sale_id,
         "payment_method": "cash",
@@ -132,7 +188,6 @@ def test_walkin_checkout_enters_queue_and_settles_manually(api_client, setup_pos
     assert sale.is_paid is True
     assert sale.paid_amount == Decimal('100.00')
 
-    # Order must leave the active queue
     res_queue_after = api_client.get('/api/pos/walkin-queue/')
     assert sale_id not in [q['id'] for q in res_queue_after.data]
 
@@ -143,7 +198,7 @@ def test_void_order_direct_execution_and_stock_restoration(api_client, setup_pos
     shift = setup_pos_data['shift_2']
     beer = setup_pos_data['product']
 
-    assert beer.stock_quantity == '100.00'
+    assert beer.stock_quantity == Decimal('100.00')
 
     sale = Sale.objects.create(
         user=bob,
@@ -161,16 +216,14 @@ def test_void_order_direct_execution_and_stock_restoration(api_client, setup_pos
         subtotal=Decimal('100.00'),
         stock_deducted=Decimal('2.0000')
     )
-    beer.stock_quantity -= '2.00'
+    beer.stock_quantity -= Decimal('2.00')
     beer.save()
     assert beer.stock_quantity == Decimal('98.00')
 
-    # Alice cannot void Bob's order
     api_client.force_authenticate(user=alice)
     res_alice = api_client.post('/api/pos/void/', {'sale_id': sale.id, 'reason': 'Hack'}, format='json')
     assert res_alice.status_code == 403
 
-    # Bob voids his own order
     api_client.force_authenticate(user=bob)
     res_bob = api_client.post('/api/pos/void/', {
         'sale_id': sale.id,
@@ -189,7 +242,6 @@ def test_void_order_direct_execution_and_stock_restoration(api_client, setup_pos
 
 @pytest.mark.django_db
 def test_void_tab_frees_table_and_restores_inventory(api_client, setup_pos_data):
-    """Verifies that calling tables/{id}/void_tab/ frees the table and voids all open sales."""
     bob = setup_pos_data['waiter_bob']
     shift = setup_pos_data['shift_2']
     table = setup_pos_data['table_1']
@@ -197,7 +249,6 @@ def test_void_tab_frees_table_and_restores_inventory(api_client, setup_pos_data)
 
     api_client.force_authenticate(user=bob)
 
-    # Place order on table
     res_order = api_client.post('/api/pos/checkout/', {
         'items': [{'product_id': burger.id, 'variant_id': 0, 'name': burger.name, 'receipt_name': burger.name, 'qty': '1.00', 'price': '150.00'}],
         'table_id': table.id,
@@ -213,7 +264,6 @@ def test_void_tab_frees_table_and_restores_inventory(api_client, setup_pos_data)
     burger.refresh_from_db()
     assert burger.stock_quantity == Decimal('49.00')
 
-    # Void entire table tab using dedicated endpoint
     res_void_tab = api_client.post(f'/api/tables/{table.id}/void_tab/', {
         'reason': 'Guest left without eating'
     }, format='json')
@@ -221,16 +271,13 @@ def test_void_tab_frees_table_and_restores_inventory(api_client, setup_pos_data)
     assert res_void_tab.status_code == 200
     assert res_void_tab.data['status'] == 'success'
 
-    # Table is freed
     table.refresh_from_db()
     assert table.status == 'free'
     assert table.running_total == Decimal('0.00')
 
-    # Stock is restored
     burger.refresh_from_db()
     assert burger.stock_quantity == Decimal('50.00')
 
-    # Sale is marked void
     sale = Sale.objects.get(id=sale_id)
     assert sale.is_void is True
     assert sale.void_reason == 'Guest left without eating'

@@ -17,7 +17,8 @@ import {
   Sparkles,
   UtensilsCrossed,
   UserCheck,
-  Receipt
+  Receipt,
+  Banknote
 } from 'lucide-react';
 
 export default function Layout() {
@@ -62,6 +63,7 @@ export default function Layout() {
 
   const venueInitials = (venueName || 'ZP').substring(0, 2).toUpperCase();
 
+  const isCashier = user?.role === 'cashier';
   const canAccessAdmin = user?.role === 'superadmin' || user?.role === 'admin' || user?.role === 'manager' || user?.is_superuser === true;
 
   const roleConfigs = {
@@ -86,12 +88,22 @@ export default function Layout() {
 
         {/* Primary Navigation */}
         <div className="flex flex-row md:flex-col gap-2 md:gap-4 flex-1 justify-center md:justify-start w-full md:w-auto px-2 md:px-0">
-          <NavItem to="/" icon={MonitorSmartphone} title={t('pos_terminal')} />
-          <NavItem to="/tables" icon={Coffee} title={t('dining_floor')} />
-          <NavItem to="/my-sales" icon={Receipt} title={t('my_sales')} />
+          {isCashier ? (
+            /* Cashier sees exclusively the Cashier Console (no selling or table tabs) */
+            <NavItem to="/cashier" icon={Banknote} title="Cashier Console" />
+          ) : (
+            /* Waitstaff, Managers, and Admins see floor and sales operations */
+            <>
+              <NavItem to="/" icon={MonitorSmartphone} title={t('pos_terminal')} />
+              <NavItem to="/tables" icon={Coffee} title={t('dining_floor')} />
+              <NavItem to="/my-sales" icon={Receipt} title={t('my_sales')} />
+            </>
+          )}
+
           {canAccessAdmin && (
             <NavItem to="/admin" icon={LayoutDashboard} title={t('admin_center')} />
           )}
+
           <NavItem icon={theme === 'dark' ? Sun : Moon} onClick={toggleTheme} active={false} className="md:hidden" title={t('toggle_theme')} />
           <NavItem to="/settings" icon={Settings} active={false} className="md:hidden" title={t('settings')} />
         </div>

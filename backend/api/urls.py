@@ -45,6 +45,7 @@ urlpatterns = [
     path('pos/billiards/', views.BilliardsCheckoutAPIView.as_view(), name='pos-billiards'),
     path('pos/void/', views.VoidSaleAPIView.as_view(), name='pos-void'),
     path('pos/my-sales/', views.MyShiftSalesView.as_view(), name='my-shift-sales'),
+    path('pos/cashier-summary/', views.CashierShiftSummaryView.as_view(), name='pos-cashier-summary'),
     
     # Advanced Reports
     path('reports/dashboard/', views.ReportDashboardView.as_view(), name='reports-dashboard'),
