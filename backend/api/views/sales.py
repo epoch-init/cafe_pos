@@ -20,8 +20,8 @@ class CheckoutAPIView(views.APIView):
 
     @transaction.atomic
     def post(self, request):
-        # Cashier does not sell anything
-        if request.user.role == 'cashier':
+        # Cashier does not sell anything (except superusers)
+        if request.user.role == 'cashier' and not request.user.is_superuser:
             return Response(
                 {"error": "Permission Denied: Cashiers are restricted from placing sales orders."},
                 status=status.HTTP_403_FORBIDDEN
@@ -58,6 +58,7 @@ class CheckoutAPIView(views.APIView):
         total_cost = 0
         sale_items_to_create = []
 
+        # Both table orders and walk-in orders start unpaid (in queue) until manually closed
         sale = Sale.objects.create(
             user=request.user,
             accounting_day=active_day,
@@ -250,7 +251,7 @@ class BilliardsCheckoutAPIView(views.APIView):
 
     @transaction.atomic
     def post(self, request):
-        if request.user.role == 'cashier':
+        if request.user.role == 'cashier' and not request.user.is_superuser:
             return Response(
                 {"error": "Permission Denied: Cashiers are restricted from placing sales orders."},
                 status=status.HTTP_403_FORBIDDEN
@@ -523,7 +524,6 @@ class CashierShiftSummaryView(views.APIView):
         total_voids = voided_sales.count()
         void_amount = float(voided_sales.aggregate(val=Sum('total'))['val'] or 0)
 
-        # Per-employee breakdown
         user_ids = shift_sales.exclude(user__isnull=True).values_list('user_id', flat=True).distinct()
         users = User.objects.filter(id__in=user_ids)
 
@@ -551,7 +551,6 @@ class CashierShiftSummaryView(views.APIView):
                 "void_amount": u_void_amt
             })
 
-        # Sort with highest cash collected at top
         employees_list.sort(key=lambda x: x['cash_total'], reverse=True)
 
         return Response({

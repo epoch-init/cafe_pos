@@ -13,6 +13,7 @@ def api_client():
 @pytest.fixture
 def setup_pos_data():
     admin_user = User.objects.create_superuser(username='admin', password='password')
+    admin_user.role = 'admin'
     admin_user.pin = '1234'
     admin_user.save()
 
@@ -71,8 +72,41 @@ def setup_pos_data():
     }
 
 @pytest.mark.django_db
+def test_successful_checkout(api_client, setup_pos_data):
+    user = setup_pos_data['admin']
+    product = setup_pos_data['product']
+    
+    api_client.force_authenticate(user=user)
+
+    payload = {
+        "items": [
+            {
+                "product_id": product.id,
+                "variant_id": 0,
+                "name": product.name,
+                "receipt_name": product.name,
+                "qty": "2.00",
+                "price": "50.00"
+            }
+        ],
+        "table_id": None,
+        "payment_method": "cash"
+    }
+
+    response = api_client.post('/api/pos/checkout/', payload, format='json')
+    assert response.status_code == 200
+    assert response.data['status'] == 'success'
+
+    sale = Sale.objects.get(id=response.data['sale_id'])
+    assert sale.total == 100.00
+    assert sale.total_cost == 60.00
+
+    product.refresh_from_db()
+    assert product.stock_quantity == 98.00
+
+@pytest.mark.django_db
 def test_cashier_blocked_from_selling(api_client, setup_pos_data):
-    """Verifies that cashiers are strictly blocked from placing checkout orders."""
+    """Verifies that non-superuser cashiers are strictly blocked from placing checkout orders."""
     cashier = setup_pos_data['cashier']
     beer = setup_pos_data['product']
 
@@ -87,28 +121,20 @@ def test_cashier_blocked_from_selling(api_client, setup_pos_data):
     assert res.status_code == 403
     assert 'Cashiers are restricted from placing sales orders' in res.data['error']
 
-    # Also blocked from billiards checkout
     res_billiards = api_client.post('/api/pos/billiards/', {'mode': 'stecca', 'minutes': 30, 'amount': '50.00'}, format='json')
     assert res_billiards.status_code == 403
 
 @pytest.mark.django_db
 def test_cashier_shift_summary_view(api_client, setup_pos_data):
-    """
-    Verifies that the Cashier Console endpoint returns:
-    1. Overall cash drawer total.
-    2. Per-employee cash breakdown sorted by highest cash collected.
-    """
     bob = setup_pos_data['waiter_bob']
     alice = setup_pos_data['waiter_alice']
     cashier = setup_pos_data['cashier']
     shift = setup_pos_data['shift_2']
     beer = setup_pos_data['product']
 
-    # Bob sold 2 Beers in Cash (100 Nfk)
     s_bob = Sale.objects.create(user=bob, accounting_day=shift, total=Decimal('100.00'), paid_amount=Decimal('100.00'), payment_method='cash', is_paid=True)
     SaleItem.objects.create(sale=s_bob, product=beer, product_name=beer.name, unit_price=Decimal('50.00'), qty=Decimal('2.00'), subtotal=Decimal('100.00'))
 
-    # Alice sold 3 Beers in Card (150 Nfk)
     s_alice = Sale.objects.create(user=alice, accounting_day=shift, total=Decimal('150.00'), paid_amount=Decimal('150.00'), payment_method='card', is_paid=True)
     SaleItem.objects.create(sale=s_alice, product=beer, product_name=beer.name, unit_price=Decimal('50.00'), qty=Decimal('3.00'), subtotal=Decimal('150.00'))
 
@@ -117,13 +143,11 @@ def test_cashier_shift_summary_view(api_client, setup_pos_data):
     assert res.status_code == 200
     data = res.data
 
-    # Totals
     assert data['totals']['total_cash'] == 100.00
     assert data['totals']['total_card'] == 150.00
     assert data['totals']['grand_total'] == 250.00
     assert data['totals']['orders_count'] == 2
 
-    # Employees breakdown
     assert len(data['employees']) == 2
     bob_record = next(e for e in data['employees'] if e['username'] == 'waiter_bob')
     alice_record = next(e for e in data['employees'] if e['username'] == 'waiter_alice')
@@ -216,7 +240,7 @@ def test_void_order_direct_execution_and_stock_restoration(api_client, setup_pos
         subtotal=Decimal('100.00'),
         stock_deducted=Decimal('2.0000')
     )
-    beer.stock_quantity -= Decimal('2.00')
+    beer.stock_quantity -= 2.00
     beer.save()
     assert beer.stock_quantity == Decimal('98.00')
 
