@@ -4,8 +4,9 @@ from rest_framework.response import Response
 from django.db import transaction
 from django.db.models import Sum
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from decimal import Decimal
-from api.models import Table, TableOrder, SaleItem
+from api.models import Table, TableOrder, Sale, SaleItem, Product, Log
 from api.serializers.tables import TableSerializer
 from api.permissions import IsCashierOrAdmin, IsSuperAdminUser
 
@@ -16,7 +17,6 @@ class TableViewSet(viewsets.ModelViewSet):
     serializer_class = TableSerializer
 
     def get_permissions(self):
-        # Adding or deleting physical tables is restricted to Super-Admin
         if self.action in ['create', 'destroy']:
             return [IsSuperAdminUser()]
         return [IsCashierOrAdmin()]
@@ -25,6 +25,69 @@ class TableViewSet(viewsets.ModelViewSet):
         context = super().get_serializer_context()
         context['request'] = self.request
         return context
+
+    @action(detail=True, methods=['post'])
+    @transaction.atomic
+    def void_tab(self, request, pk=None):
+        """
+        Voids all open orders on this table, restores inventory stock,
+        and completely frees the table immediately without ID confusion.
+        """
+        table = self.get_object()
+        user = request.user
+        reason = request.data.get('reason', '').strip() or "Table Tab Cancelled / Guest Left"
+
+        if table.status == 'free':
+            return Response({"error": "Table is already free."}, status=status.HTTP_400_BAD_REQUEST)
+
+        is_authorized = (
+            user.is_superuser or
+            user.role in ['superadmin', 'admin', 'manager'] or
+            table.opener_user_id == user.id
+        )
+        if not is_authorized:
+            return Response(
+                {"error": "Permission Denied: Only the opener or a manager can void this tab."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        open_orders = table.orders.filter(is_open=True)
+        open_sales = Sale.objects.filter(table=table, is_paid=False, is_void=False)
+
+        # Restore stock for each sale item
+        for sale in open_sales:
+            for item in sale.items.all():
+                if item.product:
+                    product = Product.objects.select_for_update().get(id=item.product.id)
+                    product.stock_quantity += item.stock_deducted
+                    product.save()
+
+            sale.is_void = True
+            sale.void_reason = reason
+            sale.voided_by = user
+            sale.voided_at = timezone.now()
+            sale.save()
+
+            Log.objects.create(
+                user=user,
+                action=f"VOID_TABLE_{table.name}_SALE_{sale.id}",
+                meta=f"Table {table.name} order #{sale.id} ({sale.total} Nfk) voided. Reason: {reason}."
+            )
+
+        open_orders.update(is_open=False)
+
+        # Free the table
+        table.status = 'free'
+        table.running_total = Decimal('0.00')
+        table.opener_user = None
+        table.active_order_id = None
+        table.save()
+
+        return Response({
+            "status": "success",
+            "message": f"Table {table.name} tab voided and freed.",
+            "table_id": table.id
+        })
 
     @action(detail=True, methods=['post'])
     @transaction.atomic
@@ -74,6 +137,7 @@ class TableViewSet(viewsets.ModelViewSet):
         """
         Finalizes all sub-orders on the table, aggregates all consumed items
         for the customer receipt, marks sales paid, and frees the table.
+        Prices are all-inclusive; no tax is deducted.
         """
         table = self.get_object()
         user = request.user
@@ -94,7 +158,6 @@ class TableViewSet(viewsets.ModelViewSet):
         payment_method = request.data.get('payment_method', 'cash')
         paid_amount = Decimal(str(request.data.get('paid_amount', table.running_total)))
 
-        # Aggregate all items sold across all rounds on this table for the final receipt
         sale_ids = [order.sale_id for order in open_orders if order.sale_id]
         sale_items = SaleItem.objects.filter(sale_id__in=sale_ids)
 
@@ -115,22 +178,18 @@ class TableViewSet(viewsets.ModelViewSet):
             for item in items_summary
         ]
 
-        # Mark all open sales for this table as paid
         for order in open_orders:
             if order.sale:
                 order.sale.is_paid = True
                 order.sale.payment_method = payment_method
+                order.sale.paid_amount = order.sale.total
                 order.sale.save()
             order.is_open = False
             order.save()
 
         final_total = float(table.running_total)
-        subtotal = round(final_total / 1.15, 2)
-        tax_amount = round(final_total - subtotal, 2)
-
         opener_name = table.opener_user.username if table.opener_user else user.username
 
-        # Free the table
         table.status = 'free'
         table.running_total = Decimal('0.00')
         table.opener_user = None
@@ -143,10 +202,10 @@ class TableViewSet(viewsets.ModelViewSet):
             "table_name": f"Table {table.name}",
             "server": opener_name,
             "final_total": final_total,
-            "subtotal": subtotal,
-            "tax": tax_amount,
+            "total": final_total,
             "payment_method": payment_method,
             "paid_amount": float(paid_amount),
+            "change_amount": max(0.0, float(paid_amount) - final_total),
             "items": items_list
         })
 

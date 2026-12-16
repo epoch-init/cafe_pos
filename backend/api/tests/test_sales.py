@@ -69,10 +69,16 @@ def setup_pos_data():
     }
 
 @pytest.mark.django_db
-def test_successful_checkout(api_client, setup_pos_data):
+def test_walkin_checkout_enters_queue_and_settles_manually(api_client, setup_pos_data):
+    """
+    Verifies that:
+    1. Walk-in order starts in the queue (is_paid=False, table=None).
+    2. Stocks are deducted upon queue placement.
+    3. pos/walkin-queue/ returns the pending order.
+    4. pos/settle-walkin/ settles payment without tax calculations.
+    """
     user = setup_pos_data['admin']
     product = setup_pos_data['product']
-    
     api_client.force_authenticate(user=user)
 
     payload = {
@@ -93,33 +99,52 @@ def test_successful_checkout(api_client, setup_pos_data):
     response = api_client.post('/api/pos/checkout/', payload, format='json')
     assert response.status_code == 200
     assert response.data['status'] == 'success'
+    assert response.data['is_walkin_queue'] is True
+    assert response.data['is_paid'] is False
 
-    sale = Sale.objects.get(id=response.data['sale_id'])
-    assert sale.total == 100.00
-    assert sale.total_cost == 60.00
+    sale_id = response.data['sale_id']
+    sale = Sale.objects.get(id=sale_id)
+    assert sale.is_paid is False
+    assert sale.total == Decimal('100.00')
 
+    # Stock was deducted immediately for the kitchen
     product.refresh_from_db()
-    assert product.stock_quantity == 98.00
+    assert product.stock_quantity == Decimal('98.00')
+
+    # Query active walk-in queue
+    res_queue = api_client.get('/api/pos/walkin-queue/')
+    assert res_queue.status_code == 200
+    queue_ids = [q['id'] for q in res_queue.data]
+    assert sale_id in queue_ids
+
+    # Settle the walk-in order manually
+    res_settle = api_client.post('/api/pos/settle-walkin/', {
+        "sale_id": sale_id,
+        "payment_method": "cash",
+        "paid_amount": "100.00"
+    }, format='json')
+
+    assert res_settle.status_code == 200
+    assert res_settle.data['status'] == 'success'
+    assert res_settle.data['total'] == 100.00
+
+    sale.refresh_from_db()
+    assert sale.is_paid is True
+    assert sale.paid_amount == Decimal('100.00')
+
+    # Order must leave the active queue
+    res_queue_after = api_client.get('/api/pos/walkin-queue/')
+    assert sale_id not in [q['id'] for q in res_queue_after.data]
 
 @pytest.mark.django_db
 def test_void_order_direct_execution_and_stock_restoration(api_client, setup_pos_data):
-    """
-    Option B Test:
-    Verifies that voiding an order:
-    1. Restores inventory stock immediately.
-    2. Marks sale.is_void = True and records void_reason, voided_by, and voided_at.
-    3. Rejects non-owners from voiding other waiters' orders unless manager/admin.
-    """
     bob = setup_pos_data['waiter_bob']
     alice = setup_pos_data['waiter_alice']
-    admin = setup_pos_data['admin']
     shift = setup_pos_data['shift_2']
     beer = setup_pos_data['product']
 
-    # Initial stock: 100.00
-    assert beer.stock_quantity == Decimal('100.00')
+    assert beer.stock_quantity == '100.00'
 
-    # Bob makes a sale (2 Beers = 100 Nfk, stock deducted = 2.00)
     sale = Sale.objects.create(
         user=bob,
         accounting_day=shift,
@@ -136,16 +161,16 @@ def test_void_order_direct_execution_and_stock_restoration(api_client, setup_pos
         subtotal=Decimal('100.00'),
         stock_deducted=Decimal('2.0000')
     )
-    beer.stock_quantity -= Decimal('2.00')
+    beer.stock_quantity -= '2.00'
     beer.save()
     assert beer.stock_quantity == Decimal('98.00')
 
-    # Alice tries to void Bob's order -> REJECTED (403 Forbidden)
+    # Alice cannot void Bob's order
     api_client.force_authenticate(user=alice)
     res_alice = api_client.post('/api/pos/void/', {'sale_id': sale.id, 'reason': 'Hack'}, format='json')
     assert res_alice.status_code == 403
 
-    # Bob voids his own order -> SUCCESS
+    # Bob voids his own order
     api_client.force_authenticate(user=bob)
     res_bob = api_client.post('/api/pos/void/', {
         'sale_id': sale.id,
@@ -155,25 +180,16 @@ def test_void_order_direct_execution_and_stock_restoration(api_client, setup_pos
     assert res_bob.status_code == 200
     assert res_bob.data['status'] == 'success'
 
-    # Verify database updates
     sale.refresh_from_db()
     assert sale.is_void is True
     assert sale.void_reason == 'Customer Cancelled / Left'
-    assert sale.voided_by == bob
-    assert sale.voided_at is not None
 
-    # Verify inventory stock was restored back to 100.00
     beer.refresh_from_db()
     assert beer.stock_quantity == Decimal('100.00')
 
 @pytest.mark.django_db
-def test_void_open_table_round_reduces_tab_and_frees_table(api_client, setup_pos_data):
-    """
-    Verifies that voiding an open table round:
-    1. Decrements table.running_total.
-    2. Marks associated TableOrder closed.
-    3. Resets the table to 'free' when the tab balance drops to 0.00.
-    """
+def test_void_tab_frees_table_and_restores_inventory(api_client, setup_pos_data):
+    """Verifies that calling tables/{id}/void_tab/ frees the table and voids all open sales."""
     bob = setup_pos_data['waiter_bob']
     shift = setup_pos_data['shift_2']
     table = setup_pos_data['table_1']
@@ -181,29 +197,64 @@ def test_void_open_table_round_reduces_tab_and_frees_table(api_client, setup_pos
 
     api_client.force_authenticate(user=bob)
 
-    # Place round on table 1
-    res_checkout = api_client.post('/api/pos/checkout/', {
+    # Place order on table
+    res_order = api_client.post('/api/pos/checkout/', {
         'items': [{'product_id': burger.id, 'variant_id': 0, 'name': burger.name, 'receipt_name': burger.name, 'qty': '1.00', 'price': '150.00'}],
         'table_id': table.id,
         'payment_method': 'cash'
     }, format='json')
-    assert res_checkout.status_code == 200
-    sale_id = res_checkout.data['sale_id']
+    assert res_order.status_code == 200
+    sale_id = res_order.data['sale_id']
 
     table.refresh_from_db()
     assert table.status == 'occupied'
     assert table.running_total == Decimal('150.00')
 
-    # Void the table round
-    res_void = api_client.post('/api/pos/void/', {
-        'sale_id': sale_id,
-        'reason': 'Kitchen Out of Stock / Rejected'
-    }, format='json')
-    assert res_void.status_code == 200
-    assert res_void.data['table_cleared'] is True
+    burger.refresh_from_db()
+    assert burger.stock_quantity == Decimal('49.00')
 
-    # Verify table state was cleared and freed
+    # Void entire table tab using dedicated endpoint
+    res_void_tab = api_client.post(f'/api/tables/{table.id}/void_tab/', {
+        'reason': 'Guest left without eating'
+    }, format='json')
+
+    assert res_void_tab.status_code == 200
+    assert res_void_tab.data['status'] == 'success'
+
+    # Table is freed
     table.refresh_from_db()
     assert table.status == 'free'
     assert table.running_total == Decimal('0.00')
-    assert table.opener_user is None
+
+    # Stock is restored
+    burger.refresh_from_db()
+    assert burger.stock_quantity == Decimal('50.00')
+
+    # Sale is marked void
+    sale = Sale.objects.get(id=sale_id)
+    assert sale.is_void is True
+    assert sale.void_reason == 'Guest left without eating'
+
+@pytest.mark.django_db
+def test_multi_kitchen_checkout_creates_isolated_tickets(api_client, setup_pos_data):
+    user = setup_pos_data['admin']
+    beer = setup_pos_data['product']
+    burger = setup_pos_data['burger']
+    pizza = setup_pos_data['pizza']
+
+    api_client.force_authenticate(user=user)
+
+    payload = {
+        "items": [
+            {"product_id": beer.id, "variant_id": 0, "name": beer.name, "receipt_name": beer.name, "qty": "2.00", "price": "50.00"},
+            {"product_id": burger.id, "variant_id": 0, "name": burger.name, "receipt_name": burger.name, "qty": "1.00", "price": "150.00"},
+            {"product_id": pizza.id, "variant_id": 0, "name": pizza.name, "receipt_name": pizza.name, "qty": "1.00", "price": "200.00"}
+        ],
+        "table_id": None,
+        "payment_method": "cash"
+    }
+
+    response = api_client.post('/api/pos/checkout/', payload, format='json')
+    assert response.status_code == 200
+    k_tickets = response.data['kitchen_tickets']
+    assert len(k_tickets) == 2

@@ -40,6 +40,8 @@ urlpatterns = [
     
     # Custom POS Actions
     path('pos/checkout/', views.CheckoutAPIView.as_view(), name='pos-checkout'),
+    path('pos/walkin-queue/', views.WalkinQueueView.as_view(), name='pos-walkin-queue'),
+    path('pos/settle-walkin/', views.SettleWalkinView.as_view(), name='pos-settle-walkin'),
     path('pos/billiards/', views.BilliardsCheckoutAPIView.as_view(), name='pos-billiards'),
     path('pos/void/', views.VoidSaleAPIView.as_view(), name='pos-void'),
     path('pos/my-sales/', views.MyShiftSalesView.as_view(), name='my-shift-sales'),

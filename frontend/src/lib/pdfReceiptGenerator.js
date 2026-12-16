@@ -1,6 +1,6 @@
 /**
  * Zero-dependency, client-side vector PDF 1.4 generator for 80mm thermal receipts and kitchen tickets.
- * Calculates exact bounding box height to fit the receipt tightly with unique filenames.
+ * All prices are tax-inclusive; tax lines removed.
  */
 import { generateUniqueFileName } from './printUtils';
 
@@ -14,8 +14,6 @@ export function generateReceiptPdfBytes({
   serverName = 'Cashier',
   saleId = null,
   items = [],
-  subtotal = 0,
-  tax = 0,
   total = 0,
   footerText = 'Thank you for dining with us!'
 }) {
@@ -23,15 +21,14 @@ export function generateReceiptPdfBytes({
   const dateStr = `${now.toLocaleDateString()} ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
 
   const pageWidth = 226; // 80mm in PostScript points
-  // Calculate exact vertical height to prevent excess blank page space
-  const headerHeight = 110;
+  const headerHeight = 100;
   const itemsHeight = items.length * 20;
-  const totalsHeight = 70;
-  const footerHeight = 45;
-  const pageHeight = Math.max(260, headerHeight + itemsHeight + totalsHeight + footerHeight);
+  const totalsHeight = 50;
+  const footerHeight = 40;
+  const pageHeight = Math.max(240, headerHeight + itemsHeight + totalsHeight + footerHeight);
 
-  const leftMargin = 12;
-  const rightMargin = 214;
+  const leftMargin = 14;
+  const rightMargin = 212;
   const usableWidth = rightMargin - leftMargin;
 
   const getCharWidth = (fontSize) => fontSize * 0.6;
@@ -108,11 +105,7 @@ export function generateReceiptPdfBytes({
   drawDashedLine(curY);
   curY -= 12;
 
-  writeRow('Subtotal:', `${subtotal.toFixed(2)} Nfk`, curY, 'F1', 8);
-  curY -= 10;
-  writeRow('Sales Tax (15%):', `${tax.toFixed(2)} Nfk`, curY, 'F1', 8);
-  curY -= 13;
-
+  // Clean Total Due Box (Tax-inclusive)
   stream += `0.75 w ${leftMargin} ${(curY - 3).toFixed(2)} ${usableWidth} 16 re S\n`;
   writeText('TOTAL DUE:', leftMargin + 4, curY, 'F2', 9.5);
   const totalStr = `${total.toFixed(2)} Nfk`;
@@ -180,8 +173,8 @@ export function generateKitchenTicketPdfBytes({
   const footerHeight = 35;
   const pageHeight = Math.max(180, headerHeight + itemsHeight + footerHeight);
 
-  const leftMargin = 12;
-  const rightMargin = 214;
+  const leftMargin = 14;
+  const rightMargin = 212;
   const usableWidth = rightMargin - leftMargin;
 
   const getCharWidth = (fontSize) => fontSize * 0.6;

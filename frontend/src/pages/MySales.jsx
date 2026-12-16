@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   CalendarDays, ChevronDown, DollarSign, ShoppingBag,
-  TrendingUp, Ban, Printer, Coffee, Utensils, Clock, User, X, AlertTriangle
+  TrendingUp, Ban, Printer, Utensils, Clock, X, AlertTriangle
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
@@ -60,6 +60,27 @@ export default function MySales() {
         reason: finalReason
       });
       toast.success(res.data.message || `Order #${selectedOrderToVoid.id} marked as void.`);
+
+      // Optimistic UI state update: immediately mark the order as void in the list
+      setSalesData(prev => {
+        if (!prev) return prev;
+        const updatedOrders = prev.orders.map(o =>
+          o.id === selectedOrderToVoid.id
+            ? { ...o, is_void: true, void_reason: finalReason }
+            : o
+        );
+        return {
+          ...prev,
+          orders: updatedOrders,
+          summary: {
+            ...prev.summary,
+            total_sales: Math.max(0, (prev.summary.total_sales || 0) - (selectedOrderToVoid.is_paid ? selectedOrderToVoid.total : 0)),
+            void_count: (prev.summary.void_count || 0) + 1,
+            void_amount: (prev.summary.void_amount || 0) + selectedOrderToVoid.total
+          }
+        };
+      });
+
       setSelectedOrderToVoid(null);
       setCustomReason('');
       fetchMySales(selectedShiftId);
@@ -206,9 +227,9 @@ export default function MySales() {
                 <thead>
                   <tr className="bg-bg-main border-b border-border-light text-text-muted uppercase font-mono tracking-wider">
                     <th className="p-3.5 font-semibold">{t('item_name')}</th>
-                    <th className="p-3.5 text-right">{t('unit_price')}</th>
-                    <th className="p-3.5 text-right">{t('qty_sold')}</th>
-                    <th className="p-3.5 text-right">{t('total_price')}</th>
+                    <th className="p-3.5 font-semibold text-right">{t('unit_price')}</th>
+                    <th className="p-3.5 font-semibold text-right">{t('qty_sold')}</th>
+                    <th className="p-3.5 font-semibold text-right">{t('total_price')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-light font-mono">
@@ -271,7 +292,7 @@ export default function MySales() {
 
                   <div className="flex justify-between items-center text-xs text-text-muted font-mono">
                     <span>{new Date(order.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                    <span className="capitalize">{order.payment_method} • {order.is_paid ? 'Paid' : 'Open Tab'}</span>
+                    <span className="capitalize">{order.payment_method} • {order.is_paid ? 'Paid' : 'In Queue / Open'}</span>
                   </div>
 
                   {order.is_void && order.void_reason && (

@@ -7,13 +7,14 @@ import { generateCustomerReceiptHtml } from '../lib/receiptTemplate';
 export default function ReceiptPreviewModal({
   isOpen,
   onClose,
-  onConfirmCheckout,
+  onConfirmCheckout = null,
   items = [],
-  subtotal = 0,
-  tax = 0,
   total = 0,
   tableName = 'Walk-in',
   serverName = 'Cashier',
+  paidAmount = null,
+  changeDue = null,
+  paymentMethod = 'Cash',
   loading = false
 }) {
   const venueName = useVenueStore((state) => state.venueName) || 'Zemen POS';
@@ -26,9 +27,10 @@ export default function ReceiptPreviewModal({
     tableName,
     serverName,
     items,
-    subtotal,
-    tax,
     total,
+    paidAmount,
+    changeDue,
+    paymentMethod,
     footerText
   };
 
@@ -91,14 +93,24 @@ export default function ReceiptPreviewModal({
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={onConfirmCheckout}
-            disabled={loading}
-            className="w-full py-3.5 bg-brand-orange hover:bg-brand-orange-hover text-white rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-md shadow-brand-orange/30 active:scale-95 transition-all disabled:opacity-50"
-          >
-            <CheckCircle2 size={18} /> {loading ? 'Finalizing...' : 'Confirm & Complete Sale'}
-          </button>
+          {onConfirmCheckout ? (
+            <button
+              type="button"
+              onClick={onConfirmCheckout}
+              disabled={loading}
+              className="w-full py-3.5 bg-brand-orange hover:bg-brand-orange-hover text-white rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-md shadow-brand-orange/30 active:scale-95 transition-all disabled:opacity-50"
+            >
+              <CheckCircle2 size={18} /> {loading ? 'Finalizing...' : 'Confirm & Complete Sale'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full py-3 bg-bg-main border border-border-light text-text-muted hover:text-text-main rounded-xl font-bold text-xs transition-colors"
+            >
+              Close Receipt
+            </button>
+          )}
         </div>
 
       </div>

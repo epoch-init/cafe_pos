@@ -1,9 +1,9 @@
 /**
  * Universal Template Generator:
+ * All prices are tax-inclusive; tax line removed as requested.
  * 1. Customer Receipts (Walk-in & Table Settlement): 72mm compact with left/right padding.
  * 2. Kitchen KOT Tickets: 72mm compact with bold prep items.
- * 3. Z-Reports: Full-page executive A4 layout with auditor void checklists.
- * 4. Product Sales & Inventory Audits: Full-page executive A4 report layout.
+ * 3. Z-Reports & Product Audits: Full-page executive A4 layout with auditor void checklists.
  */
 
 export function generateCustomerReceiptHtml({
@@ -13,8 +13,6 @@ export function generateCustomerReceiptHtml({
   tableName = 'Walk-in',
   serverName = 'Cashier',
   items = [],
-  subtotal = 0,
-  tax = 0,
   total = 0,
   paidAmount = null,
   changeDue = null,
@@ -90,18 +88,9 @@ export function generateCustomerReceiptHtml({
         ${itemsHtml || '<div style="text-align:center; padding: 4px;">No items</div>'}
       </div>
 
-      <!-- Financial Totals -->
+      <!-- Financial Totals (Tax-inclusive, clean layout) -->
       <div style="padding: 6px 1mm; font-size: 11px;">
-        <div style="display: flex; justify-content: space-between; margin-bottom: 3px;">
-          <span>Subtotal:</span>
-          <span>${parseFloat(subtotal).toFixed(2)} Nfk</span>
-        </div>
-        <div style="display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 10px; color: #333;">
-          <span>Sales Tax (15%):</span>
-          <span>${parseFloat(tax).toFixed(2)} Nfk</span>
-        </div>
-
-        <div style="border: 1.5px solid #000; padding: 5px 6px; margin: 4px 0; display: flex; justify-content: space-between; font-size: 12px; font-weight: 900;">
+        <div style="border: 1.5px solid #000; padding: 6px; margin: 4px 0; display: flex; justify-content: space-between; font-size: 13px; font-weight: 900;">
           <span>TOTAL DUE:</span>
           <span>${parseFloat(total).toFixed(2)} Nfk</span>
         </div>
@@ -183,10 +172,6 @@ export function generateKitchenTicketHtml({
   `;
 }
 
-/**
- * Generates an executive A4 Shift Z-Report document with full-width tables,
- * KPI summaries, and the Auditor's physical kitchen chit void checklist.
- */
 export function generateZReportA4Html({
   venueName = 'Zemen Lounge',
   zReportData = null,
@@ -201,7 +186,6 @@ export function generateZReportA4Html({
   return `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #111827; line-height: 1.5;">
       
-      <!-- A4 Header Banner -->
       <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e5e7eb; padding-bottom: 16px; margin-bottom: 20px;">
         <div>
           <h1 style="font-size: 24px; font-weight: 900; margin: 0; color: #111827;">${venueName.toUpperCase()}</h1>
@@ -213,7 +197,6 @@ export function generateZReportA4Html({
         </div>
       </div>
 
-      <!-- Shift Meta Information Bar -->
       <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; background: #f9fafb; padding: 12px 16px; border-radius: 12px; border: 1px solid #e5e7eb; margin-bottom: 24px; font-size: 11px;">
         <div><span style="color: #6b7280; display: block;">Shift Name:</span><strong>${zReportData.shift_name}</strong></div>
         <div><span style="color: #6b7280; display: block;">Audit Scope:</span><strong style="color: #f97316;">${scopeTitle}</strong></div>
@@ -221,14 +204,13 @@ export function generateZReportA4Html({
         <div><span style="color: #6b7280; display: block;">Shift Status:</span><strong>${zReportData.is_active ? '● ACTIVE' : 'CLOSED'}</strong></div>
       </div>
 
-      <!-- Financial KPI Summary Cards -->
       <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px;">
         <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px;">
           <div style="font-size: 10px; color: #6b7280; font-weight: 700; text-transform: uppercase;">Gross Sales</div>
           <div style="font-size: 18px; font-weight: 900; color: #111827; margin-top: 4px;">$${f.gross_sales?.toFixed(2)} Nfk</div>
         </div>
         <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px;">
-          <div style="font-size: 10px; color: #6b7280; font-weight: 700; text-transform: uppercase;">Voids & Comps</div>
+          <div style="font-size: 10px; color: #6b7280; font-weight: 700; text-transform: uppercase;">Comps & Voids</div>
           <div style="font-size: 18px; font-weight: 900; color: #ef4444; margin-top: 4px;">-$${f.voids?.toFixed(2)} Nfk</div>
         </div>
         <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px;">
@@ -241,7 +223,6 @@ export function generateZReportA4Html({
         </div>
       </div>
 
-      <!-- Itemized Products Sold Table -->
       <div style="margin-bottom: 24px;">
         <h3 style="font-size: 13px; font-weight: 800; text-transform: uppercase; margin-bottom: 8px; color: #374151;">
           Itemized Products & Portions Sold (${zReportData.items_sold?.length || 0})
@@ -319,9 +300,6 @@ export function generateZReportA4Html({
   `;
 }
 
-/**
- * Generates an executive A4 Product Sales & Inventory Audit Document.
- */
 export function generateProductAuditA4Html({
   venueName = 'Zemen Lounge',
   reportData = null,
@@ -337,7 +315,6 @@ export function generateProductAuditA4Html({
   return `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #111827; line-height: 1.5;">
       
-      <!-- A4 Header Banner -->
       <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e5e7eb; padding-bottom: 16px; margin-bottom: 20px;">
         <div>
           <h1 style="font-size: 24px; font-weight: 900; margin: 0; color: #111827;">${(venueName || 'Zemen POS').toUpperCase()}</h1>
@@ -349,7 +326,6 @@ export function generateProductAuditA4Html({
         </div>
       </div>
 
-      <!-- KPI Summary Cards -->
       <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px;">
         <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px;">
           <div style="font-size: 10px; color: #6b7280; font-weight: 700; text-transform: uppercase;">Inventory Remaining</div>
@@ -364,15 +340,14 @@ export function generateProductAuditA4Html({
         </div>
         <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px;">
           <div style="font-size: 10px; color: #6b7280; font-weight: 700; text-transform: uppercase;">Gross Revenue</div>
-          <div style="font-size: 18px; font-weight: 900; color: #f97316; margin-top: 4px;">$${Number(sum.total_revenue || 0).toFixed(2)} Nfk</div>
+          <div style="font-size: 18px; font-weight: 900; color: #f97316; margin-top: 4px;">${Number(sum.total_revenue || 0).toFixed(2)} Nfk</div>
         </div>
         <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px;">
           <div style="font-size: 10px; color: #6b7280; font-weight: 700; text-transform: uppercase;">Gross Profit</div>
-          <div style="font-size: 18px; font-weight: 900; color: #10b981; margin-top: 4px;">$${Number(sum.total_profit || 0).toFixed(2)} Nfk</div>
+          <div style="font-size: 18px; font-weight: 900; color: #10b981; margin-top: 4px;">${Number(sum.total_profit || 0).toFixed(2)} Nfk</div>
         </div>
       </div>
 
-      <!-- Serving Portions Table -->
       ${variants.length > 0 ? `
         <div style="margin-bottom: 24px;">
           <h3 style="font-size: 13px; font-weight: 800; text-transform: uppercase; margin-bottom: 8px; color: #374151;">
@@ -391,9 +366,9 @@ export function generateProductAuditA4Html({
               ${variants.map(v => `
                 <tr style="border-bottom: 1px solid #e5e7eb;">
                   <td style="padding: 7px 10px; font-weight: 600;">${v.variant_name} ${v.variant_name_ti ? `(${v.variant_name_ti})` : ''}</td>
-                  <td style="padding: 7px 10px; text-align: right; color: #6b7280;">$${Number(v.unit_price || 0).toFixed(2)} Nfk</td>
+                  <td style="padding: 7px 10px; text-align: right; color: #6b7280;">${Number(v.unit_price || 0).toFixed(2)} Nfk</td>
                   <td style="padding: 7px 10px; text-align: right; font-weight: 700;">${v.quantity_sold || 0}</td>
-                  <td style="padding: 7px 10px; text-align: right; font-weight: 800; color: #f97316;">$${Number(v.revenue || 0).toFixed(2)} Nfk</td>
+                  <td style="padding: 7px 10px; text-align: right; font-weight: 800; color: #f97316;">${Number(v.revenue || 0).toFixed(2)} Nfk</td>
                 </tr>
               `).join('')}
             </tbody>
@@ -401,7 +376,6 @@ export function generateProductAuditA4Html({
         </div>
       ` : ''}
 
-      <!-- Recent Transactions Table -->
       <div style="margin-bottom: 30px;">
         <h3 style="font-size: 13px; font-weight: 800; text-transform: uppercase; margin-bottom: 8px; color: #374151;">
           Recent Order Transactions (${sales.length})
@@ -435,7 +409,7 @@ export function generateProductAuditA4Html({
       </div>
 
       <div style="text-align: center; border-top: 1px solid #e5e7eb; padding-top: 12px; font-size: 10px; color: #9ca3af;">
-        ${(venueName || 'Zemen POS').toUpperCase()} • Certified Management Audit Document • Generated ${now.toLocaleString()}
+        ${venueName} • Certified Management Audit Document • Generated ${now.toLocaleString()}
       </div>
 
     </div>

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Coffee, Plus, Banknote, X, MonitorSmartphone,
-  Lock, ArrowRightLeft, Printer, Ban
+  Lock, ArrowRightLeft, Printer, Ban, Clock, ShoppingBag
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
@@ -10,6 +10,7 @@ import useAuthStore from '../store/authStore';
 import useVenueStore from '../store/venueStore';
 import { printReceipt, generateUniqueFileName } from '../lib/printUtils';
 import { generateCustomerReceiptHtml } from '../lib/receiptTemplate';
+import ReceiptPreviewModal from '../components/ReceiptPreviewModal';
 
 export default function Tables() {
   const navigate = useNavigate();
@@ -20,6 +21,13 @@ export default function Tables() {
   const [tables, setTables] = useState([]);
   const [staffUsers, setStaffUsers] = useState([]);
   const [selectedTable, setSelectedTable] = useState(null);
+
+  // Walk-in Queue State
+  const [walkinQueue, setWalkinQueue] = useState([]);
+  const [selectedWalkinToSettle, setSelectedWalkinToSettle] = useState(null);
+
+  // Customer Receipt Preview State (after closing an order)
+  const [settledReceiptData, setSettledReceiptData] = useState(null);
 
   // Modals
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
@@ -35,7 +43,11 @@ export default function Tables() {
   useEffect(() => {
     fetchTables();
     fetchStaff();
-    const interval = setInterval(fetchTables, 8000);
+    fetchWalkinQueue();
+    const interval = setInterval(() => {
+      fetchTables();
+      fetchWalkinQueue();
+    }, 6000);
     return () => clearInterval(interval);
   }, []);
 
@@ -52,6 +64,13 @@ export default function Tables() {
     try {
       const res = await api.get('auth/public-users/');
       setStaffUsers(res.data);
+    } catch (e) { }
+  };
+
+  const fetchWalkinQueue = async () => {
+    try {
+      const res = await api.get('pos/walkin-queue/');
+      setWalkinQueue(res.data || []);
     } catch (e) { }
   };
 
@@ -83,6 +102,7 @@ export default function Tables() {
   const tendered = parseFloat(amountTendered) || 0;
   const changeDue = tendered >= runningTotal ? tendered - runningTotal : 0;
 
+  // Settle Table Payment
   const handleConfirmSettle = async (e) => {
     e.preventDefault();
     setLoading(true);
@@ -93,29 +113,100 @@ export default function Tables() {
       });
       toast.success(`Table ${selectedTable.name} settled and closed!`);
 
-      const receiptHtml = generateCustomerReceiptHtml({
-        venueName,
-        receiptTitle: 'FINAL TABLE BILL',
+      // Prepare final customer receipt preview with all items ordered
+      setSettledReceiptData({
         tableName: `Table ${selectedTable.name}`,
         serverName: res.data.server || selectedTable.opener_username || user?.username,
         items: res.data.items || [],
-        subtotal: res.data.subtotal || (runningTotal / 1.15),
-        tax: res.data.tax || (runningTotal - (runningTotal / 1.15)),
         total: res.data.final_total || runningTotal,
         paidAmount: tendered,
         changeDue: paymentMethod === 'cash' ? changeDue : 0,
         paymentMethod: paymentMethod,
-        footerText
       });
-
-      const fileName = generateUniqueFileName(`Receipt_Table_${selectedTable.name}_Final_Bill`);
-      printReceipt(fileName, receiptHtml);
 
       setIsSettleModalOpen(false);
       setIsDetailModalOpen(false);
       fetchTables();
     } catch (error) {
       toast.error(error.response?.data?.error || 'Failed to settle table');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Settle Walk-in Queue Order
+  const handleConfirmSettleWalkin = async (e) => {
+    e.preventDefault();
+    if (!selectedWalkinToSettle) return;
+
+    setLoading(true);
+    try {
+      const res = await api.post('pos/settle-walkin/', {
+        sale_id: selectedWalkinToSettle.id,
+        payment_method: paymentMethod,
+        paid_amount: amountTendered
+      });
+      toast.success(res.data.message || 'Walk-in order settled!');
+
+      // Launch customer receipt preview
+      setSettledReceiptData({
+        tableName: 'Walk-in',
+        serverName: selectedWalkinToSettle.server || user?.username,
+        items: res.data.items || [],
+        total: res.data.total,
+        paidAmount: res.data.paidAmount,
+        changeDue: res.data.changeDue,
+        paymentMethod: res.data.paymentMethod,
+      });
+
+      setSelectedWalkinToSettle(null);
+      fetchWalkinQueue();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to settle walk-in order.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Void Walk-in Order from Queue
+  const handleVoidWalkinOrder = async (walkin) => {
+    const reason = window.prompt(`Reason for voiding Walk-in Order #${walkin.id}:`, 'Customer Left / Cancelled');
+    if (reason === null) return;
+
+    try {
+      await api.post('pos/void/', {
+        sale_id: walkin.id,
+        reason: reason.trim() || 'Walk-in Cancelled'
+      });
+      toast.success(`Walk-in Order #${walkin.id} voided and removed from queue.`);
+      fetchWalkinQueue();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to void walk-in order.');
+    }
+  };
+
+  // Void entire open table tab
+  const handleVoidCurrentTab = async () => {
+    if (!selectedTable) return;
+    const isOpener = selectedTable.opener_id === user?.id || selectedTable.opener_username === user?.username;
+    if (!isOpener && !isUserPrivileged) {
+      return toast.error('Permission Denied: Only the opener or a manager can void this tab.');
+    }
+
+    const reason = window.prompt(`Reason for voiding Table ${selectedTable.name} tab:`, 'Guest Left / Order Error');
+    if (reason === null) return;
+
+    setLoading(true);
+    try {
+      await api.post(`tables/${selectedTable.id}/void_tab/`, {
+        reason: reason.trim() || 'Tab Cancelled'
+      });
+
+      toast.success(`Table ${selectedTable.name} tab voided and freed.`);
+      setIsDetailModalOpen(false);
+      fetchTables();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to void tab.');
     } finally {
       setLoading(false);
     }
@@ -143,41 +234,8 @@ export default function Tables() {
     }
   };
 
-  // Void entire open table tab
-  const handleVoidCurrentTab = async () => {
-    if (!selectedTable) return;
-    const isOpener = selectedTable.opener_id === user?.id || selectedTable.opener_username === user?.username;
-    if (!isOpener && !isUserPrivileged) {
-      return toast.error('Permission Denied: Only the opener or a manager can void this tab.');
-    }
-
-    const reason = window.prompt(`Reason for voiding Table ${selectedTable.name} tab:`, 'Guest Left / Order Error');
-    if (reason === null) return; // User cancelled prompt
-
-    setLoading(true);
-    try {
-      // Find open sales for this table and void them
-      const resTable = await api.get(`tables/${selectedTable.id}/`);
-      const openOrderId = resTable.data.active_order_id;
-
-      // Call pos/void/ with the active order sale
-      await api.post('pos/void/', {
-        sale_id: selectedTable.active_order_id,
-        reason: reason.trim() || 'Tab Cancelled'
-      });
-
-      toast.success(`Table ${selectedTable.name} tab voided and freed.`);
-      setIsDetailModalOpen(false);
-      fetchTables();
-    } catch (err) {
-      toast.error(err.response?.data?.error || 'Failed to void tab.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
-    <div className="flex-1 flex flex-col h-full bg-bg-main">
+    <div className="flex-1 flex flex-col h-full bg-bg-main overflow-y-auto">
 
       <header className="px-6 md:px-8 py-5 shrink-0 border-b border-border-light bg-surface flex justify-between items-center">
         <div>
@@ -185,9 +243,7 @@ export default function Tables() {
             Dining Floor & Tabs
           </h1>
           <p className="text-text-muted text-xs md:text-sm mt-0.5">
-            {user?.role === 'waitstaff'
-              ? 'Your active tabs are unlocked in amber. Colleague tabs are locked to prevent collisions.'
-              : 'Add rounds, reassign servers, or finalize customer checkout.'}
+            Manage table rounds, active walk-in queue tickets, and final bill checkouts
           </p>
         </div>
 
@@ -198,16 +254,84 @@ export default function Tables() {
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto p-6 md:p-8">
+      <div className="p-6 md:p-8 space-y-6 flex-1">
+
+        {/* 1. ACTIVE WALK-IN QUEUE SECTION */}
+        {walkinQueue.length > 0 && (
+          <div className="bg-surface rounded-3xl p-5 border border-amber-500/30 shadow-sm">
+            <div className="flex items-center justify-between mb-3 pb-2 border-b border-border-light">
+              <div className="flex items-center gap-2">
+                <Clock size={18} className="text-brand-orange animate-pulse" />
+                <h2 className="text-base font-bold text-text-main">
+                  Active Walk-in Queue ({walkinQueue.length})
+                </h2>
+                <span className="text-xs text-text-muted">Tickets sent to kitchen; close when customer pays</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+              {walkinQueue.map(walkin => (
+                <div
+                  key={walkin.id}
+                  className="p-4 rounded-2xl bg-bg-main border border-border-light flex flex-col justify-between hover:border-brand-orange/40 transition-all shadow-sm"
+                >
+                  <div>
+                    <div className="flex justify-between items-start mb-1">
+                      <span className="font-extrabold text-sm text-text-main">Walk-in #{walkin.id}</span>
+                      <span className="font-extrabold font-mono text-sm text-brand-orange">
+                        ${walkin.total.toFixed(2)} Nfk
+                      </span>
+                    </div>
+
+                    <div className="text-[11px] text-text-muted font-mono mb-2">
+                      @{walkin.server} • {new Date(walkin.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </div>
+
+                    <div className="space-y-0.5 text-xs text-text-main mb-3">
+                      {walkin.items?.map((it, idx) => (
+                        <div key={idx} className="truncate text-[11px]">
+                          <strong>{it.qty}x</strong> {it.name}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-border-light">
+                    <button
+                      type="button"
+                      onClick={() => handleVoidWalkinOrder(walkin)}
+                      className="py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1"
+                    >
+                      <Ban size={13} /> Void
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedWalkinToSettle(walkin);
+                        setAmountTendered(walkin.total.toFixed(2));
+                      }}
+                      className="py-2 bg-brand-orange hover:bg-brand-orange-hover text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1 shadow-sm"
+                    >
+                      <Banknote size={13} /> Settle & Pay
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* 2. TABLE GRID */}
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 md:gap-6">
 
-          {/* Quick Walk-in */}
+          {/* Quick Walk-in New Order */}
           <div
             onClick={() => navigate('/')}
             className="aspect-square bg-gradient-to-br from-stone-800 to-stone-950 rounded-2xl p-4 cursor-pointer hover:-translate-y-1 hover:shadow-xl transition-all active:scale-95 flex flex-col items-center justify-center text-white border-2 border-transparent hover:border-brand-orange/60 shadow-sm group"
           >
             <MonitorSmartphone size={38} className="mb-2 opacity-80 group-hover:opacity-100 group-hover:scale-110 transition-all text-amber-400" />
-            <span className="font-bold text-center leading-tight text-sm">Quick<br />Walk-in</span>
+            <span className="font-bold text-center leading-tight text-sm">New<br />Walk-in Order</span>
           </div>
 
           {/* Tables */}
@@ -318,7 +442,6 @@ export default function Tables() {
                   </button>
                 </div>
 
-                {/* Direct Void & Cancel Tab Button */}
                 <button
                   type="button"
                   onClick={handleVoidCurrentTab}
@@ -393,7 +516,7 @@ export default function Tables() {
         </div>
       )}
 
-      {/* 3. One-Step Settle Payment Modal */}
+      {/* 3. Table Settle Payment Modal */}
       {isSettleModalOpen && selectedTable && (
         <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-surface p-6 sm:p-8 rounded-[2.5rem] w-full max-w-md shadow-2xl border border-border-light scale-in-center relative">
@@ -453,6 +576,81 @@ export default function Tables() {
 
           </div>
         </div>
+      )}
+
+      {/* 4. Settle Walk-in Queue Order Modal */}
+      {selectedWalkinToSettle && (
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-surface p-6 sm:p-8 rounded-[2.5rem] w-full max-w-md shadow-2xl border border-border-light scale-in-center relative">
+            <button onClick={() => setSelectedWalkinToSettle(null)} className="absolute top-4 right-4 p-2 text-text-muted hover:text-text-main bg-gray-100 dark:bg-stone-800 rounded-full">
+              <X size={20} />
+            </button>
+
+            <h2 className="text-2xl font-bold text-text-main mb-1">Settle Walk-in #{selectedWalkinToSettle.id}</h2>
+            <p className="text-text-muted text-xs mb-6">Receive payment and print the customer receipt.</p>
+
+            <form onSubmit={handleConfirmSettleWalkin} className="space-y-4">
+              <div className="p-4 bg-brand-orange-light/40 border border-brand-orange/30 rounded-2xl flex justify-between items-center">
+                <span className="font-bold text-text-main text-sm">Total Due:</span>
+                <span className="text-3xl font-extrabold text-brand-orange">${selectedWalkinToSettle.total.toFixed(2)} Nfk</span>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">Payment Method</label>
+                <select
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  className="w-full p-3 bg-bg-main border border-border-light rounded-xl font-bold text-text-main outline-none focus:border-brand-orange cursor-pointer"
+                >
+                  <option value="cash">💵 Cash</option>
+                  <option value="card">💳 Card</option>
+                  <option value="transfer">📱 Bank / Mobile Transfer</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">Amount Tendered</label>
+                <input
+                  type="number" step="0.01" required
+                  value={amountTendered}
+                  onChange={(e) => setAmountTendered(e.target.value)}
+                  className="w-full p-3 bg-bg-main border border-border-light rounded-xl font-bold text-xl text-text-main outline-none focus:border-brand-orange"
+                />
+              </div>
+
+              {paymentMethod === 'cash' && (
+                <div className="p-3 bg-bg-main rounded-xl border border-border-light flex justify-between items-center text-sm">
+                  <span className="text-text-muted font-bold">Change Due:</span>
+                  <span className="font-extrabold text-lg text-emerald-600">
+                    ${Math.max(0, parseFloat(amountTendered || 0) - selectedWalkinToSettle.total).toFixed(2)} Nfk
+                  </span>
+                </div>
+              )}
+
+              <div className="flex gap-3 pt-4">
+                <button type="button" onClick={() => setSelectedWalkinToSettle(null)} className="flex-1 py-3 bg-gray-100 dark:bg-stone-800 text-text-muted rounded-xl font-bold text-sm">Cancel</button>
+                <button type="submit" disabled={loading} className="flex-[2] bg-brand-orange text-white rounded-xl font-bold py-3 hover:bg-brand-orange-hover shadow-md flex items-center justify-center gap-2 text-sm">
+                  <Printer size={18} /> {loading ? 'Settling...' : 'Settle & Print Receipt'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 5. Customer Final Receipt Preview (Appears after closing table or walk-in queue order) */}
+      {settledReceiptData && (
+        <ReceiptPreviewModal
+          isOpen={true}
+          onClose={() => setSettledReceiptData(null)}
+          tableName={settledReceiptData.tableName}
+          serverName={settledReceiptData.serverName}
+          items={settledReceiptData.items}
+          total={settledReceiptData.total}
+          paidAmount={settledReceiptData.paidAmount}
+          changeDue={settledReceiptData.changeDue}
+          paymentMethod={settledReceiptData.paymentMethod}
+        />
       )}
 
     </div>

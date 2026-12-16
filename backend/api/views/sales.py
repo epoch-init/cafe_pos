@@ -51,13 +51,14 @@ class CheckoutAPIView(views.APIView):
         total_cost = 0
         sale_items_to_create = []
 
+        # Both table orders and walk-in orders start unpaid (in queue) until manually closed
         sale = Sale.objects.create(
             user=request.user,
             accounting_day=active_day,
             table=table,
             total=0, total_cost=0, paid_amount=0,
             payment_method=data.get('payment_method', 'cash'),
-            is_paid=not is_table_order
+            is_paid=False
         )
 
         for item in data['items']:
@@ -99,7 +100,7 @@ class CheckoutAPIView(views.APIView):
         SaleItem.objects.bulk_create(sale_items_to_create)
         
         sale.total = total
-        sale.paid_amount = total if not is_table_order else 0
+        sale.paid_amount = 0
         sale.total_cost = total_cost
         sale.save()
 
@@ -120,7 +121,7 @@ class CheckoutAPIView(views.APIView):
         server_ticket = {
             "order_id": sale.id,
             "server": request.user.username,
-            "destination": f"Table {table.name}" if is_table_order else "Walk-in",
+            "destination": f"Table {table.name}" if is_table_order else "Walk-in Queue",
             "created_at": sale.created_at.strftime('%Y-%m-%d %H:%M'),
             "items": [{"name": i.product_name, "qty": float(i.qty), "price": float(i.unit_price), "subtotal": float(i.subtotal)} for i in sale_items_to_create],
             "total": float(total),
@@ -152,8 +153,90 @@ class CheckoutAPIView(views.APIView):
             "status": "success",
             "sale_id": sale.id,
             "is_paid": sale.is_paid,
+            "is_walkin_queue": not is_table_order,
             "server_ticket": server_ticket,
             "kitchen_tickets": list(kitchen_groups.values())
+        })
+
+class WalkinQueueView(views.APIView):
+    """Returns active, unpaid walk-in orders waiting in the queue."""
+    permission_classes = [IsCashierOrAdmin]
+
+    def get(self, request):
+        queue_sales = Sale.objects.filter(
+            table__isnull=True,
+            is_paid=False,
+            is_void=False,
+            accounting_day__active_status=True
+        ).select_related('user').prefetch_related('items').order_by('-created_at')
+
+        data = [
+            {
+                "id": s.id,
+                "created_at": s.created_at,
+                "server": s.user.username if s.user else "Staff",
+                "server_id": s.user_id,
+                "total": float(s.total),
+                "items": [
+                    {
+                        "name": item.product_name,
+                        "qty": float(item.qty),
+                        "unit_price": float(item.unit_price),
+                        "subtotal": float(item.subtotal)
+                    }
+                    for item in s.items.all()
+                ]
+            }
+            for s in queue_sales
+        ]
+        return Response(data)
+
+class SettleWalkinView(views.APIView):
+    """Manually closes and settles an open walk-in order, generating customer receipt data."""
+    permission_classes = [IsCashierOrAdmin]
+
+    @transaction.atomic
+    def post(self, request):
+        sale_id = request.data.get('sale_id')
+        sale = get_object_or_404(Sale, id=sale_id, table__isnull=True)
+
+        if sale.is_void:
+            return Response({"error": "Cannot settle a voided order."}, status=status.HTTP_400_BAD_REQUEST)
+        if sale.is_paid:
+            return Response({"error": "Order is already settled."}, status=status.HTTP_400_BAD_REQUEST)
+
+        payment_method = request.data.get('payment_method', 'cash')
+        paid_amount = Decimal(str(request.data.get('paid_amount', sale.total)))
+
+        sale.is_paid = True
+        sale.payment_method = payment_method
+        sale.paid_amount = paid_amount
+        sale.change_amount = max(Decimal('0.00'), paid_amount - sale.total)
+        sale.save()
+
+        items_list = [
+            {
+                "name": item.product_name,
+                "receipt_name": item.product_name,
+                "qty": float(item.qty),
+                "price": float(item.unit_price),
+                "unit_price": float(item.unit_price),
+                "subtotal": float(item.subtotal)
+            }
+            for item in sale.items.all()
+        ]
+
+        return Response({
+            "status": "success",
+            "message": f"Walk-in Order #{sale.id} settled successfully.",
+            "sale_id": sale.id,
+            "tableName": "Walk-in",
+            "serverName": sale.user.username if sale.user else "Staff",
+            "total": float(sale.total),
+            "paidAmount": float(sale.paid_amount),
+            "changeDue": float(sale.change_amount),
+            "paymentMethod": sale.payment_method,
+            "items": items_list
         })
 
 class BilliardsCheckoutAPIView(views.APIView):
@@ -191,10 +274,10 @@ class BilliardsCheckoutAPIView(views.APIView):
 
 class VoidSaleAPIView(views.APIView):
     """
-    Direct Void Execution (Option B):
+    Direct Void Execution:
     - Restores inventory stock immediately.
     - If associated with an open table tab, decrements table balance and resets table if empty.
-    - Records reason, voided_by, and voided_at for the auditor's end-of-day checklist.
+    - Records reason, voided_by, and voided_at.
     """
     permission_classes = [IsCashierOrAdmin]
 
@@ -207,7 +290,6 @@ class VoidSaleAPIView(views.APIView):
         if sale.is_void:
             return Response({"error": "Order has already been voided."}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Waitstaff can only void their own orders; Managers/Admins can void any order
         user = request.user
         is_owner = (sale.user_id == user.id)
         is_manager = (user.is_superuser or user.role in ['superadmin', 'admin', 'manager'])
@@ -225,13 +307,9 @@ class VoidSaleAPIView(views.APIView):
         table_cleared = False
         if sale.table:
             table = Table.objects.select_for_update().get(id=sale.table.id)
-            # Close open table order associated with this sale
             TableOrder.objects.filter(sale=sale, is_open=True).update(is_open=False)
-
-            # Reduce running balance
             table.running_total = max(Decimal('0.00'), table.running_total - sale.total)
             
-            # If table running total is zero or no active orders remain, free the table
             active_orders_exist = table.orders.filter(is_open=True).exists()
             if table.running_total <= Decimal('0.00') or not active_orders_exist:
                 table.status = 'free'
@@ -248,7 +326,6 @@ class VoidSaleAPIView(views.APIView):
         sale.voided_at = timezone.now()
         sale.save()
 
-        # 4. Write audit log
         Log.objects.create(
             user=user,
             action=f"VOID_ORDER_{sale.id}",
@@ -308,7 +385,7 @@ class MyShiftSalesView(views.APIView):
             })
 
         user_sales = Sale.objects.filter(accounting_day=shift, user=user)
-        completed_sales = user_sales.filter(is_void=False)
+        completed_sales = user_sales.filter(is_void=False, is_paid=True)
         voided_sales = user_sales.filter(is_void=True)
 
         total_sales = float(completed_sales.aggregate(val=Sum('total'))['val'] or 0)
@@ -341,7 +418,7 @@ class MyShiftSalesView(views.APIView):
             {
                 "id": sale.id,
                 "created_at": sale.created_at,
-                "destination": f"Table {sale.table.name}" if sale.table else "Walk-in",
+                "destination": f"Table {sale.table.name}" if sale.table else "Walk-in Queue" if not sale.is_paid else "Walk-in",
                 "payment_method": sale.payment_method,
                 "total": float(sale.total),
                 "is_paid": sale.is_paid,

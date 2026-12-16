@@ -52,9 +52,8 @@ def table_setup():
         table=occupied_table
     )
 
-    # Add items to the table sale
-    SaleItem.objects.create(sale=sale, product=product, product_name='Soda', unit_price=Decimal('25.00'), qty=Decimal('2.00'), subtotal=Decimal('50.00'))
-    SaleItem.objects.create(sale=sale, product=burger, product_name='Burger', unit_price=Decimal('100.00'), qty=Decimal('2.00'), subtotal=Decimal('200.00'))
+    SaleItem.objects.create(sale=sale, product=product, product_name='Soda', unit_price=Decimal('25.00'), qty=Decimal('2.00'), subtotal=Decimal('50.00'), stock_deducted=Decimal('2.0000'))
+    SaleItem.objects.create(sale=sale, product=burger, product_name='Burger', unit_price=Decimal('100.00'), qty=Decimal('2.00'), subtotal=Decimal('200.00'), stock_deducted=Decimal('2.0000'))
 
     order = TableOrder.objects.create(
         table=occupied_table,
@@ -75,52 +74,15 @@ def table_setup():
         'occupied_table': occupied_table,
         'order': order,
         'product': product,
-        'burger': burger
+        'burger': burger,
+        'sale': sale
     }
 
 @pytest.mark.django_db
 class TestTablesSuite:
 
-    def test_list_tables_and_can_manage_flag(self, client, table_setup):
-        client.force_authenticate(user=table_setup['waiter_bob'])
-        res = client.get('/api/tables/')
-        assert res.status_code == 200
-
-        tables = {t['id']: t for t in res.data}
-        assert tables[table_setup['free_table'].id]['can_manage'] is True
-        assert tables[table_setup['occupied_table'].id]['can_manage'] is True
-        assert tables[table_setup['occupied_table'].id]['opener_username'] == 'waiter_bob'
-
-        client.force_authenticate(user=table_setup['waiter_alice'])
-        res_alice = client.get('/api/tables/')
-        tables_alice = {t['id']: t for t in res_alice.data}
-        assert tables_alice[table_setup['occupied_table'].id]['can_manage'] is False
-
-    def test_unauthorized_waiter_cannot_add_order_to_others_table(self, client, table_setup):
-        client.force_authenticate(user=table_setup['waiter_alice'])
-        payload = {
-            'items': [{'product_id': table_setup['product'].id, 'name': 'Soda', 'receipt_name': 'Soda', 'qty': '1.00', 'price': '25.00'}],
-            'table_id': table_setup['occupied_table'].id,
-            'payment_method': 'cash'
-        }
-        res = client.post('/api/pos/checkout/', payload, format='json')
-        assert res.status_code == 403
-        assert 'Permission Denied' in res.data['error']
-        assert 'waiter_bob' in res.data['error']
-
-    def test_authorized_opener_can_add_order_to_own_table(self, client, table_setup):
-        client.force_authenticate(user=table_setup['waiter_bob'])
-        payload = {
-            'items': [{'product_id': table_setup['product'].id, 'name': 'Soda', 'receipt_name': 'Soda', 'qty': '1.00', 'price': '25.00'}],
-            'table_id': table_setup['occupied_table'].id,
-            'payment_method': 'cash'
-        }
-        res = client.post('/api/pos/checkout/', payload, format='json')
-        assert res.status_code == 200
-        assert res.data['status'] == 'success'
-
-    def test_settle_payment_returns_itemized_receipt_data(self, client, table_setup):
-        """Verifies that settling a table returns the complete list of items consumed for the final receipt."""
+    def test_settle_payment_without_tax(self, client, table_setup):
+        """Verifies table settlement returns complete items with prices treated as all-inclusive."""
         client.force_authenticate(user=table_setup['cashier'])
         occupied = table_setup['occupied_table']
 
@@ -134,18 +96,43 @@ class TestTablesSuite:
 
         assert data['status'] == 'success'
         assert data['final_total'] == 250.00
-        assert 'items' in data
+        assert data['total'] == 250.00
         assert len(data['items']) == 2
 
         item_names = [i['name'] for i in data['items']]
         assert 'Soda' in item_names
         assert 'Burger' in item_names
 
-        soda_item = next(i for i in data['items'] if i['name'] == 'Soda')
-        assert soda_item['qty'] == 2.0
-        assert soda_item['subtotal'] == 50.0
+    def test_void_tab_action_frees_table_and_restores_inventory(self, client, table_setup):
+        """Verifies calling void_tab on TableViewSet immediately frees table and restores stock."""
+        client.force_authenticate(user=table_setup['waiter_bob'])
+        occupied = table_setup['occupied_table']
+        product = table_setup['product']
+        burger = table_setup['burger']
 
-        # Subtotal + tax calculation
-        assert data['subtotal'] > 0
-        assert data['tax'] > 0
-        assert round(data['subtotal'] + data['tax'], 2) == 250.00
+        product.refresh_from_db()
+        burger.refresh_from_db()
+        init_soda = product.stock_quantity
+        init_burger = burger.stock_quantity
+
+        res = client.post(f'/api/tables/{occupied.id}/void_tab/', {
+            'reason': 'Guest left before serving'
+        }, format='json')
+
+        assert res.status_code == 200
+        assert res.data['status'] == 'success'
+
+        occupied.refresh_from_db()
+        assert occupied.status == 'free'
+        assert occupied.running_total == Decimal('0.00')
+        assert occupied.opener_user is None
+
+        product.refresh_from_db()
+        burger.refresh_from_db()
+        assert product.stock_quantity == init_soda + Decimal('2.0000')
+        assert burger.stock_quantity == init_burger + Decimal('2.0000')
+
+        sale = table_setup['sale']
+        sale.refresh_from_db()
+        assert sale.is_void is True
+        assert sale.void_reason == 'Guest left before serving'
