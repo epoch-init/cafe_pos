@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Banknote, ChevronDown, DollarSign, Users, Printer,
-  CreditCard, Smartphone, ShoppingBag, ArrowDownRight
+  CreditCard, Smartphone, ShoppingBag
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
@@ -221,15 +221,15 @@ export default function CashierSummary() {
             <div style={{ borderTop: '2px solid black', borderBottom: '2px solid black', padding: '8px 0', margin: '8px 0', textAlign: 'left' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', fontWeight: 'bold' }}>
                 <span>TOTAL CASH IN DRAWER:</span>
-                <span>${totals.total_cash.toFixed(2)} Nfk</span>
+                <span>{totals.total_cash.toFixed(2)} Nfk</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px', fontSize: '10px' }}>
                 <span>Card Payments:</span>
-                <span>${totals.total_card.toFixed(2)} Nfk</span>
+                <span>{totals.total_card.toFixed(2)} Nfk</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px' }}>
                 <span>Mobile Transfer:</span>
-                <span>${totals.total_transfer.toFixed(2)} Nfk</span>
+                <span>{totals.total_transfer.toFixed(2)} Nfk</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px' }}>
                 <span>Total Orders:</span>
@@ -242,7 +242,7 @@ export default function CashierSummary() {
               {employees.map((emp, idx) => (
                 <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', marginBottom: '4px', borderBottom: '1px dashed #ccc', paddingBottom: '3px' }}>
                   <span>@{emp.username} ({emp.orders_count} ord)</span>
-                  <span style="font-weight: bold;">${emp.cash_total.toFixed(2)} Nfk</span>
+                  <span style={{ fontWeight: 'bold' }}>{emp.cash_total.toFixed(2)} Nfk</span>
                 </div>
               ))}
             </div>
