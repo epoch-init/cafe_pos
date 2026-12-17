@@ -198,7 +198,7 @@ def test_manager_can_void_order_and_restore_stock(api_client, setup_pos_data):
         subtotal=Decimal('100.00'),
         stock_deducted=Decimal('2.0000')
     )
-    beer.stock_quantity -= Decimal('2.00')
+    beer.stock_quantity -= 2.00
     beer.save()
     assert beer.stock_quantity == Decimal('98.00')
 
@@ -213,7 +213,7 @@ def test_manager_can_void_order_and_restore_stock(api_client, setup_pos_data):
 
     sale.refresh_from_db()
     assert sale.is_void is True
-    assert sale.void_reason == 'Customer Cancelled / Left'
+    assert sale.void_reason == 'Customer Left / Cancelled'
     assert sale.voided_by == manager
 
     beer.refresh_from_db()

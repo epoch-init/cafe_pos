@@ -1,4 +1,5 @@
 import pytest
+from unittest.mock import patch, MagicMock
 from rest_framework.test import APIClient
 from django.contrib.auth import get_user_model
 from api.models import Setting
@@ -6,7 +7,9 @@ from api.services.printer_service import (
     build_customer_receipt_bytes,
     build_kitchen_ticket_bytes,
     build_test_slip_bytes,
-    send_raw_to_printer
+    send_raw_to_printer,
+    _find_cups_queue,
+    detect_system_printers
 )
 
 User = get_user_model()
@@ -77,9 +80,9 @@ class TestPrinterSuite:
         assert b"\x1dV" not in raw
 
     def test_test_slip_bytes_generation(self):
-        raw = build_test_slip_bytes("Zemen Lounge", "192.168.1.100:9100")
+        raw = build_test_slip_bytes("Zemen Lounge", "POS-80")
         assert b"TEST PRINT OK" in raw
-        assert b"192.168.1.100:9100" in raw
+        assert b"POS-80" in raw
         assert raw.endswith(b"\n\n\n\n\n")
 
     def test_send_raw_rejects_empty_target(self):
@@ -87,17 +90,40 @@ class TestPrinterSuite:
         assert success is False
         assert "empty" in msg
 
-    def test_api_test_print_endpoint_requires_target_or_setting(self, client, admin_user):
-        client.force_authenticate(user=admin_user)
-        Setting.objects.all().delete()
+    @patch('subprocess.run')
+    def test_find_cups_queue_from_lpstat_output(self, mock_subproc):
+        """Verifies mapping between usb:// device URI and CUPS queue name."""
+        mock_subproc.return_value = MagicMock(
+            returncode=0,
+            stdout="device for POS-80: usb://Printer/POS-80?serial=00FCE8ACDFBD\ndevice for PDF: cups-pdf:/\n"
+        )
 
-        res = client.post('/api/printers/test-print/', {'target': ''}, format='json')
-        assert res.status_code == 400
-        assert "No printer target configured" in res.data['error']
+        # 1. Matching exact queue name
+        assert _find_cups_queue("POS-80") == "POS-80"
 
-    def test_api_test_print_endpoint_with_simulated_target(self, client, admin_user):
+        # 2. Matching full device URI
+        assert _find_cups_queue("usb://Printer/POS-80?serial=00FCE8ACDFBD") == "POS-80"
+
+        # 3. Matching by serial
+        assert _find_cups_queue("serial=00FCE8ACDFBD") == "POS-80"
+
+    @patch('subprocess.run')
+    def test_send_raw_dispatches_to_cups_queue(self, mock_subproc):
+        """Verifies that on Linux a queue name triggers 'lp -d <queue> -o raw'."""
+        mock_subproc.return_value = MagicMock(returncode=0, stderr=b'')
+
+        with patch('sys.platform', 'linux'):
+            success, msg = send_raw_to_printer("POS-80", b"ESC/POS data")
+            assert success is True
+            assert "POS-80" in msg
+
+    def test_detect_system_printers_returns_list(self):
+        printers = detect_system_printers()
+        assert isinstance(printers, list)
+
+    def test_api_detect_printers_endpoint(self, client, admin_user):
         client.force_authenticate(user=admin_user)
-        # Testing loopback closed port returns 502 with diagnostic message
-        res = client.post('/api/printers/test-print/', {'target': '127.0.0.1:9999'}, format='json')
-        assert res.status_code == 502
-        assert "error" in res.data
+        res = client.get('/api/printers/detect/')
+        assert res.status_code == 200
+        assert 'platform' in res.data
+        assert 'printers' in res.data

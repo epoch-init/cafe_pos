@@ -7,4 +7,4 @@ from .sales import SaleViewSet, CheckoutAPIView, BilliardsCheckoutAPIView, VoidS
 from .reports import ReportDashboardView, ZReportView, BottleEquivalentView, StaffPerformanceView
 from .setup import SetupStatusView, SetupInitializeView, VenueSettingView
 from .drm import DRMStatusView, DRMRefreshNonceView, DRMActivateView
-from .printers import PrinterTestPrintView, DirectReceiptPrintView
+from .printers import PrinterTestPrintView, DirectReceiptPrintView, PrinterDetectView

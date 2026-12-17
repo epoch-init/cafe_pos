@@ -1,14 +1,30 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
-from api.models import Setting, Sale
-from api.permissions import IsCashierOrAdmin, IsAdminUserRole
+import sys
+from api.models import Setting
+from api.permissions import IsCashierOrAdmin
 from api.services.printer_service import (
     send_raw_to_printer,
     build_test_slip_bytes,
     build_customer_receipt_bytes,
-    dispatch_print_in_background
+    detect_system_printers
 )
+
+class PrinterDetectView(APIView):
+    """
+    Scans the operating system (Ubuntu CUPS queues & USB URIs, or Windows Spooler)
+    and returns detected printers for 1-click configuration.
+    """
+    permission_classes = [IsCashierOrAdmin]
+
+    def get(self, request):
+        detected = detect_system_printers()
+        return Response({
+            "platform": sys.platform,
+            "printers": detected,
+            "count": len(detected)
+        })
 
 class PrinterTestPrintView(APIView):
     """
@@ -24,7 +40,7 @@ class PrinterTestPrintView(APIView):
         effective_target = target or setting.printer_target
         if not effective_target:
             return Response(
-                {"error": "No printer target configured. Please specify an IP address or printer name."},
+                {"error": "No printer target configured. Please enter an IP address, CUPS printer name (e.g. POS-80), or USB URI."},
                 status=status.HTTP_400_BAD_REQUEST
             )
 

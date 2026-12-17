@@ -31,6 +31,7 @@ urlpatterns = [
     path('drm/activate/', views.DRMActivateView.as_view(), name='drm-activate'),
 
     # Hardware & Thermal Printer Endpoints
+    path('printers/detect/', views.PrinterDetectView.as_view(), name='printer-detect'),
     path('printers/test-print/', views.PrinterTestPrintView.as_view(), name='printer-test-print'),
     path('printers/print-receipt/', views.DirectReceiptPrintView.as_view(), name='printer-print-receipt'),
 

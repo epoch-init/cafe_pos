@@ -224,4 +224,3 @@ class TableViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def close_table(self, request, pk=None):
         return self.settle_payment(request, pk)
-s

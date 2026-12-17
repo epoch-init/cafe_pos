@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   KeyRound, CheckCircle2, Building2, Image as ImageIcon,
-  Upload, Save, Sparkles, ShieldCheck, Printer, Play
+  Upload, Save, Sparkles, ShieldCheck, Printer, Play, Search, Check
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
@@ -30,6 +30,10 @@ export default function Settings() {
   const [bgPreview, setBgPreview] = useState(loginBackground || null);
   const [venueLoading, setVenueLoading] = useState(false);
   const [testPrintLoading, setTestPrintLoading] = useState(false);
+
+  // Hardware Printer Auto-Detection
+  const [detecting, setDetecting] = useState(false);
+  const [detectedPrinters, setDetectedPrinters] = useState([]);
 
   useEffect(() => {
     setFormVenueName(venueName || '');
@@ -101,10 +105,33 @@ export default function Settings() {
     }
   };
 
+  const handleAutoDetectPrinters = async () => {
+    setDetecting(true);
+    try {
+      const res = await api.get('printers/detect/');
+      const list = res.data.printers || [];
+      setDetectedPrinters(list);
+
+      if (list.length === 0) {
+        toast('No local USB or CUPS printers detected. Ensure your printer is plugged in and turned on.', { icon: '🔍' });
+      } else {
+        toast.success(`Found ${list.length} printer device(s)!`);
+        // If current target is empty, pick the first one automatically
+        if (!formPrinterTarget && list[0]) {
+          setFormPrinterTarget(list[0].target);
+        }
+      }
+    } catch (err) {
+      toast.error('Failed to query local printer devices.');
+    } finally {
+      setDetecting(false);
+    }
+  };
+
   const handleTestPrint = async () => {
     const target = formPrinterTarget.trim() || printerTarget;
     if (!target) {
-      return toast.error('Please enter a printer IP address or printer name first.');
+      return toast.error('Please enter a printer target or click Auto-Detect.');
     }
 
     setTestPrintLoading(true);
@@ -168,34 +195,75 @@ export default function Settings() {
 
               {/* Nigachi NC-TP300 Thermal Printer Configuration */}
               <div className="p-4 bg-bg-main border border-border-light rounded-2xl space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
                   <div className="flex items-center gap-2">
-                    <Printer size={18} className="text-brand-orange" />
+                    <Printer size={18} className="text-brand-orange shrink-0" />
                     <div>
                       <h3 className="text-xs font-bold uppercase tracking-wider text-text-main">
                         Front Desk Receipt Printer (Nigachi NC-TP300)
                       </h3>
                       <p className="text-[11px] text-text-muted">
-                        Supports IP address (e.g. 192.168.1.100:9100), Windows printer name (e.g. Nigachi NC-TP300), or Linux path (/dev/usb/lp0).
+                        Supports USB URI, CUPS queue name (e.g. POS-80), or IP address.
                       </p>
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={handleTestPrint}
-                    disabled={testPrintLoading}
-                    className="px-3 py-1.5 bg-surface hover:bg-stone-100 dark:hover:bg-stone-800 border border-border-light text-text-main rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 active:scale-95 disabled:opacity-50 shrink-0"
-                    title="Send a diagnostic test slip to verify hardware connection"
-                  >
-                    <Play size={12} className="text-emerald-500 fill-emerald-500" />
-                    {testPrintLoading ? 'Testing...' : 'Test Print Slip'}
-                  </button>
+                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                    <button
+                      type="button"
+                      onClick={handleAutoDetectPrinters}
+                      disabled={detecting}
+                      className="flex-1 sm:flex-initial px-3 py-1.5 bg-surface hover:bg-stone-100 dark:hover:bg-stone-800 border border-border-light text-text-main rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-1.5 active:scale-95 disabled:opacity-50"
+                      title="Scan system for connected USB and CUPS thermal printers"
+                    >
+                      <Search size={12} className="text-brand-orange" />
+                      {detecting ? 'Scanning...' : 'Detect Printers'}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleTestPrint}
+                      disabled={testPrintLoading}
+                      className="flex-1 sm:flex-initial px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-1.5 active:scale-95 disabled:opacity-50"
+                      title="Send a test slip to verify hardware connection"
+                    >
+                      <Play size={12} className="fill-white" />
+                      {testPrintLoading ? 'Testing...' : 'Test Print Slip'}
+                    </button>
+                  </div>
                 </div>
+
+                {/* Detected Printers Pills */}
+                {detectedPrinters.length > 0 && (
+                  <div className="p-2.5 bg-surface border border-brand-orange/30 rounded-xl space-y-1.5">
+                    <span className="text-[10px] font-bold text-brand-orange uppercase tracking-wider block">
+                      Found Connected Printer(s) - Click to Select:
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {detectedPrinters.map((p, idx) => {
+                        const isSelected = formPrinterTarget === p.target;
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setFormPrinterTarget(p.target)}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold flex items-center gap-1.5 transition-all border ${isSelected
+                              ? 'bg-brand-orange text-white border-brand-orange shadow-sm'
+                              : 'bg-bg-main text-text-main border-border-light hover:border-brand-orange/50'
+                              }`}
+                          >
+                            {isSelected && <Check size={12} />}
+                            <span>{p.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 <input
                   type="text"
-                  placeholder="e.g. 192.168.1.200:9100 or Nigachi NC-TP300 or /dev/usb/lp0"
+                  placeholder="e.g. POS-80 or usb://Printer/POS-80?serial=00FCE8ACDFBD or 192.168.1.200:9100"
                   value={formPrinterTarget}
                   onChange={(e) => setFormPrinterTarget(e.target.value)}
                   className="w-full p-3 bg-surface border border-border-light rounded-xl outline-none focus:border-brand-orange font-mono text-xs text-text-main"

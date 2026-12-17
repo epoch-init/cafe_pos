@@ -1,9 +1,11 @@
 """
 Cross-platform ESC/POS driver for the Nigachi NC-TP300 (and compatible 80mm thermal printers).
 Supports:
-1. TCP Network printing (socket://<ip>:<port> or <ip>:<port> or <ip>) on Ubuntu and Windows.
-2. Windows Spooler raw printing (by printer name e.g. 'Nigachi NC-TP300' or 'POS80') via ctypes.
-3. Linux direct device node printing (e.g. '/dev/usb/lp0', '/dev/ttyUSB0').
+1. Linux CUPS URIs (e.g. usb://Printer/POS-80?serial=00FCE8ACDFBD) via CUPS backend or queue.
+2. Linux CUPS Queue Names (e.g. 'POS-80', 'POS80') via 'lp -d <name> -o raw' / 'lpr -P <name> -l'.
+3. Linux Direct Device Nodes (e.g. '/dev/usb/lp0', '/dev/ttyUSB0').
+4. Windows Spooler raw printing (by printer name e.g. 'Nigachi NC-TP300' or 'POS-80') via ctypes.
+5. TCP Network printing (socket://<ip>:<port> or <ip>:<port> or <ip>) on Ubuntu and Windows.
 
 Design constraints:
 - Feeds 5 empty lines at the end of the slip to clear the manual tear bar.
@@ -12,8 +14,12 @@ Design constraints:
 """
 
 import sys
+import os
+import re
+import glob
 import socket
 import logging
+import subprocess
 import threading
 from datetime import datetime
 from decimal import Decimal
@@ -43,7 +49,6 @@ def format_row(left_str: str, right_str: str, width: int = RECEIPT_WIDTH) -> str
     right = str(right_str)
     space_needed = width - len(left) - len(right)
     if space_needed < 1:
-        # Wrap left text if it's too long
         left = left[:max(0, width - len(right) - 2)] + ".."
         space_needed = width - len(left) - len(right)
     return left + (" " * max(1, space_needed)) + right
@@ -106,12 +111,9 @@ def build_customer_receipt_bytes(
         line_total = qty * price
         name = item.get('receipt_name') or item.get('name') or item.get('product_name') or "Item"
 
-        # Line 1: Item description and subtotal
         buf.extend(CMD_BOLD_ON)
         buf.extend(format_row(f"{name}", f"{line_total:.2f} Nfk").encode('latin-1', 'replace') + b"\n")
         buf.extend(CMD_BOLD_OFF)
-
-        # Line 2: Quantity x unit price breakdown
         buf.extend(f"  {qty:g}x @ {price:.2f} Nfk each\n".encode('latin-1', 'replace'))
 
     buf.extend(b"==========================================\n")
@@ -124,7 +126,6 @@ def build_customer_receipt_bytes(
     buf.extend(CMD_BOLD_OFF)
     buf.extend(b"==========================================\n")
 
-    # Tendered and change
     if paid_amount is not None:
         buf.extend(format_row("Tendered:", f"{float(paid_amount):.2f} Nfk").encode('latin-1', 'replace') + b"\n")
     if change_due is not None and float(change_due) >= 0:
@@ -169,7 +170,6 @@ def build_kitchen_ticket_bytes(
     buf.extend(b"KITCHEN ORDER TICKET (KOT)\n")
     buf.extend(b"------------------------------------------\n")
 
-    # Large Table Identifier
     buf.extend(CMD_BOLD_ON)
     buf.extend(CMD_TEXT_DOUBLE_HW)
     buf.extend(f"{table_name.upper()}\n".encode('latin-1', 'replace'))
@@ -181,7 +181,6 @@ def build_kitchen_ticket_bytes(
         buf.extend(f"Ticket: #{order_id}\n".encode('latin-1', 'replace'))
     buf.extend(b"==========================================\n")
 
-    # Prep Items list
     buf.extend(CMD_ALIGN_LEFT)
     buf.extend(CMD_BOLD_ON)
     for item in items:
@@ -195,8 +194,6 @@ def build_kitchen_ticket_bytes(
     buf.extend(b"------------------------------------------\n")
     buf.extend(CMD_ALIGN_CENTER)
     buf.extend(b"*** PREPARATION COPY ***\n")
-
-    # 5 blank line feeds for manual tear bar
     buf.extend(b"\n\n\n\n\n")
 
     return bytes(buf)
@@ -231,8 +228,24 @@ def build_test_slip_bytes(venue_name: str, target: str) -> bytes:
     return bytes(buf)
 
 # ---------------------------------------------------------------------------
-# Hardware Dispatchers (Network Socket, Windows Spooler, Linux Device Node)
+# Hardware Dispatchers (Network Socket, Linux CUPS / USB, Windows Spooler)
 # ---------------------------------------------------------------------------
+
+def _is_network_target(target: str) -> bool:
+    """Checks if the target is an IP address or network host."""
+    clean = target.lower().strip()
+    if clean.startswith("usb://") or clean.startswith("/dev/"):
+        return False
+    if clean.startswith("socket://"):
+        return True
+    if ":" in clean:
+        parts = clean.split(":")
+        if parts[-1].isdigit():
+            return True
+    # Pure IPv4 check
+    if clean.count(".") == 3 and all(p.isdigit() for p in clean.split(".")):
+        return True
+    return False
 
 def _send_network(host: str, port: int, data: bytes, timeout: float = 4.0) -> tuple[bool, str]:
     """Sends raw bytes over standard TCP socket (port 9100). Works on Ubuntu & Windows."""
@@ -243,6 +256,114 @@ def _send_network(host: str, port: int, data: bytes, timeout: float = 4.0) -> tu
     except Exception as e:
         logger.warning(f"Network printer connection to {host}:{port} failed: {e}")
         return False, f"Network print error ({host}:{port}): {e}"
+
+def _find_cups_queue(target_or_uri: str) -> str | None:
+    """
+    Finds existing CUPS queue for a printer name or device URI from 'lpstat -v'.
+    Matches queue names (e.g. 'POS-80') or URI (e.g. 'usb://Printer/POS-80?serial=00FCE8ACDFBD').
+    """
+    try:
+        res = subprocess.run(["lpstat", "-v"], capture_output=True, text=True, timeout=3)
+        if res.returncode == 0:
+            lines = res.stdout.splitlines()
+
+            # 1. Exact queue name match
+            for line in lines:
+                m = re.search(r'device\s+for\s+([^:]+):\s*(.+)', line)
+                if m:
+                    q_name = m.group(1).strip()
+                    q_uri = m.group(2).strip()
+                    if q_name.lower() == target_or_uri.lower():
+                        return q_name
+
+            # 2. Match URI or serial number
+            for line in lines:
+                m = re.search(r'device\s+for\s+([^:]+):\s*(.+)', line)
+                if m:
+                    q_name = m.group(1).strip()
+                    q_uri = m.group(2).strip()
+                    if target_or_uri.lower() in q_uri.lower() or q_uri.lower() in target_or_uri.lower():
+                        return q_name
+                    if "serial=" in target_or_uri:
+                        serial = target_or_uri.split("serial=")[-1].split("&")[0].strip()
+                        if serial and serial.lower() in q_uri.lower():
+                            return q_name
+    except Exception as e:
+        logger.warning(f"Error querying lpstat: {e}")
+    return None
+
+def _send_linux_cups_queue(queue_name: str, data: bytes) -> tuple[bool, str]:
+    """Sends raw bytes to a CUPS printer queue using 'lp -d <queue> -o raw' or 'lpr'."""
+    # 1. Try 'lp' with raw option
+    try:
+        proc = subprocess.run(
+            ["lp", "-d", queue_name, "-o", "raw"],
+            input=data,
+            capture_output=True,
+            timeout=8
+        )
+        if proc.returncode == 0:
+            return True, f"Printed successfully via CUPS queue '{queue_name}'"
+        err_msg = proc.stderr.decode('utf-8', 'replace').strip()
+    except FileNotFoundError:
+        err_msg = "lp command not found"
+    except Exception as e:
+        err_msg = str(e)
+
+    # 2. Try 'lpr' with literal option (-l)
+    try:
+        proc = subprocess.run(
+            ["lpr", "-P", queue_name, "-l"],
+            input=data,
+            capture_output=True,
+            timeout=8
+        )
+        if proc.returncode == 0:
+            return True, f"Printed successfully via LPR queue '{queue_name}'"
+        err_msg += f"; lpr error: {proc.stderr.decode('utf-8', 'replace').strip()}"
+    except Exception as e:
+        err_msg += f"; lpr failed: {e}"
+
+    return False, f"CUPS print to '{queue_name}' failed: {err_msg}"
+
+def _send_cups_backend_usb(uri: str, data: bytes) -> tuple[bool, str]:
+    """Sends raw bytes directly through the CUPS USB backend executable."""
+    backend_candidates = ["/usr/lib/cups/backend/usb", "/usr/libexec/cups/backend/usb"]
+    backend_path = None
+    for path in backend_candidates:
+        if os.path.isfile(path) and os.access(path, os.X_OK):
+            backend_path = path
+            break
+
+    if not backend_path:
+        return False, "CUPS USB backend executable not found on system."
+
+    try:
+        env = os.environ.copy()
+        env["DEVICE_URI"] = uri
+        proc = subprocess.run(
+            [backend_path, "1", "zemen", "Receipt", "1", ""],
+            input=data,
+            env=env,
+            capture_output=True,
+            timeout=8
+        )
+        if proc.returncode == 0:
+            return True, f"Printed successfully via CUPS USB backend ({uri})"
+        err = proc.stderr.decode('utf-8', 'replace').strip()
+        return False, f"CUPS USB backend error: {err or f'exit code {proc.returncode}'}"
+    except Exception as e:
+        return False, f"Direct CUPS USB backend failed: {e}"
+
+def _send_linux_device(device_path: str, data: bytes) -> tuple[bool, str]:
+    """Sends raw bytes to a Linux character device (e.g. /dev/usb/lp0)."""
+    try:
+        with open(device_path, "wb", buffering=0) as f:
+            f.write(data)
+        return True, f"Printed successfully to device {device_path}"
+    except Exception as e:
+        logger.warning(f"Linux direct device printing to {device_path} failed: {e}")
+        return False, f"Linux device error ({device_path}): {e}"
 
 def _send_windows_spooler(printer_name: str, data: bytes) -> tuple[bool, str]:
     """
@@ -284,52 +405,187 @@ def _send_windows_spooler(printer_name: str, data: bytes) -> tuple[bool, str]:
         logger.warning(f"Windows Spooler printing to '{printer_name}' failed: {e}")
         return False, f"Windows spooler error: {e}"
 
-def _send_linux_device(device_path: str, data: bytes) -> tuple[bool, str]:
-    """Sends raw bytes to a Linux character device (e.g. /dev/usb/lp0)."""
-    try:
-        with open(device_path, "wb", buffering=0) as f:
-            f.write(data)
-        return True, f"Printed successfully to device {device_path}"
-    except Exception as e:
-        logger.warning(f"Linux direct device printing to {device_path} failed: {e}")
-        return False, f"Linux device error ({device_path}): {e}"
+def detect_system_printers() -> list[dict]:
+    """
+    Discovers available local printers on Ubuntu (CUPS queues, discovery URIs, /dev/usb/lp*)
+    and Windows (Spooler print queues).
+    """
+    results = []
+
+    # 1. Linux / Ubuntu Discovery
+    if sys.platform.startswith("linux") or sys.platform == "darwin":
+        # A. Query active CUPS queues from 'lpstat -v'
+        try:
+            res = subprocess.run(["lpstat", "-v"], capture_output=True, text=True, timeout=3)
+            if res.returncode == 0:
+                for line in res.stdout.splitlines():
+                    m = re.search(r'device\s+for\s+([^:]+):\s*(.+)', line)
+                    if m:
+                        q_name = m.group(1).strip()
+                        q_uri = m.group(2).strip()
+                        results.append({
+                            "name": f"CUPS Queue: {q_name}",
+                            "target": q_name,
+                            "uri": q_uri,
+                            "type": "cups_queue"
+                        })
+        except Exception:
+            pass
+
+        # B. Query hardware USB discovery from 'lpinfo -v'
+        try:
+            res = subprocess.run(["lpinfo", "-v"], capture_output=True, text=True, timeout=3)
+            if res.returncode == 0:
+                for line in res.stdout.splitlines():
+                    parts = line.strip().split(None, 1)
+                    if len(parts) == 2 and parts[0] == "direct" and parts[1].startswith("usb://"):
+                        uri = parts[1].strip()
+                        # Avoid duplicates if already mapped to a queue
+                        if not any(r.get("uri") == uri for r in results):
+                            short = uri.split("://")[-1].split("?")[0]
+                            results.append({
+                                "name": f"USB Device: {short}",
+                                "target": uri,
+                                "uri": uri,
+                                "type": "cups_usb_uri"
+                            })
+        except Exception:
+            pass
+
+        # C. Direct device nodes
+        for node in glob.glob("/dev/usb/lp*"):
+            if not any(r.get("target") == node for r in results):
+                results.append({
+                    "name": f"Device Node ({node})",
+                    "target": node,
+                    "uri": node,
+                    "type": "device_node"
+                })
+
+    # 2. Windows Discovery via Spooler API
+    elif sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            winspool = ctypes.WinDLL("winspool.drv")
+            PRINTER_ENUM_LOCAL = 0x00000002
+            PRINTER_ENUM_CONNECTIONS = 0x00000004
+
+            class PRINTER_INFO_2W(ctypes.Structure):
+                _fields_ = [
+                    ("pServerName", wintypes.LPWSTR),
+                    ("pPrinterName", wintypes.LPWSTR),
+                    ("pShareName", wintypes.LPWSTR),
+                    ("pPortName", wintypes.LPWSTR),
+                    ("pDriverName", wintypes.LPWSTR),
+                    ("pComment", wintypes.LPWSTR),
+                    ("pLocation", wintypes.LPWSTR),
+                    ("pDevMode", ctypes.c_void_p),
+                    ("pSepFile", wintypes.LPWSTR),
+                    ("pPrintProcessor", wintypes.LPWSTR),
+                    ("pDatatype", wintypes.LPWSTR),
+                    ("pParameters", wintypes.LPWSTR),
+                    ("pSecurityDescriptor", ctypes.c_void_p),
+                    ("Attributes", wintypes.DWORD),
+                    ("Priority", wintypes.DWORD),
+                    ("DefaultPriority", wintypes.DWORD),
+                    ("StartTime", wintypes.DWORD),
+                    ("UntilTime", wintypes.DWORD),
+                    ("Status", wintypes.DWORD),
+                    ("cJobs", wintypes.DWORD),
+                    ("AveragePPM", wintypes.DWORD),
+                ]
+
+            needed = wintypes.DWORD()
+            returned = wintypes.DWORD()
+            flags = PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS
+
+            winspool.EnumPrintersW(flags, None, 2, None, 0, ctypes.byref(needed), ctypes.byref(returned))
+            if needed.value > 0:
+                buf = ctypes.create_string_buffer(needed.value)
+                if winspool.EnumPrintersW(flags, None, 2, buf, needed.value, ctypes.byref(needed), ctypes.byref(returned)):
+                    printers = ctypes.cast(buf, ctypes.POINTER(PRINTER_INFO_2W))
+                    for i in range(returned.value):
+                        p_name = printers[i].pPrinterName
+                        results.append({
+                            "name": p_name,
+                            "target": p_name,
+                            "uri": p_name,
+                            "type": "windows_queue"
+                        })
+        except Exception:
+            pass
+
+    return results
 
 def send_raw_to_printer(target: str, data: bytes) -> tuple[bool, str]:
     """
-    Inspects the target string and operating system, selecting the correct driver:
-    - If IP or IP:Port: uses TCP network socket (cross-platform).
-    - If Windows: uses Windows print spooler queue.
-    - If Linux device path: writes to character device.
+    Main dispatch engine. Intelligently selects the correct protocol:
+    1. TCP Socket if IP or host:port.
+    2. CUPS USB URI or CUPS Printer Queue Name on Linux.
+    3. Direct Linux device path (/dev/usb/lp0).
+    4. Windows Print Spooler on Windows.
     """
     clean_target = (target or "").strip()
     if not clean_target:
         return False, "Printer target is empty or not configured."
 
     # 1. Network Target: IP address or host:port
-    # Examples: '192.168.1.100:9100', '192.168.1.100', 'socket://192.168.1.100:9100'
-    net_target = clean_target.replace("socket://", "")
-    if ":" in net_target:
-        parts = net_target.split(":")
-        host = parts[0].strip()
-        try:
-            port = int(parts[1].strip())
-            return _send_network(host, port, data)
-        except ValueError:
-            pass
-    elif any(char.isdigit() for char in net_target) and net_target.count(".") == 3:
-        # IPv4 without explicit port -> default thermal port 9100
+    if _is_network_target(clean_target):
+        net_target = clean_target.replace("socket://", "")
+        if ":" in net_target:
+            parts = net_target.split(":")
+            host = parts[0].strip()
+            try:
+                port = int(parts[1].strip())
+                return _send_network(host, port, data)
+            except ValueError:
+                pass
         return _send_network(net_target, 9100, data)
 
-    # 2. Windows Operating System Queue Name
+    # 2. Linux / Ubuntu Dispatch Logic
+    if sys.platform.startswith("linux") or sys.platform == "darwin":
+        # A. Direct device node: e.g. /dev/usb/lp0
+        if clean_target.startswith("/dev/"):
+            return _send_linux_device(clean_target, data)
+
+        # B. Check if target matches or maps to a CUPS printer queue
+        mapped_queue = _find_cups_queue(clean_target)
+        if mapped_queue:
+            success, msg = _send_linux_cups_queue(mapped_queue, data)
+            if success:
+                return True, msg
+
+        # C. If target is a CUPS URI (e.g. usb://Printer/POS-80?serial=...)
+        if clean_target.startswith("usb://"):
+            # Try CUPS backend binary directly
+            b_success, b_msg = _send_cups_backend_usb(clean_target, data)
+            if b_success:
+                return True, b_msg
+
+            # If that failed, attempt to auto-create a raw queue and print to it
+            raw_queue_name = "Zemen_POS80"
+            try:
+                subprocess.run(
+                    ["lpadmin", "-p", raw_queue_name, "-E", "-v", clean_target, "-m", "raw"],
+                    capture_output=True,
+                    timeout=5
+                )
+                success, msg = _send_linux_cups_queue(raw_queue_name, data)
+                if success:
+                    return True, f"Printed via auto-created raw queue ({raw_queue_name})"
+            except Exception:
+                pass
+
+        # D. Try printing as direct queue name
+        return _send_linux_cups_queue(clean_target, data)
+
+    # 3. Windows Operating System Queue Name
     if sys.platform == "win32":
         return _send_windows_spooler(clean_target, data)
 
-    # 3. Linux Direct Device Node
-    if clean_target.startswith("/dev/"):
-        return _send_linux_device(clean_target, data)
-
-    # 4. Fallback: try TCP on port 9100 as hostname
-    return _send_network(clean_target, 9100, data)
+    return False, f"Unsupported printer configuration on {sys.platform}: '{clean_target}'"
 
 def dispatch_print_in_background(target: str, data: bytes):
     """Fires the print job in a daemon thread so POS checkout responses remain instantaneous."""
