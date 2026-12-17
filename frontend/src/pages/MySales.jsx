@@ -20,7 +20,9 @@ export default function MySales() {
   const [salesData, setSalesData] = useState(null);
   const [loading, setLoading] = useState(false);
 
-  // Void Modal State
+  // Voiding is strictly disabled for waitstaff
+  const canVoid = user?.role === 'superadmin' || user?.role === 'admin' || user?.role === 'manager' || user?.is_superuser;
+
   const [selectedOrderToVoid, setSelectedOrderToVoid] = useState(null);
   const [voidReason, setVoidReason] = useState('Customer Cancelled / Left');
   const [customReason, setCustomReason] = useState('');
@@ -49,7 +51,7 @@ export default function MySales() {
 
   const handleConfirmVoid = async (e) => {
     e.preventDefault();
-    if (!selectedOrderToVoid) return;
+    if (!selectedOrderToVoid || !canVoid) return;
 
     setVoidLoading(true);
     const finalReason = voidReason === 'Other' ? (customReason.trim() || 'Unspecified Error') : voidReason;
@@ -61,7 +63,6 @@ export default function MySales() {
       });
       toast.success(res.data.message || `Order #${selectedOrderToVoid.id} marked as void.`);
 
-      // Optimistic UI state update: immediately mark the order as void in the list
       setSalesData(prev => {
         if (!prev) return prev;
         const updatedOrders = prev.orders.map(o =>
@@ -227,9 +228,9 @@ export default function MySales() {
                 <thead>
                   <tr className="bg-bg-main border-b border-border-light text-text-muted uppercase font-mono tracking-wider">
                     <th className="p-3.5 font-semibold">{t('item_name')}</th>
-                    <th className="p-3.5 font-semibold text-right">{t('unit_price')}</th>
-                    <th className="p-3.5 font-semibold text-right">{t('qty_sold')}</th>
-                    <th className="p-3.5 font-semibold text-right">{t('total_price')}</th>
+                    <th className="p-3.5 text-right">{t('unit_price')}</th>
+                    <th className="p-3.5 text-right">{t('qty_sold')}</th>
+                    <th className="p-3.5 text-right">{t('total_price')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-light font-mono">
@@ -277,12 +278,13 @@ export default function MySales() {
                         {Number(order?.total || 0).toFixed(2)} Nfk
                       </span>
 
-                      {!order.is_void && (
+                      {/* Void action visible strictly to managers/admins; removed for waitstaff */}
+                      {canVoid && !order.is_void && (
                         <button
                           type="button"
                           onClick={() => setSelectedOrderToVoid(order)}
                           className="p-1 text-text-muted hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition-colors"
-                          title="Void this order"
+                          title="Void this order (Manager Only)"
                         >
                           <Ban size={15} />
                         </button>
@@ -317,8 +319,8 @@ export default function MySales() {
 
       </div>
 
-      {/* Void Order Confirmation Modal */}
-      {selectedOrderToVoid && (
+      {/* Void Modal for Managers */}
+      {canVoid && selectedOrderToVoid && (
         <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-surface p-6 sm:p-8 rounded-[2.5rem] w-full max-w-md shadow-2xl border border-rose-500/30 scale-in-center relative">
             <button

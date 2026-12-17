@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Coffee, Plus, Banknote, X, MonitorSmartphone,
-  Lock, ArrowRightLeft, Printer, Ban, Clock, ShoppingBag
+  Lock, ArrowRightLeft, Printer, Ban, Clock
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
@@ -113,7 +113,6 @@ export default function Tables() {
       });
       toast.success(`Table ${selectedTable.name} settled and closed!`);
 
-      // Prepare final customer receipt preview with all items ordered
       setSettledReceiptData({
         tableName: `Table ${selectedTable.name}`,
         serverName: res.data.server || selectedTable.opener_username || user?.username,
@@ -148,7 +147,6 @@ export default function Tables() {
       });
       toast.success(res.data.message || 'Walk-in order settled!');
 
-      // Launch customer receipt preview
       setSettledReceiptData({
         tableName: 'Walk-in',
         serverName: selectedWalkinToSettle.server || user?.username,
@@ -168,8 +166,12 @@ export default function Tables() {
     }
   };
 
-  // Void Walk-in Order from Queue
+  // Void Walk-in Order from Queue (Managers/Admins only)
   const handleVoidWalkinOrder = async (walkin) => {
+    if (!isUserPrivileged) {
+      return toast.error('Permission Denied: Waitstaff cannot void orders.');
+    }
+
     const reason = window.prompt(`Reason for voiding Walk-in Order #${walkin.id}:`, 'Customer Left / Cancelled');
     if (reason === null) return;
 
@@ -185,12 +187,11 @@ export default function Tables() {
     }
   };
 
-  // Void entire open table tab
+  // Void entire open table tab (Managers/Admins only)
   const handleVoidCurrentTab = async () => {
     if (!selectedTable) return;
-    const isOpener = selectedTable.opener_id === user?.id || selectedTable.opener_username === user?.username;
-    if (!isOpener && !isUserPrivileged) {
-      return toast.error('Permission Denied: Only the opener or a manager can void this tab.');
+    if (!isUserPrivileged) {
+      return toast.error('Permission Denied: Waitstaff are not authorized to void tabs.');
     }
 
     const reason = window.prompt(`Reason for voiding Table ${selectedTable.name} tab:`, 'Guest Left / Order Error');
@@ -296,14 +297,16 @@ export default function Tables() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-border-light">
-                    <button
-                      type="button"
-                      onClick={() => handleVoidWalkinOrder(walkin)}
-                      className="py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1"
-                    >
-                      <Ban size={13} /> Void
-                    </button>
+                  <div className={`grid ${isUserPrivileged ? 'grid-cols-2' : 'grid-cols-1'} gap-2 pt-2 border-t border-border-light`}>
+                    {isUserPrivileged && (
+                      <button
+                        type="button"
+                        onClick={() => handleVoidWalkinOrder(walkin)}
+                        className="py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1"
+                      >
+                        <Ban size={13} /> Void
+                      </button>
+                    )}
 
                     <button
                       type="button"
@@ -325,7 +328,6 @@ export default function Tables() {
         {/* 2. TABLE GRID */}
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 md:gap-6">
 
-          {/* Quick Walk-in New Order */}
           <div
             onClick={() => navigate('/')}
             className="aspect-square bg-gradient-to-br from-stone-800 to-stone-950 rounded-2xl p-4 cursor-pointer hover:-translate-y-1 hover:shadow-xl transition-all active:scale-95 flex flex-col items-center justify-center text-white border-2 border-transparent hover:border-brand-orange/60 shadow-sm group"
@@ -334,7 +336,6 @@ export default function Tables() {
             <span className="font-bold text-center leading-tight text-sm">New<br />Walk-in Order</span>
           </div>
 
-          {/* Tables */}
           {tables.map(table => {
             const isFree = table.status === 'free';
             const isMyTable = table.opener_id === user?.id || table.opener_username === user?.username;
@@ -442,14 +443,17 @@ export default function Tables() {
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleVoidCurrentTab}
-                  disabled={loading}
-                  className="w-full py-2.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/70 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-colors mt-1"
-                >
-                  <Ban size={14} /> Void Tab & Free Table
-                </button>
+                {/* Direct Void & Cancel Tab Button: visible strictly to managers and admins */}
+                {isUserPrivileged && (
+                  <button
+                    type="button"
+                    onClick={handleVoidCurrentTab}
+                    disabled={loading}
+                    className="w-full py-2.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/70 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-colors mt-1"
+                  >
+                    <Ban size={14} /> Void Tab & Free Table (Manager Only)
+                  </button>
+                )}
               </div>
 
             </div>
@@ -638,7 +642,7 @@ export default function Tables() {
         </div>
       )}
 
-      {/* 5. Customer Final Receipt Preview (Appears after closing table or walk-in queue order) */}
+      {/* 5. Customer Final Receipt Preview */}
       {settledReceiptData && (
         <ReceiptPreviewModal
           isOpen={true}

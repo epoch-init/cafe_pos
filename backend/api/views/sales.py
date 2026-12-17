@@ -7,7 +7,7 @@ from django.utils import timezone
 from decimal import Decimal
 from api.models import Sale, SaleItem, Product, ProductVariant, Table, TableOrder, AccountingDay, Kitchen, Log, User
 from api.serializers.sales import SaleSerializer, CheckoutInputSerializer, BilliardsCheckoutSerializer
-from api.permissions import IsCashierOrAdmin, IsSuperAdminUser
+from api.permissions import IsCashierOrAdmin, IsAdminUserRole
 from api.services.shift_service import get_current_active_shift
 
 class SaleViewSet(viewsets.ReadOnlyModelViewSet):
@@ -20,7 +20,6 @@ class CheckoutAPIView(views.APIView):
 
     @transaction.atomic
     def post(self, request):
-        # Cashier does not sell anything (except superusers)
         if request.user.role == 'cashier' and not request.user.is_superuser:
             return Response(
                 {"error": "Permission Denied: Cashiers are restricted from placing sales orders."},
@@ -58,7 +57,6 @@ class CheckoutAPIView(views.APIView):
         total_cost = 0
         sale_items_to_create = []
 
-        # Both table orders and walk-in orders start unpaid (in queue) until manually closed
         sale = Sale.objects.create(
             user=request.user,
             accounting_day=active_day,
@@ -166,7 +164,6 @@ class CheckoutAPIView(views.APIView):
         })
 
 class WalkinQueueView(views.APIView):
-    """Returns active, unpaid walk-in orders waiting in the queue."""
     permission_classes = [IsCashierOrAdmin]
 
     def get(self, request):
@@ -199,7 +196,6 @@ class WalkinQueueView(views.APIView):
         return Response(data)
 
 class SettleWalkinView(views.APIView):
-    """Manually closes and settles an open walk-in order, generating customer receipt data."""
     permission_classes = [IsCashierOrAdmin]
 
     @transaction.atomic
@@ -286,22 +282,29 @@ class BilliardsCheckoutAPIView(views.APIView):
         return Response({"status": "success", "sale_id": sale.id})
 
 class VoidSaleAPIView(views.APIView):
-    permission_classes = [IsCashierOrAdmin]
+    """
+    Direct Void Execution:
+    - Strictly restricted to Managers, Admins, and Superadmins.
+    - Waitstaff are NOT permitted to void orders.
+    """
+    permission_classes = [IsAdminUserRole]
 
     @transaction.atomic
     def post(self, request):
+        user = request.user
+        is_manager = (user.is_superuser or user.role in ['superadmin', 'admin', 'manager'])
+        if not is_manager:
+            return Response(
+                {"error": "Permission Denied: Waitstaff are not authorized to void orders."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
         sale_id = request.data.get('sale_id')
         reason = request.data.get('reason', '').strip() or "Customer Cancellation / Order Error"
         
         sale = get_object_or_404(Sale, id=sale_id)
         if sale.is_void:
             return Response({"error": "Order has already been voided."}, status=status.HTTP_400_BAD_REQUEST)
-
-        user = request.user
-        is_owner = (sale.user_id == user.id)
-        is_manager = (user.is_superuser or user.role in ['superadmin', 'admin', 'manager'])
-        if not is_owner and not is_manager:
-            return Response({"error": "Permission Denied: You can only void your own orders."}, status=status.HTTP_403_FORBIDDEN)
 
         for item in sale.items.all():
             if item.product:
@@ -333,7 +336,7 @@ class VoidSaleAPIView(views.APIView):
         Log.objects.create(
             user=user,
             action=f"VOID_ORDER_{sale.id}",
-            meta=f"Order #{sale.id} ({sale.total} Nfk) voided. Reason: {reason}. Table: {sale.table.name if sale.table else 'Walk-in'}."
+            meta=f"Order #{sale.id} ({sale.total} Nfk) voided by @{user.username}. Reason: {reason}."
         )
 
         return Response({
@@ -462,7 +465,7 @@ class CashierShiftSummaryView(views.APIView):
     """
     Dedicated Cashier Console API:
     Allows cashiers and managers to inspect the total cash made across the entire venue
-    and view the exact cash collected by every employee for any shift.
+    and view the exact cash collected and the list of orders placed by every employee.
     """
     permission_classes = [IsCashierOrAdmin]
 
@@ -538,6 +541,31 @@ class CashierShiftSummaryView(views.APIView):
             u_grand = float(u_completed.aggregate(val=Sum('total'))['val'] or 0)
             u_void_amt = float(u_voided.aggregate(val=Sum('total'))['val'] or 0)
 
+            # Prefetch orders placed by this employee for the cashier's drilldown modal
+            orders_for_user = shift_sales.filter(user=u).select_related('table').prefetch_related('items').order_by('-created_at')
+            u_orders = [
+                {
+                    "id": s.id,
+                    "created_at": s.created_at,
+                    "destination": f"Table {s.table.name}" if s.table else "Walk-in",
+                    "payment_method": s.payment_method,
+                    "total": float(s.total),
+                    "is_paid": s.is_paid,
+                    "is_void": s.is_void,
+                    "void_reason": s.void_reason,
+                    "items": [
+                        {
+                            "name": item.product_name,
+                            "qty": float(item.qty),
+                            "unit_price": float(item.unit_price),
+                            "subtotal": float(item.subtotal),
+                        }
+                        for item in s.items.all()
+                    ]
+                }
+                for s in orders_for_user
+            ]
+
             employees_list.append({
                 "id": u.id,
                 "username": u.username,
@@ -548,7 +576,8 @@ class CashierShiftSummaryView(views.APIView):
                 "total_amount": u_grand,
                 "orders_count": u_completed.count(),
                 "void_count": u_voided.count(),
-                "void_amount": u_void_amt
+                "void_amount": u_void_amt,
+                "orders": u_orders
             })
 
         employees_list.sort(key=lambda x: x['cash_total'], reverse=True)

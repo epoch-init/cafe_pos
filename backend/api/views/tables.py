@@ -31,7 +31,8 @@ class TableViewSet(viewsets.ModelViewSet):
     def void_tab(self, request, pk=None):
         """
         Voids all open orders on this table, restores inventory stock,
-        and completely frees the table immediately without ID confusion.
+        and completely frees the table immediately.
+        Restricted to Managers, Admins, and Superadmins.
         """
         table = self.get_object()
         user = request.user
@@ -40,21 +41,17 @@ class TableViewSet(viewsets.ModelViewSet):
         if table.status == 'free':
             return Response({"error": "Table is already free."}, status=status.HTTP_400_BAD_REQUEST)
 
-        is_authorized = (
-            user.is_superuser or
-            user.role in ['superadmin', 'admin', 'manager'] or
-            table.opener_user_id == user.id
-        )
-        if not is_authorized:
+        # Waitstaff are NOT permitted to void tabs
+        is_manager = (user.is_superuser or user.role in ['superadmin', 'admin', 'manager'])
+        if not is_manager:
             return Response(
-                {"error": "Permission Denied: Only the opener or a manager can void this tab."},
+                {"error": "Permission Denied: Waitstaff are not authorized to void tabs."},
                 status=status.HTTP_403_FORBIDDEN
             )
 
         open_orders = table.orders.filter(is_open=True)
         open_sales = Sale.objects.filter(table=table, is_paid=False, is_void=False)
 
-        # Restore stock for each sale item
         for sale in open_sales:
             for item in sale.items.all():
                 if item.product:
@@ -71,12 +68,11 @@ class TableViewSet(viewsets.ModelViewSet):
             Log.objects.create(
                 user=user,
                 action=f"VOID_TABLE_{table.name}_SALE_{sale.id}",
-                meta=f"Table {table.name} order #{sale.id} ({sale.total} Nfk) voided. Reason: {reason}."
+                meta=f"Table {table.name} order #{sale.id} ({sale.total} Nfk) voided by @{user.username}. Reason: {reason}."
             )
 
         open_orders.update(is_open=False)
 
-        # Free the table
         table.status = 'free'
         table.running_total = Decimal('0.00')
         table.opener_user = None
@@ -134,11 +130,6 @@ class TableViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     @transaction.atomic
     def settle_payment(self, request, pk=None):
-        """
-        Finalizes all sub-orders on the table, aggregates all consumed items
-        for the customer receipt, marks sales paid, and frees the table.
-        Prices are all-inclusive; no tax is deducted.
-        """
         table = self.get_object()
         user = request.user
 
