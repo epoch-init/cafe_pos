@@ -30,6 +30,10 @@ class Setting(models.Model):
     activation_nonce = models.CharField(max_length=32, blank=True, null=True)
     activated_at = models.DateTimeField(blank=True, null=True)
 
+    # Thermal Receipt Printer Configuration (e.g. Nigachi NC-TP300)
+    printer_target = models.CharField(max_length=255, blank=True, null=True, default='')
+    auto_print_receipt = models.BooleanField(default=False)
+
     def __str__(self):
         return self.venue_name
 

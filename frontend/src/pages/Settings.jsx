@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   KeyRound, CheckCircle2, Building2, Image as ImageIcon,
-  Upload, Save, Sparkles, ShieldCheck
+  Upload, Save, Sparkles, ShieldCheck, Printer, Play
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
@@ -12,7 +12,7 @@ import useVenueStore from '../store/venueStore';
 export default function Settings() {
   const { t } = useTranslation();
   const { user } = useAuthStore();
-  const { venueName, footerText, loginBackground, setVenueDetails } = useVenueStore();
+  const { venueName, footerText, loginBackground, printerTarget, autoPrintReceipt, setVenueDetails } = useVenueStore();
 
   const isSuperAdmin = user?.role === 'superadmin' || user?.is_superuser === true;
 
@@ -24,15 +24,20 @@ export default function Settings() {
   // Super-Admin Venue Settings State
   const [formVenueName, setFormVenueName] = useState(venueName || '');
   const [formFooterText, setFormFooterText] = useState(footerText || '');
+  const [formPrinterTarget, setFormPrinterTarget] = useState(printerTarget || '');
+  const [formAutoPrint, setFormAutoPrint] = useState(autoPrintReceipt || false);
   const [newBgFile, setNewBgFile] = useState(null);
   const [bgPreview, setBgPreview] = useState(loginBackground || null);
   const [venueLoading, setVenueLoading] = useState(false);
+  const [testPrintLoading, setTestPrintLoading] = useState(false);
 
   useEffect(() => {
     setFormVenueName(venueName || '');
     setFormFooterText(footerText || '');
+    setFormPrinterTarget(printerTarget || '');
+    setFormAutoPrint(autoPrintReceipt || false);
     setBgPreview(loginBackground || null);
-  }, [venueName, footerText, loginBackground]);
+  }, [venueName, footerText, loginBackground, printerTarget, autoPrintReceipt]);
 
   const handlePinSubmit = async (e) => {
     e.preventDefault();
@@ -69,6 +74,8 @@ export default function Settings() {
       const payload = new FormData();
       payload.append('venue_name', formVenueName.trim());
       payload.append('footer_text', formFooterText.trim());
+      payload.append('printer_target', formPrinterTarget.trim());
+      payload.append('auto_print_receipt', formAutoPrint ? 'true' : 'false');
       if (newBgFile instanceof File) {
         payload.append('login_background', newBgFile);
       }
@@ -77,15 +84,16 @@ export default function Settings() {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
 
-      // Update store strictly from database response
       setVenueDetails({
         venueName: res.data.venue_name,
         footerText: res.data.footer_text,
         loginBackground: res.data.login_background,
+        printerTarget: res.data.printer_target,
+        autoPrintReceipt: res.data.auto_print_receipt,
         isSetupCompleted: res.data.is_setup_completed
       });
       setNewBgFile(null);
-      toast.success('Venue configuration & login wallpaper updated!');
+      toast.success('Hardware & venue settings updated successfully!');
     } catch (error) {
       toast.error(error.response?.data?.error || 'Failed to update venue configuration.');
     } finally {
@@ -93,11 +101,28 @@ export default function Settings() {
     }
   };
 
+  const handleTestPrint = async () => {
+    const target = formPrinterTarget.trim() || printerTarget;
+    if (!target) {
+      return toast.error('Please enter a printer IP address or printer name first.');
+    }
+
+    setTestPrintLoading(true);
+    try {
+      const res = await api.post('printers/test-print/', { target });
+      toast.success(res.data.message || 'Test slip sent to thermal printer!');
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to connect to printer.');
+    } finally {
+      setTestPrintLoading(false);
+    }
+  };
+
   return (
     <div className="flex-1 flex flex-col items-center p-4 sm:p-8 overflow-y-auto">
       <div className="w-full max-w-2xl space-y-8">
 
-        {/* SECTION 1: SUPER-ADMIN VENUE & LOGIN APPEARANCE CONFIGURATION */}
+        {/* SECTION 1: SUPER-ADMIN VENUE, APPEARANCE & THERMAL PRINTER CONFIGURATION */}
         {isSuperAdmin && (
           <div className="bg-surface p-6 sm:p-8 rounded-[2.5rem] shadow-sm border border-border-light">
             <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-light">
@@ -106,12 +131,12 @@ export default function Settings() {
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h2 className="text-xl font-bold text-text-main">{t('venue_appearance') || 'Venue & Appearance'}</h2>
+                  <h2 className="text-xl font-bold text-text-main">{t('venue_appearance') || 'Venue, Hardware & Appearance'}</h2>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300">
                     Master Admin
                   </span>
                 </div>
-                <p className="text-text-muted text-xs mt-0.5">Edit venue branding, receipt notes, and the login screen wallpaper.</p>
+                <p className="text-text-muted text-xs mt-0.5">Configure your Nigachi NC-TP300 receipt printer, branding, and login wallpaper.</p>
               </div>
             </div>
 
@@ -139,6 +164,55 @@ export default function Settings() {
                   onChange={(e) => setFormFooterText(e.target.value)}
                   className="w-full p-3.5 bg-bg-main border border-border-light rounded-xl outline-none focus:border-brand-orange text-xs text-text-main font-mono"
                 />
+              </div>
+
+              {/* Nigachi NC-TP300 Thermal Printer Configuration */}
+              <div className="p-4 bg-bg-main border border-border-light rounded-2xl space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Printer size={18} className="text-brand-orange" />
+                    <div>
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-text-main">
+                        Front Desk Receipt Printer (Nigachi NC-TP300)
+                      </h3>
+                      <p className="text-[11px] text-text-muted">
+                        Supports IP address (e.g. 192.168.1.100:9100), Windows printer name (e.g. Nigachi NC-TP300), or Linux path (/dev/usb/lp0).
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleTestPrint}
+                    disabled={testPrintLoading}
+                    className="px-3 py-1.5 bg-surface hover:bg-stone-100 dark:hover:bg-stone-800 border border-border-light text-text-main rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 active:scale-95 disabled:opacity-50 shrink-0"
+                    title="Send a diagnostic test slip to verify hardware connection"
+                  >
+                    <Play size={12} className="text-emerald-500 fill-emerald-500" />
+                    {testPrintLoading ? 'Testing...' : 'Test Print Slip'}
+                  </button>
+                </div>
+
+                <input
+                  type="text"
+                  placeholder="e.g. 192.168.1.200:9100 or Nigachi NC-TP300 or /dev/usb/lp0"
+                  value={formPrinterTarget}
+                  onChange={(e) => setFormPrinterTarget(e.target.value)}
+                  className="w-full p-3 bg-surface border border-border-light rounded-xl outline-none focus:border-brand-orange font-mono text-xs text-text-main"
+                />
+
+                <div className="flex items-center gap-2.5 pt-1">
+                  <input
+                    type="checkbox"
+                    id="auto-print-receipt-toggle"
+                    checked={formAutoPrint}
+                    onChange={(e) => setFormAutoPrint(e.target.checked)}
+                    className="w-4 h-4 accent-brand-orange cursor-pointer"
+                  />
+                  <label htmlFor="auto-print-receipt-toggle" className="text-xs font-semibold text-text-main cursor-pointer">
+                    Automatically print thermal receipt whenever a walk-in order or table is settled
+                  </label>
+                </div>
               </div>
 
               {/* Login Background Wallpaper Field */}

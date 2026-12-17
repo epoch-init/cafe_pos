@@ -31,6 +31,8 @@ class SetupStatusView(APIView):
             'venue_name': setting.venue_name,
             'footer_text': setting.footer_text,
             'login_background': bg_url,
+            'printer_target': setting.printer_target,
+            'auto_print_receipt': setting.auto_print_receipt,
         })
 
 class SetupInitializeView(APIView):
@@ -112,6 +114,8 @@ class SetupInitializeView(APIView):
             'venue_name': setting.venue_name,
             'footer_text': setting.footer_text,
             'login_background': bg_url,
+            'printer_target': setting.printer_target,
+            'auto_print_receipt': setting.auto_print_receipt,
             'access': str(refresh.access_token),
             'refresh': str(refresh),
             'user': {
@@ -140,6 +144,8 @@ class VenueSettingView(APIView):
             'venue_name': setting.venue_name,
             'footer_text': setting.footer_text,
             'login_background': bg_url,
+            'printer_target': setting.printer_target,
+            'auto_print_receipt': setting.auto_print_receipt,
         })
 
     @transaction.atomic
@@ -153,6 +159,14 @@ class VenueSettingView(APIView):
         footer_text = request.data.get('footer_text')
         if footer_text is not None:
             setting.footer_text = str(footer_text).strip()
+
+        printer_target = request.data.get('printer_target')
+        if printer_target is not None:
+            setting.printer_target = str(printer_target).strip()
+
+        auto_print = request.data.get('auto_print_receipt')
+        if auto_print is not None:
+            setting.auto_print_receipt = bool(str(auto_print).lower() in ('true', '1', 'yes'))
 
         if 'login_background' in request.FILES:
             setting.login_background = request.FILES['login_background']
@@ -174,4 +188,6 @@ class VenueSettingView(APIView):
             'venue_name': setting.venue_name,
             'footer_text': setting.footer_text,
             'login_background': bg_url,
+            'printer_target': setting.printer_target,
+            'auto_print_receipt': setting.auto_print_receipt,
         })

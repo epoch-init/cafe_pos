@@ -5,10 +5,15 @@ from django.db.models import Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from decimal import Decimal
-from api.models import Sale, SaleItem, Product, ProductVariant, Table, TableOrder, AccountingDay, Kitchen, Log, User
+from api.models import Sale, SaleItem, Product, ProductVariant, Table, TableOrder, AccountingDay, Kitchen, Log, User, Setting
 from api.serializers.sales import SaleSerializer, CheckoutInputSerializer, BilliardsCheckoutSerializer
 from api.permissions import IsCashierOrAdmin, IsAdminUserRole
 from api.services.shift_service import get_current_active_shift
+from api.services.printer_service import (
+    build_kitchen_ticket_bytes,
+    build_customer_receipt_bytes,
+    dispatch_print_in_background
+)
 
 class SaleViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Sale.objects.all().order_by('-created_at')
@@ -154,6 +159,24 @@ class CheckoutAPIView(views.APIView):
                 "qty": float(item.qty)
             })
 
+        # Automatic Background Kitchen Printing if stations have printer_targets
+        setting = Setting.objects.first()
+        venue_name = setting.venue_name if setting else "Zemen POS"
+        dest_name = f"Table {table.name}" if is_table_order else "Walk-in"
+
+        for k_group in kitchen_groups.values():
+            target = k_group.get('printer_target')
+            if target:
+                kot_bytes = build_kitchen_ticket_bytes(
+                    venue_name=venue_name,
+                    station_name=k_group['kitchen_name'],
+                    table_name=dest_name,
+                    server_name=request.user.username,
+                    items=k_group['items'],
+                    order_id=sale.id
+                )
+                dispatch_print_in_background(target, kot_bytes)
+
         return Response({
             "status": "success",
             "sale_id": sale.id,
@@ -228,6 +251,23 @@ class SettleWalkinView(views.APIView):
             }
             for item in sale.items.all()
         ]
+
+        # Automatic Receipt Dispatch if enabled
+        setting = Setting.objects.first()
+        if setting and setting.auto_print_receipt and setting.printer_target:
+            receipt_bytes = build_customer_receipt_bytes(
+                venue_name=setting.venue_name,
+                table_name="Walk-in",
+                server_name=sale.user.username if sale.user else "Staff",
+                items=items_list,
+                total=float(sale.total),
+                paid_amount=float(sale.paid_amount),
+                change_due=float(sale.change_amount),
+                payment_method=sale.payment_method,
+                order_id=sale.id,
+                footer_text=setting.footer_text
+            )
+            dispatch_print_in_background(setting.printer_target, receipt_bytes)
 
         return Response({
             "status": "success",
@@ -541,7 +581,6 @@ class CashierShiftSummaryView(views.APIView):
             u_grand = float(u_completed.aggregate(val=Sum('total'))['val'] or 0)
             u_void_amt = float(u_voided.aggregate(val=Sum('total'))['val'] or 0)
 
-            # Prefetch orders placed by this employee for the cashier's drilldown modal
             orders_for_user = shift_sales.filter(user=u).select_related('table').prefetch_related('items').order_by('-created_at')
             u_orders = [
                 {

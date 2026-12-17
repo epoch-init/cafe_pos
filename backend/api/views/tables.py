@@ -6,9 +6,13 @@ from django.db.models import Sum
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from decimal import Decimal
-from api.models import Table, TableOrder, Sale, SaleItem, Product, Log
+from api.models import Table, TableOrder, Sale, SaleItem, Product, Log, Setting
 from api.serializers.tables import TableSerializer
 from api.permissions import IsCashierOrAdmin, IsSuperAdminUser
+from api.services.printer_service import (
+    build_customer_receipt_bytes,
+    dispatch_print_in_background
+)
 
 User = get_user_model()
 
@@ -187,6 +191,22 @@ class TableViewSet(viewsets.ModelViewSet):
         table.active_order_id = None
         table.save()
 
+        # Automatic Direct Print if enabled
+        setting = Setting.objects.first()
+        if setting and setting.auto_print_receipt and setting.printer_target:
+            receipt_bytes = build_customer_receipt_bytes(
+                venue_name=setting.venue_name,
+                table_name=f"Table {table.name}",
+                server_name=opener_name,
+                items=items_list,
+                total=final_total,
+                paid_amount=float(paid_amount),
+                change_due=max(0.0, float(paid_amount) - final_total),
+                payment_method=payment_method,
+                footer_text=setting.footer_text
+            )
+            dispatch_print_in_background(setting.printer_target, receipt_bytes)
+
         return Response({
             "status": "success", 
             "message": f"Table {table.name} settled and freed.",
@@ -204,3 +224,4 @@ class TableViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def close_table(self, request, pk=None):
         return self.settle_payment(request, pk)
+s

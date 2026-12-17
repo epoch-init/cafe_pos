@@ -30,6 +30,10 @@ urlpatterns = [
     path('drm/refresh-nonce/', views.DRMRefreshNonceView.as_view(), name='drm-refresh-nonce'),
     path('drm/activate/', views.DRMActivateView.as_view(), name='drm-activate'),
 
+    # Hardware & Thermal Printer Endpoints
+    path('printers/test-print/', views.PrinterTestPrintView.as_view(), name='printer-test-print'),
+    path('printers/print-receipt/', views.DirectReceiptPrintView.as_view(), name='printer-print-receipt'),
+
     # Auth endpoints
     path('auth/login/', views.CustomTokenObtainPairView.as_view(), name='token_obtain_pair'),
     path('auth/refresh/', TokenRefreshView.as_view(), name='token_refresh'),

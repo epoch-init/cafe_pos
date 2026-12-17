@@ -5,6 +5,8 @@ const useVenueStore = create((set) => ({
   venueName: 'Zemen POS',
   footerText: 'Thank you for dining with us!',
   loginBackground: null,
+  printerTarget: '',
+  autoPrintReceipt: false,
   isSetupCompleted: false, // Strictly false until verified from backend database!
   isCheckingSetup: true,
 
@@ -16,21 +18,24 @@ const useVenueStore = create((set) => ({
         venueName: res.data.venue_name || 'Zemen POS',
         footerText: res.data.footer_text || 'Thank you for dining with us!',
         loginBackground: res.data.login_background || null,
+        printerTarget: res.data.printer_target || '',
+        autoPrintReceipt: Boolean(res.data.auto_print_receipt),
         isCheckingSetup: false
       });
       return res.data;
     } catch (e) {
-      // Backend database unreachable: cannot assume setup is completed
       set({ isSetupCompleted: false, isCheckingSetup: false });
       return null;
     }
   },
 
-  setVenueDetails: ({ venueName, footerText, loginBackground, isSetupCompleted }) => {
+  setVenueDetails: ({ venueName, footerText, loginBackground, printerTarget, autoPrintReceipt, isSetupCompleted }) => {
     set((state) => ({
       venueName: venueName !== undefined ? venueName : state.venueName,
       footerText: footerText !== undefined ? footerText : state.footerText,
       loginBackground: loginBackground !== undefined ? loginBackground : state.loginBackground,
+      printerTarget: printerTarget !== undefined ? printerTarget : state.printerTarget,
+      autoPrintReceipt: autoPrintReceipt !== undefined ? Boolean(autoPrintReceipt) : state.autoPrintReceipt,
       isSetupCompleted: isSetupCompleted !== undefined ? Boolean(isSetupCompleted) : state.isSetupCompleted
     }));
   }
