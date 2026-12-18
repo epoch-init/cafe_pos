@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   KeyRound, CheckCircle2, Building2, Image as ImageIcon,
-  Upload, Save, Sparkles, ShieldCheck, Printer, Play, Search, Check
+  Upload, Save, Sparkles, ShieldCheck, Printer, Play, Search, Check,
+  CreditCard, Utensils
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
@@ -12,7 +13,11 @@ import useVenueStore from '../store/venueStore';
 export default function Settings() {
   const { t } = useTranslation();
   const { user } = useAuthStore();
-  const { venueName, footerText, loginBackground, printerTarget, autoPrintReceipt, setVenueDetails } = useVenueStore();
+  const {
+    venueName, footerText, loginBackground,
+    printerTarget, autoPrintReceipt, autoSettleOrders, printPriceOnKot,
+    setVenueDetails
+  } = useVenueStore();
 
   const isSuperAdmin = user?.role === 'superadmin' || user?.is_superuser === true;
 
@@ -26,6 +31,8 @@ export default function Settings() {
   const [formFooterText, setFormFooterText] = useState(footerText || '');
   const [formPrinterTarget, setFormPrinterTarget] = useState(printerTarget || '');
   const [formAutoPrint, setFormAutoPrint] = useState(autoPrintReceipt || false);
+  const [formAutoSettle, setFormAutoSettle] = useState(autoSettleOrders || false);
+  const [formPrintKotPrice, setFormPrintKotPrice] = useState(printPriceOnKot !== undefined ? printPriceOnKot : true);
   const [newBgFile, setNewBgFile] = useState(null);
   const [bgPreview, setBgPreview] = useState(loginBackground || null);
   const [venueLoading, setVenueLoading] = useState(false);
@@ -40,8 +47,10 @@ export default function Settings() {
     setFormFooterText(footerText || '');
     setFormPrinterTarget(printerTarget || '');
     setFormAutoPrint(autoPrintReceipt || false);
+    setFormAutoSettle(autoSettleOrders || false);
+    setFormPrintKotPrice(printPriceOnKot !== undefined ? printPriceOnKot : true);
     setBgPreview(loginBackground || null);
-  }, [venueName, footerText, loginBackground, printerTarget, autoPrintReceipt]);
+  }, [venueName, footerText, loginBackground, printerTarget, autoPrintReceipt, autoSettleOrders, printPriceOnKot]);
 
   const handlePinSubmit = async (e) => {
     e.preventDefault();
@@ -80,6 +89,8 @@ export default function Settings() {
       payload.append('footer_text', formFooterText.trim());
       payload.append('printer_target', formPrinterTarget.trim());
       payload.append('auto_print_receipt', formAutoPrint ? 'true' : 'false');
+      payload.append('auto_settle_orders', formAutoSettle ? 'true' : 'false');
+      payload.append('print_price_on_kot', formPrintKotPrice ? 'true' : 'false');
       if (newBgFile instanceof File) {
         payload.append('login_background', newBgFile);
       }
@@ -94,6 +105,8 @@ export default function Settings() {
         loginBackground: res.data.login_background,
         printerTarget: res.data.printer_target,
         autoPrintReceipt: res.data.auto_print_receipt,
+        autoSettleOrders: res.data.auto_settle_orders,
+        printPriceOnKot: res.data.print_price_on_kot,
         isSetupCompleted: res.data.is_setup_completed
       });
       setNewBgFile(null);
@@ -116,7 +129,6 @@ export default function Settings() {
         toast('No local USB or CUPS printers detected. Ensure your printer is plugged in and turned on.', { icon: '🔍' });
       } else {
         toast.success(`Found ${list.length} printer device(s)!`);
-        // If current target is empty, pick the first one automatically
         if (!formPrinterTarget && list[0]) {
           setFormPrinterTarget(list[0].target);
         }
@@ -158,12 +170,12 @@ export default function Settings() {
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h2 className="text-xl font-bold text-text-main">{t('venue_appearance') || 'Venue, Hardware & Appearance'}</h2>
+                  <h2 className="text-xl font-bold text-text-main">{t('venue_appearance') || 'Venue, Hardware & Operations'}</h2>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300">
                     Master Admin
                   </span>
                 </div>
-                <p className="text-text-muted text-xs mt-0.5">Configure your Nigachi NC-TP300 receipt printer, branding, and login wallpaper.</p>
+                <p className="text-text-muted text-xs mt-0.5">Configure your Nigachi NC-TP300 receipt printer, operational workflow, and login wallpaper.</p>
               </div>
             </div>
 
@@ -193,6 +205,52 @@ export default function Settings() {
                 />
               </div>
 
+              {/* Operational Workflow Settings: Pay-as-you-go & KOT Prices */}
+              <div className="p-4 bg-bg-main border border-border-light rounded-2xl space-y-3">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-text-main flex items-center gap-2">
+                  <CreditCard size={16} className="text-brand-orange" />
+                  Order & Payment Workflow
+                </h3>
+
+                {/* Workflow mode toggle */}
+                <div className="flex items-start gap-3 p-3 bg-surface border border-border-light rounded-xl">
+                  <input
+                    type="checkbox"
+                    id="auto-settle-orders-toggle"
+                    checked={formAutoSettle}
+                    onChange={(e) => setFormAutoSettle(e.target.checked)}
+                    className="w-5 h-5 accent-brand-orange cursor-pointer mt-0.5"
+                  />
+                  <div>
+                    <label htmlFor="auto-settle-orders-toggle" className="text-xs font-bold text-text-main cursor-pointer block">
+                      Pay-as-You-Go Mode (Instant Settlement on Order)
+                    </label>
+                    <p className="text-[11px] text-text-muted mt-0.5 leading-relaxed">
+                      When enabled, waitstaff collect payment upfront when ordering. Orders are immediately marked paid, KOTs print with prices, tables remain seated, and the final consolidated bill is printed only when freeing the table.
+                    </p>
+                  </div>
+                </div>
+
+                {/* KOT price toggle */}
+                <div className="flex items-start gap-3 p-3 bg-surface border border-border-light rounded-xl">
+                  <input
+                    type="checkbox"
+                    id="print-kot-price-toggle"
+                    checked={formPrintKotPrice}
+                    onChange={(e) => setFormPrintKotPrice(e.target.checked)}
+                    className="w-5 h-5 accent-brand-orange cursor-pointer mt-0.5"
+                  />
+                  <div>
+                    <label htmlFor="print-kot-price-toggle" className="text-xs font-bold text-text-main cursor-pointer block">
+                      Print Item Prices and Round Total on Kitchen Tickets (KOT)
+                    </label>
+                    <p className="text-[11px] text-text-muted mt-0.5 leading-relaxed">
+                      Prints item prices and total sum on KOTs so waitstaff immediately know how much to charge when delivering food and drinks.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
               {/* Nigachi NC-TP300 Thermal Printer Configuration */}
               <div className="p-4 bg-bg-main border border-border-light rounded-2xl space-y-3">
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
@@ -203,7 +261,7 @@ export default function Settings() {
                         Front Desk Receipt Printer (Nigachi NC-TP300)
                       </h3>
                       <p className="text-[11px] text-text-muted">
-                        Supports USB URI, CUPS queue name (e.g. POS-80), or IP address.
+                        Supports USB URI, CUPS queue name (e.g. POS-80), Windows name, or IP address.
                       </p>
                     </div>
                   </div>
@@ -233,7 +291,6 @@ export default function Settings() {
                   </div>
                 </div>
 
-                {/* Detected Printers Pills */}
                 {detectedPrinters.length > 0 && (
                   <div className="p-2.5 bg-surface border border-brand-orange/30 rounded-xl space-y-1.5">
                     <span className="text-[10px] font-bold text-brand-orange uppercase tracking-wider block">

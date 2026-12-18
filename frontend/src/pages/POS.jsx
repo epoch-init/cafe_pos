@@ -9,6 +9,7 @@ import toast from 'react-hot-toast';
 import api from '../lib/axios';
 import useCartStore from '../store/cartStore';
 import useAuthStore from '../store/authStore';
+import useVenueStore from '../store/venueStore';
 import VariantModal from '../components/VariantModal';
 import KitchenOrderPreviewModal from '../components/KitchenOrderPreviewModal';
 
@@ -24,6 +25,7 @@ export default function POS() {
   const navigate = useNavigate();
 
   const { user } = useAuthStore();
+  const autoSettleOrders = useVenueStore((state) => state.autoSettleOrders);
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [tables, setTables] = useState([]);
@@ -114,7 +116,6 @@ export default function POS() {
     }
   };
 
-  // Both Walk-in and Table orders dispatch tickets to kitchen and enter their respective queues
   const handleConfirmOrder = async () => {
     setActionLoading(true);
     const isWalkin = selectedTableId === 0;
@@ -136,8 +137,12 @@ export default function POS() {
       const res = await api.post('pos/checkout/', payload);
 
       if (isWalkin) {
-        toast.success(`Walk-in Order #${res.data.sale_id} sent to Kitchen and added to Queue!`);
-        fetchWalkinQueueCount();
+        if (autoSettleOrders) {
+          toast.success(`Walk-in Order #${res.data.sale_id} paid & printed!`);
+        } else {
+          toast.success(`Walk-in Order #${res.data.sale_id} sent to Kitchen and added to Queue!`);
+          fetchWalkinQueueCount();
+        }
       } else {
         toast.success(`Order sent to Kitchen & ${currentTableName}!`);
       }
@@ -156,7 +161,6 @@ export default function POS() {
     }
   };
 
-  // Total amount is simply the item total (tax inclusive)
   const grandTotal = getCartTotal();
   const cartItemCount = items.reduce((sum, item) => sum + item.qty, 0);
 
@@ -181,8 +185,7 @@ export default function POS() {
           </div>
 
           <div className="flex items-center gap-3">
-            {/* Active Walk-in Queue indicator */}
-            {walkinQueueCount > 0 && (
+            {!autoSettleOrders && walkinQueueCount > 0 && (
               <button
                 onClick={() => navigate('/tables')}
                 className="flex items-center gap-1.5 px-3 py-2 bg-amber-500/10 border border-amber-500/30 text-brand-orange rounded-xl text-xs font-bold font-mono animate-pulse hover:bg-amber-500/20 transition-colors"
@@ -315,7 +318,7 @@ export default function POS() {
             onChange={(e) => setSelectedTableId(parseInt(e.target.value))}
             className="w-full p-2.5 bg-bg-main border border-border-light rounded-xl font-bold text-sm text-text-main outline-none focus:border-brand-orange cursor-pointer"
           >
-            <option value={0}>⚡ Walk-in (Send to Kitchen & Queue)</option>
+            <option value={0}>⚡ Walk-in (Send to Kitchen)</option>
             {tables.map(tItem => {
               const isFree = tItem.status === 'free';
               const isMyTable = tItem.opener_id === user?.id || tItem.opener_username === user?.username;
@@ -332,7 +335,9 @@ export default function POS() {
                     ? `Table ${tItem.name} (${t('free')})`
                     : isLocked
                       ? `🔒 Table ${tItem.name} (Assigned to @${tItem.opener_username})`
-                      : `Table ${tItem.name} (${isMyTable ? t('my_table') : '@' + tItem.opener_username} - ${parseFloat(tItem.running_total).toFixed(2)} Nfk)`}
+                      : autoSettleOrders
+                        ? `Table ${tItem.name} (${isMyTable ? t('my_table') : '@' + tItem.opener_username} - Seated)`
+                        : `Table ${tItem.name} (${isMyTable ? t('my_table') : '@' + tItem.opener_username} - ${parseFloat(tItem.running_total).toFixed(2)} Nfk)`}
                 </option>
               );
             })}
@@ -386,7 +391,9 @@ export default function POS() {
               className="w-full py-4 rounded-2xl bg-brand-orange text-white font-bold text-lg hover:bg-brand-orange-hover hover:shadow-lg hover:shadow-brand-orange/30 transition-all active:scale-95 flex items-center justify-center gap-2 shadow-md"
             >
               <ChefHat size={22} />
-              {selectedTableId > 0 ? t('send_order') : 'Send to Kitchen & Add to Queue'}
+              {autoSettleOrders
+                ? (selectedTableId > 0 ? 'Pay Round & Send KOT' : 'Pay & Send to Kitchen')
+                : (selectedTableId > 0 ? t('send_order') : 'Send to Kitchen & Add to Queue')}
             </button>
 
             <button
@@ -411,7 +418,8 @@ export default function POS() {
 
             addToCart({
               ...product,
-              name: prodName
+              name: prodName,
+              receipt_name: combinedName
             }, {
               ...variant,
               variant_name: varName
@@ -423,7 +431,7 @@ export default function POS() {
         />
       )}
 
-      {/* KOT Dispatch Modal (Both Walk-in and Table orders send KOT tickets first!) */}
+      {/* KOT Dispatch Modal */}
       <KitchenOrderPreviewModal
         isOpen={isKitchenOrderModalOpen}
         onClose={() => setIsKitchenOrderModalOpen(false)}

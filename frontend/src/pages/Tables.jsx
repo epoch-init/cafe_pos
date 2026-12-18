@@ -2,31 +2,29 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Coffee, Plus, Banknote, X, MonitorSmartphone,
-  Lock, ArrowRightLeft, Printer, Ban, Clock
+  Lock, ArrowRightLeft, Printer, Ban, Clock, CheckCircle2, UserCheck
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
 import useAuthStore from '../store/authStore';
 import useVenueStore from '../store/venueStore';
-import { printReceipt, generateUniqueFileName } from '../lib/printUtils';
-import { generateCustomerReceiptHtml } from '../lib/receiptTemplate';
 import ReceiptPreviewModal from '../components/ReceiptPreviewModal';
 
 export default function Tables() {
   const navigate = useNavigate();
   const { user } = useAuthStore();
   const venueName = useVenueStore((state) => state.venueName) || 'Zemen POS';
-  const footerText = useVenueStore((state) => state.footerText) || 'Thank you for dining with us!';
+  const autoSettleOrders = useVenueStore((state) => state.autoSettleOrders);
 
   const [tables, setTables] = useState([]);
   const [staffUsers, setStaffUsers] = useState([]);
   const [selectedTable, setSelectedTable] = useState(null);
 
-  // Walk-in Queue State
+  // Walk-in Queue State (used in traditional tab mode)
   const [walkinQueue, setWalkinQueue] = useState([]);
   const [selectedWalkinToSettle, setSelectedWalkinToSettle] = useState(null);
 
-  // Customer Receipt Preview State (after closing an order)
+  // Consolidated Customer Receipt Preview State (after clearing an order)
   const [settledReceiptData, setSettledReceiptData] = useState(null);
 
   // Modals
@@ -86,7 +84,7 @@ export default function Tables() {
     const canAccess = isOpener || isUserPrivileged || user?.role === 'cashier';
 
     if (!canAccess) {
-      toast.error(`Table ${table.name} is occupied and assigned to @${table.opener_username}. Only they or a manager can open this tab.`, {
+      toast.error(`Table ${table.name} is occupied and assigned to @${table.opener_username}.`, {
         icon: '🔒',
         duration: 3500
       });
@@ -102,14 +100,46 @@ export default function Tables() {
   const tendered = parseFloat(amountTendered) || 0;
   const changeDue = tendered >= runningTotal ? tendered - runningTotal : 0;
 
-  // Settle Table Payment
+  // Single-step Pay-as-You-Go Table Clearing with or without customer receipt
+  const handleFreeTable = async (printReceipt = false) => {
+    if (!selectedTable) return;
+    setLoading(true);
+    try {
+      const res = await api.post(`tables/${selectedTable.id}/free_table/`, {
+        print_receipt: printReceipt
+      });
+      toast.success(res.data.message || `Table ${selectedTable.name} freed.`);
+
+      if (printReceipt && res.data.items) {
+        setSettledReceiptData({
+          tableName: `Table ${selectedTable.name}`,
+          serverName: selectedTable.opener_username || user?.username,
+          items: res.data.items,
+          total: res.data.total,
+          paidAmount: res.data.total,
+          changeDue: 0.0,
+          paymentMethod: 'Cash',
+        });
+      }
+
+      setIsDetailModalOpen(false);
+      fetchTables();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to free table.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Traditional Mode: Settle Table Tab Payment
   const handleConfirmSettle = async (e) => {
     e.preventDefault();
     setLoading(true);
     try {
       const res = await api.post(`tables/${selectedTable.id}/settle_payment/`, {
         payment_method: paymentMethod,
-        paid_amount: amountTendered
+        paid_amount: amountTendered,
+        print_receipt: true
       });
       toast.success(`Table ${selectedTable.name} settled and closed!`);
 
@@ -166,7 +196,6 @@ export default function Tables() {
     }
   };
 
-  // Void Walk-in Order from Queue (Managers/Admins only)
   const handleVoidWalkinOrder = async (walkin) => {
     if (!isUserPrivileged) {
       return toast.error('Permission Denied: Waitstaff cannot void orders.');
@@ -187,7 +216,6 @@ export default function Tables() {
     }
   };
 
-  // Void entire open table tab (Managers/Admins only)
   const handleVoidCurrentTab = async () => {
     if (!selectedTable) return;
     if (!isUserPrivileged) {
@@ -241,10 +269,12 @@ export default function Tables() {
       <header className="px-6 md:px-8 py-5 shrink-0 border-b border-border-light bg-surface flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-bold text-text-main flex items-center gap-2">
-            Dining Floor & Tabs
+            Dining Floor & Tables
           </h1>
           <p className="text-text-muted text-xs md:text-sm mt-0.5">
-            Manage table rounds, active walk-in queue tickets, and final bill checkouts
+            {autoSettleOrders
+              ? 'Pay-as-You-Go Mode: Upfront payment; free table or print final consolidated receipt when guests leave'
+              : 'Traditional Tab Mode: Open tabs settled at the end of the customer visit'}
           </p>
         </div>
 
@@ -257,8 +287,8 @@ export default function Tables() {
 
       <div className="p-6 md:p-8 space-y-6 flex-1">
 
-        {/* 1. ACTIVE WALK-IN QUEUE SECTION */}
-        {walkinQueue.length > 0 && (
+        {/* 1. ACTIVE WALK-IN QUEUE SECTION (Active in tab mode) */}
+        {!autoSettleOrders && walkinQueue.length > 0 && (
           <div className="bg-surface rounded-3xl p-5 border border-amber-500/30 shadow-sm">
             <div className="flex items-center justify-between mb-3 pb-2 border-b border-border-light">
               <div className="flex items-center gap-2">
@@ -350,7 +380,9 @@ export default function Tables() {
                     ? 'bg-surface border-border-light hover:border-brand-orange text-text-main cursor-pointer hover:-translate-y-1 hover:shadow-lg active:scale-95'
                     : isLocked
                       ? 'bg-surface/50 border-stone-300 dark:border-stone-800 text-text-muted opacity-65 cursor-not-allowed hover:border-red-400/40'
-                      : 'bg-brand-orange-light border-brand-orange text-brand-orange cursor-pointer hover:-translate-y-1 hover:shadow-xl active:scale-95'
+                      : autoSettleOrders
+                        ? 'bg-amber-500/10 border-amber-500 text-text-main cursor-pointer hover:-translate-y-1 hover:shadow-xl active:scale-95'
+                        : 'bg-brand-orange-light border-brand-orange text-brand-orange cursor-pointer hover:-translate-y-1 hover:shadow-xl active:scale-95'
                   }`}
               >
                 {!isFree && (
@@ -360,7 +392,7 @@ export default function Tables() {
                         <Lock size={12} />
                       </span>
                     ) : (
-                      <span className="w-2.5 h-2.5 rounded-full bg-brand-orange animate-pulse shadow-[0_0_8px_#f97316]" />
+                      <span className={`w-2.5 h-2.5 rounded-full ${autoSettleOrders ? 'bg-amber-500' : 'bg-brand-orange'} animate-pulse shadow-[0_0_8px_currentColor]`} />
                     )}
                   </div>
                 )}
@@ -374,7 +406,7 @@ export default function Tables() {
                 ) : (
                   <div className="flex flex-col items-center gap-0.5 text-center">
                     <span className="font-extrabold text-xs sm:text-sm bg-white/70 dark:bg-black/40 px-2 py-0.5 rounded-md">
-                      {parseFloat(table.running_total).toFixed(2)} Nfk
+                      {autoSettleOrders ? '● Seated (Paid)' : `${parseFloat(table.running_total).toFixed(2)} Nfk`}
                     </span>
                     <span className="text-[10px] font-mono truncate max-w-[95px] opacity-80">
                       {isMyTable ? '● My Table' : `@${table.opener_username}`}
@@ -387,7 +419,7 @@ export default function Tables() {
         </div>
       </div>
 
-      {/* 1. Occupied Table Option Modal */}
+      {/* Occupied Table Management Modal */}
       {isDetailModalOpen && selectedTable && (() => {
         const isOpener = selectedTable.opener_id === user?.id || selectedTable.opener_username === user?.username;
         const canSettle = isOpener || isUserPrivileged || user?.role === 'cashier';
@@ -395,13 +427,13 @@ export default function Tables() {
 
         return (
           <div className="fixed inset-0 bg-text-main/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in">
-            <div className="bg-surface p-6 sm:p-8 rounded-3xl w-full max-w-sm shadow-2xl border border-border-light scale-in-center relative">
+            <div className="bg-surface p-6 sm:p-8 rounded-[2.5rem] w-full max-w-sm shadow-2xl border border-border-light scale-in-center relative">
 
               <button onClick={() => setIsDetailModalOpen(false)} className="absolute top-4 right-4 p-2 text-text-muted hover:text-text-main bg-gray-100 dark:bg-stone-800 rounded-full">
                 <X size={20} />
               </button>
 
-              <div className="text-center mb-6 mt-2">
+              <div className="text-center mb-6 mt-1">
                 <div className="w-16 h-16 bg-brand-orange-light rounded-2xl flex items-center justify-center mx-auto mb-3 text-brand-orange shadow-md border border-brand-orange/30">
                   <Coffee size={30} />
                 </div>
@@ -411,39 +443,70 @@ export default function Tables() {
                 </p>
               </div>
 
-              <div className="bg-bg-main p-4 rounded-2xl border border-border-light mb-6 flex justify-between items-center">
-                <span className="font-semibold text-text-muted text-xs uppercase tracking-wider">Tab Balance:</span>
-                <span className="text-2xl font-extrabold text-brand-orange">{parseFloat(selectedTable.running_total).toFixed(2)} Nfk</span>
+              {/* Status Header Box */}
+              <div className="bg-bg-main p-4 rounded-2xl border border-border-light mb-5 flex justify-between items-center">
+                <span className="font-semibold text-text-muted text-xs uppercase tracking-wider">
+                  {autoSettleOrders ? 'Seating Total Paid:' : 'Tab Balance Due:'}
+                </span>
+                <span className="text-2xl font-extrabold text-brand-orange font-mono">
+                  {parseFloat(selectedTable.running_total).toFixed(2)} Nfk
+                </span>
               </div>
 
               <div className="flex flex-col gap-2.5">
+                {/* 1. Order Another Round */}
                 <button
                   onClick={() => navigate(`/?table_id=${selectedTable.id}`)}
                   className="w-full py-3.5 bg-brand-orange text-white font-bold rounded-xl flex items-center justify-center gap-2 hover:bg-brand-orange-hover shadow-md shadow-brand-orange/20 active:scale-95 transition-all text-sm"
                 >
-                  <Plus size={18} /> Add Drink / Food Round
+                  <Plus size={18} /> Add Food / Drink Round
                 </button>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    onClick={() => setIsTransferModalOpen(true)}
-                    disabled={!canTransfer}
-                    className="py-3 bg-bg-main border border-border-light text-text-main font-bold rounded-xl flex items-center justify-center gap-1.5 hover:bg-gray-100 dark:hover:bg-stone-800 text-xs transition-colors disabled:opacity-40"
-                    title="Handover this table to another colleague"
-                  >
-                    <ArrowRightLeft size={15} /> Handover Tab
-                  </button>
+                {/* 2. Pay-as-You-Go Mode Exit Actions */}
+                {autoSettleOrders ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleFreeTable(true)}
+                      disabled={loading}
+                      className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-all text-xs sm:text-sm disabled:opacity-50"
+                      title="Prints one consolidated receipt of all rounds and frees the table"
+                    >
+                      <Printer size={16} /> Print Final Bill & Free Table
+                    </button>
 
-                  <button
-                    onClick={() => setIsSettleModalOpen(true)}
-                    disabled={!canSettle}
-                    className="py-3 bg-stone-900 dark:bg-white text-white dark:text-stone-900 font-bold rounded-xl flex items-center justify-center gap-1.5 hover:opacity-90 text-xs shadow-sm transition-all disabled:opacity-40"
-                  >
-                    <Banknote size={15} /> Settle & Pay
-                  </button>
-                </div>
+                    <button
+                      type="button"
+                      onClick={() => handleFreeTable(false)}
+                      disabled={loading}
+                      className="w-full py-3 bg-bg-main border border-border-light text-text-muted hover:text-text-main font-bold rounded-xl flex items-center justify-center gap-1.5 text-xs transition-colors"
+                      title="Frees table immediately without paper receipt"
+                    >
+                      <CheckCircle2 size={15} /> Free Table Only (No Receipt)
+                    </button>
+                  </>
+                ) : (
+                  /* Traditional Tab Mode Settlement */
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      onClick={() => setIsTransferModalOpen(true)}
+                      disabled={!canTransfer}
+                      className="py-3 bg-bg-main border border-border-light text-text-main font-bold rounded-xl flex items-center justify-center gap-1.5 hover:bg-gray-100 dark:hover:bg-stone-800 text-xs transition-colors disabled:opacity-40"
+                    >
+                      <ArrowRightLeft size={15} /> Handover Tab
+                    </button>
 
-                {/* Direct Void & Cancel Tab Button: visible strictly to managers and admins */}
+                    <button
+                      onClick={() => setIsSettleModalOpen(true)}
+                      disabled={!canSettle}
+                      className="py-3 bg-stone-900 dark:bg-white text-white dark:text-stone-900 font-bold rounded-xl flex items-center justify-center gap-1.5 hover:opacity-90 text-xs shadow-sm transition-all disabled:opacity-40"
+                    >
+                      <Banknote size={15} /> Settle & Pay
+                    </button>
+                  </div>
+                )}
+
+                {/* Void & Cancel Tab Button for Managers */}
                 {isUserPrivileged && (
                   <button
                     type="button"
@@ -461,7 +524,7 @@ export default function Tables() {
         );
       })()}
 
-      {/* 2. Table Handover Modal */}
+      {/* Table Handover Modal */}
       {isTransferModalOpen && selectedTable && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-surface p-6 sm:p-8 rounded-3xl w-full max-w-sm shadow-2xl border border-border-light scale-in-center relative">
@@ -520,7 +583,7 @@ export default function Tables() {
         </div>
       )}
 
-      {/* 3. Table Settle Payment Modal */}
+      {/* Traditional Tab Settle Modal */}
       {isSettleModalOpen && selectedTable && (
         <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-surface p-6 sm:p-8 rounded-[2.5rem] w-full max-w-md shadow-2xl border border-border-light scale-in-center relative">
@@ -536,7 +599,7 @@ export default function Tables() {
 
               <div className="p-4 bg-brand-orange-light/40 border border-brand-orange/30 rounded-2xl flex justify-between items-center">
                 <span className="font-bold text-text-main text-sm">Total Bill Due:</span>
-                <span className="text-3xl font-extrabold text-brand-orange">${runningTotal.toFixed(2)} Nfk</span>
+                <span className="text-3xl font-extrabold text-brand-orange font-mono">${runningTotal.toFixed(2)} Nfk</span>
               </div>
 
               <div>
@@ -558,14 +621,14 @@ export default function Tables() {
                   type="number" step="0.01" required
                   value={amountTendered}
                   onChange={(e) => setAmountTendered(e.target.value)}
-                  className="w-full p-3 bg-bg-main border border-border-light rounded-xl font-bold text-xl text-text-main outline-none focus:border-brand-orange"
+                  className="w-full p-3 bg-bg-main border border-border-light rounded-xl font-bold text-xl text-text-main outline-none focus:border-brand-orange font-mono"
                 />
               </div>
 
               {paymentMethod === 'cash' && (
                 <div className="p-3 bg-bg-main rounded-xl border border-border-light flex justify-between items-center text-sm">
                   <span className="text-text-muted font-bold">Change Due:</span>
-                  <span className="font-extrabold text-lg text-emerald-600">${changeDue.toFixed(2)} Nfk</span>
+                  <span className="font-extrabold text-lg text-emerald-600 font-mono">${changeDue.toFixed(2)} Nfk</span>
                 </div>
               )}
 
@@ -582,7 +645,7 @@ export default function Tables() {
         </div>
       )}
 
-      {/* 4. Settle Walk-in Queue Order Modal */}
+      {/* Settle Walk-in Queue Order Modal */}
       {selectedWalkinToSettle && (
         <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-surface p-6 sm:p-8 rounded-[2.5rem] w-full max-w-md shadow-2xl border border-border-light scale-in-center relative">
@@ -596,7 +659,7 @@ export default function Tables() {
             <form onSubmit={handleConfirmSettleWalkin} className="space-y-4">
               <div className="p-4 bg-brand-orange-light/40 border border-brand-orange/30 rounded-2xl flex justify-between items-center">
                 <span className="font-bold text-text-main text-sm">Total Due:</span>
-                <span className="text-3xl font-extrabold text-brand-orange">${selectedWalkinToSettle.total.toFixed(2)} Nfk</span>
+                <span className="text-3xl font-extrabold text-brand-orange font-mono">${selectedWalkinToSettle.total.toFixed(2)} Nfk</span>
               </div>
 
               <div>
@@ -618,14 +681,14 @@ export default function Tables() {
                   type="number" step="0.01" required
                   value={amountTendered}
                   onChange={(e) => setAmountTendered(e.target.value)}
-                  className="w-full p-3 bg-bg-main border border-border-light rounded-xl font-bold text-xl text-text-main outline-none focus:border-brand-orange"
+                  className="w-full p-3 bg-bg-main border border-border-light rounded-xl font-bold text-xl text-text-main outline-none focus:border-brand-orange font-mono"
                 />
               </div>
 
               {paymentMethod === 'cash' && (
                 <div className="p-3 bg-bg-main rounded-xl border border-border-light flex justify-between items-center text-sm">
                   <span className="text-text-muted font-bold">Change Due:</span>
-                  <span className="font-extrabold text-lg text-emerald-600">
+                  <span className="font-extrabold text-lg text-emerald-600 font-mono">
                     ${Math.max(0, parseFloat(amountTendered || 0) - selectedWalkinToSettle.total).toFixed(2)} Nfk
                   </span>
                 </div>
@@ -642,7 +705,7 @@ export default function Tables() {
         </div>
       )}
 
-      {/* 5. Customer Final Receipt Preview */}
+      {/* Customer Consolidated Receipt Modal */}
       {settledReceiptData && (
         <ReceiptPreviewModal
           isOpen={true}

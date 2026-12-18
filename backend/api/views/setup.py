@@ -33,13 +33,14 @@ class SetupStatusView(APIView):
             'login_background': bg_url,
             'printer_target': setting.printer_target,
             'auto_print_receipt': setting.auto_print_receipt,
+            'auto_settle_orders': setting.auto_settle_orders,
+            'print_price_on_kot': setting.print_price_on_kot,
         })
 
 class SetupInitializeView(APIView):
     """
     Initializes venue profile, registers master super-admin account,
-    and commits is_setup_completed = True to the database.
-    Bypasses authentication so stale client headers never trigger 401 errors.
+    and commits configuration to the database.
     """
     authentication_classes = []
     permission_classes = []
@@ -78,16 +79,23 @@ class SetupInitializeView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # 1. Commit Venue Profile & is_setup_completed to the Database
         setting.venue_name = venue_name
         if footer_text:
             setting.footer_text = footer_text
         if 'login_background' in request.FILES:
             setting.login_background = request.FILES['login_background']
+        
+        auto_settle = request.data.get('auto_settle_orders')
+        if auto_settle is not None:
+            setting.auto_settle_orders = bool(str(auto_settle).lower() in ('true', '1', 'yes'))
+
+        print_kot_price = request.data.get('print_price_on_kot')
+        if print_kot_price is not None:
+            setting.print_price_on_kot = bool(str(print_kot_price).lower() in ('true', '1', 'yes'))
+
         setting.is_setup_completed = True
         setting.save()
 
-        # 2. Register Super-Admin in Database
         user = User(
             username=username,
             role='superadmin',
@@ -116,6 +124,8 @@ class SetupInitializeView(APIView):
             'login_background': bg_url,
             'printer_target': setting.printer_target,
             'auto_print_receipt': setting.auto_print_receipt,
+            'auto_settle_orders': setting.auto_settle_orders,
+            'print_price_on_kot': setting.print_price_on_kot,
             'access': str(refresh.access_token),
             'refresh': str(refresh),
             'user': {
@@ -146,6 +156,8 @@ class VenueSettingView(APIView):
             'login_background': bg_url,
             'printer_target': setting.printer_target,
             'auto_print_receipt': setting.auto_print_receipt,
+            'auto_settle_orders': setting.auto_settle_orders,
+            'print_price_on_kot': setting.print_price_on_kot,
         })
 
     @transaction.atomic
@@ -167,6 +179,14 @@ class VenueSettingView(APIView):
         auto_print = request.data.get('auto_print_receipt')
         if auto_print is not None:
             setting.auto_print_receipt = bool(str(auto_print).lower() in ('true', '1', 'yes'))
+
+        auto_settle = request.data.get('auto_settle_orders')
+        if auto_settle is not None:
+            setting.auto_settle_orders = bool(str(auto_settle).lower() in ('true', '1', 'yes'))
+
+        print_kot_price = request.data.get('print_price_on_kot')
+        if print_kot_price is not None:
+            setting.print_price_on_kot = bool(str(print_kot_price).lower() in ('true', '1', 'yes'))
 
         if 'login_background' in request.FILES:
             setting.login_background = request.FILES['login_background']
@@ -190,4 +210,6 @@ class VenueSettingView(APIView):
             'login_background': bg_url,
             'printer_target': setting.printer_target,
             'auto_print_receipt': setting.auto_print_receipt,
+            'auto_settle_orders': setting.auto_settle_orders,
+            'print_price_on_kot': setting.print_price_on_kot,
         })

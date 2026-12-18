@@ -39,6 +39,10 @@ class CheckoutAPIView(views.APIView):
         if not active_day:
             return Response({"error": "No active accounting day. Admin must open a shift or enable automatic shifts."}, status=status.HTTP_400_BAD_REQUEST)
 
+        setting = Setting.objects.first()
+        is_auto_settle = bool(setting and setting.auto_settle_orders)
+        print_kot_prices = bool(setting and setting.print_price_on_kot)
+
         table_id = data.get('table_id') or 0
         is_table_order = table_id > 0
         table = None
@@ -58,30 +62,31 @@ class CheckoutAPIView(views.APIView):
                         status=status.HTTP_403_FORBIDDEN
                     )
 
-        total = 0
-        total_cost = 0
+        total = Decimal('0.00')
+        total_cost = Decimal('0.00')
         sale_items_to_create = []
 
+        # In Pay-as-you-go mode, the sale is recorded as paid on order
         sale = Sale.objects.create(
             user=request.user,
             accounting_day=active_day,
             table=table,
             total=0, total_cost=0, paid_amount=0,
             payment_method=data.get('payment_method', 'cash'),
-            is_paid=False
+            is_paid=is_auto_settle
         )
 
         for item in data['items']:
             product = Product.objects.select_for_update().get(id=item['product_id'])
-            qty = item['qty']
-            price = item['price']
+            qty = Decimal(str(item['qty']))
+            price = Decimal(str(item['price']))
             subtotal = qty * price
             
             total += subtotal
             total_cost += (qty * product.cost_price)
 
             variant = None
-            variant_shots = 0
+            variant_shots = Decimal('0.00')
             if item.get('variant_id'):
                 try:
                     variant = ProductVariant.objects.get(id=item['variant_id'])
@@ -89,8 +94,13 @@ class CheckoutAPIView(views.APIView):
                 except ProductVariant.DoesNotExist:
                     pass
             
-            shots_used = qty * variant_shots if variant_shots > 0 else qty * product.shots_per_unit
-            deduct_qty = shots_used / product.shots_per_unit if product.shots_per_unit > 0 else shots_used
+            # Guarantee variant name is included in product_name
+            p_name = item.get('receipt_name') or product.name
+            if variant and f"({variant.variant_name})" not in p_name:
+                p_name = f"{product.name} ({variant.variant_name})"
+
+            shots_used = qty * variant_shots if variant_shots > Decimal('0.00') else qty * product.shots_per_unit
+            deduct_qty = shots_used / product.shots_per_unit if product.shots_per_unit > Decimal('0.00') else shots_used
             
             product.stock_quantity -= deduct_qty
             product.save()
@@ -100,7 +110,7 @@ class CheckoutAPIView(views.APIView):
                 product=product,
                 variant=variant,
                 kitchen=product.kitchen,
-                product_name=item['receipt_name'],
+                product_name=p_name,
                 unit_price=price,
                 qty=qty,
                 subtotal=subtotal,
@@ -110,7 +120,7 @@ class CheckoutAPIView(views.APIView):
         SaleItem.objects.bulk_create(sale_items_to_create)
         
         sale.total = total
-        sale.paid_amount = 0
+        sale.paid_amount = total if is_auto_settle else Decimal('0.00')
         sale.total_cost = total_cost
         sale.save()
 
@@ -122,12 +132,14 @@ class CheckoutAPIView(views.APIView):
                 is_open=True,
                 total=total
             )
+            # Table remains occupied in Pay-as-you-go mode; cleared when customer leaves
             table.status = 'occupied'
             table.running_total += total
             table.opener_user = table.opener_user or request.user
             table.active_order_id = table_order.id
             table.save()
 
+        # Build KOT and Server Ticket Structures
         server_ticket = {
             "order_id": sale.id,
             "server": request.user.username,
@@ -156,16 +168,17 @@ class CheckoutAPIView(views.APIView):
                 }
             kitchen_groups[k_id]["items"].append({
                 "name": item.product_name,
-                "qty": float(item.qty)
+                "qty": float(item.qty),
+                "price": float(item.unit_price),
+                "subtotal": float(item.subtotal)
             })
 
-        # Automatic Background Kitchen Printing if stations have printer_targets
-        setting = Setting.objects.first()
+        # Automatic Background Kitchen Printing
         venue_name = setting.venue_name if setting else "Zemen POS"
         dest_name = f"Table {table.name}" if is_table_order else "Walk-in"
 
         for k_group in kitchen_groups.values():
-            target = k_group.get('printer_target')
+            target = k_group.get('printer_target') or (setting.printer_target if setting else None)
             if target:
                 kot_bytes = build_kitchen_ticket_bytes(
                     venue_name=venue_name,
@@ -173,15 +186,33 @@ class CheckoutAPIView(views.APIView):
                     table_name=dest_name,
                     server_name=request.user.username,
                     items=k_group['items'],
-                    order_id=sale.id
+                    order_id=sale.id,
+                    print_prices=print_kot_prices
                 )
                 dispatch_print_in_background(target, kot_bytes)
+
+        # For Walk-in in auto-settle mode: print customer receipt directly
+        if not is_table_order and is_auto_settle and setting and setting.printer_target:
+            receipt_bytes = build_customer_receipt_bytes(
+                venue_name=venue_name,
+                table_name="Walk-in",
+                server_name=request.user.username,
+                items=[{"name": i.product_name, "qty": float(i.qty), "price": float(i.unit_price)} for i in sale_items_to_create],
+                total=float(total),
+                paid_amount=float(total),
+                change_due=0.0,
+                payment_method=sale.payment_method,
+                order_id=sale.id,
+                footer_text=setting.footer_text
+            )
+            dispatch_print_in_background(setting.printer_target, receipt_bytes)
 
         return Response({
             "status": "success",
             "sale_id": sale.id,
             "is_paid": sale.is_paid,
-            "is_walkin_queue": not is_table_order,
+            "is_auto_settled": is_auto_settle,
+            "is_walkin_queue": not is_table_order and not is_auto_settle,
             "server_ticket": server_ticket,
             "kitchen_tickets": list(kitchen_groups.values())
         })
@@ -252,7 +283,6 @@ class SettleWalkinView(views.APIView):
             for item in sale.items.all()
         ]
 
-        # Automatic Receipt Dispatch if enabled
         setting = Setting.objects.first()
         if setting and setting.auto_print_receipt and setting.printer_target:
             receipt_bytes = build_customer_receipt_bytes(
@@ -322,11 +352,6 @@ class BilliardsCheckoutAPIView(views.APIView):
         return Response({"status": "success", "sale_id": sale.id})
 
 class VoidSaleAPIView(views.APIView):
-    """
-    Direct Void Execution:
-    - Strictly restricted to Managers, Admins, and Superadmins.
-    - Waitstaff are NOT permitted to void orders.
-    """
     permission_classes = [IsAdminUserRole]
 
     @transaction.atomic
@@ -502,11 +527,6 @@ class MyShiftSalesView(views.APIView):
         })
 
 class CashierShiftSummaryView(views.APIView):
-    """
-    Dedicated Cashier Console API:
-    Allows cashiers and managers to inspect the total cash made across the entire venue
-    and view the exact cash collected and the list of orders placed by every employee.
-    """
     permission_classes = [IsCashierOrAdmin]
 
     def get(self, request):

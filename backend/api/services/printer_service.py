@@ -13,6 +13,8 @@ Design constraints:
 - Triggers the auto-cutter blade (GS V 0).
 - NO cash drawer kick command is emitted.
 - NO 'Hospitality Terminal' header text.
+- Formats variants into product descriptions reliably: e.g. Gin (Single Shot).
+- Supports printing prices and order totals on KOT tickets.
 """
 
 import sys
@@ -58,6 +60,17 @@ def format_row(left_str: str, right_str: str, width: int = RECEIPT_WIDTH) -> str
         space_needed = width - len(left) - len(right)
     return left + (" " * max(1, space_needed)) + right
 
+def format_item_display_name(item: dict) -> str:
+    """
+    Guarantees that a product variant is explicitly displayed in the name.
+    E.g., 'Asmara Gin (Single Shot)' instead of just 'Asmara Gin'.
+    """
+    raw_name = item.get('receipt_name') or item.get('name') or item.get('product_name') or "Item"
+    variant = item.get('variant') or item.get('variant_name') or item.get('portion_name')
+    if variant and str(variant).lower() not in ("base", "none", "standard") and f"({variant})" not in raw_name:
+        return f"{raw_name} ({variant})"
+    return raw_name
+
 def build_customer_receipt_bytes(
     venue_name: str,
     table_name: str,
@@ -72,7 +85,7 @@ def build_customer_receipt_bytes(
 ) -> bytes:
     """
     Builds the binary ESC/POS stream for an itemized customer receipt.
-    Removes 'Hospitality Terminal' and adds safe bottom margin before cutting.
+    Guarantees portion variants are printed and safe bottom margin clears cutter.
     """
     buf = bytearray()
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -113,7 +126,7 @@ def build_customer_receipt_bytes(
         qty = float(item.get('qty', 1))
         price = float(item.get('price', item.get('unit_price', 0)))
         line_total = qty * price
-        name = item.get('receipt_name') or item.get('name') or item.get('product_name') or "Item"
+        name = format_item_display_name(item)
 
         buf.extend(CMD_BOLD_ON)
         buf.extend(format_row(f"{name}", f"{line_total:.2f} Nfk").encode('latin-1', 'replace') + b"\n")
@@ -155,11 +168,12 @@ def build_kitchen_ticket_bytes(
     table_name: str,
     server_name: str,
     items: list,
-    order_id: int = None
+    order_id: int = None,
+    print_prices: bool = True
 ) -> bytes:
     """
     Builds the binary ESC/POS stream for a Kitchen Order Ticket (KOT).
-    Feeds past printhead and executes auto-cut.
+    Includes variant names and optionally prints prices and order totals.
     """
     buf = bytearray()
     time_str = datetime.now().strftime("%H:%M:%S")
@@ -186,19 +200,34 @@ def build_kitchen_ticket_bytes(
     buf.extend(b"==========================================\n")
 
     buf.extend(CMD_ALIGN_LEFT)
-    buf.extend(CMD_BOLD_ON)
+    round_total = 0.0
+
     for item in items:
-        qty = item.get('qty', 1)
-        name = item.get('name') or item.get('product_name') or item.get('receipt_name') or "Item"
+        qty = float(item.get('qty', 1))
+        price = float(item.get('price', item.get('unit_price', 0)))
+        line_total = qty * price
+        round_total += line_total
+        name = format_item_display_name(item)
+
+        buf.extend(CMD_BOLD_ON)
         buf.extend(CMD_TEXT_DOUBLE_H)
-        buf.extend(f"[ {qty:g} ] {name}\n".encode('latin-1', 'replace'))
+        if print_prices and price > 0:
+            buf.extend(format_row(f"[ {qty:g} ] {name}", f"{line_total:.2f} Nfk").encode('latin-1', 'replace') + b"\n")
+        else:
+            buf.extend(f"[ {qty:g} ] {name}\n".encode('latin-1', 'replace'))
         buf.extend(CMD_TEXT_NORMAL)
-    buf.extend(CMD_BOLD_OFF)
+        buf.extend(CMD_BOLD_OFF)
 
     buf.extend(b"------------------------------------------\n")
+
+    if print_prices and round_total > 0:
+        buf.extend(CMD_BOLD_ON)
+        buf.extend(format_row("ROUND TOTAL:", f"{round_total:.2f} Nfk").encode('latin-1', 'replace') + b"\n")
+        buf.extend(CMD_BOLD_OFF)
+        buf.extend(b"------------------------------------------\n")
+
     buf.extend(CMD_ALIGN_CENTER)
     buf.extend(b"*** PREPARATION COPY ***\n")
-
     buf.extend(CMD_FEED_AND_CUT)
 
     return bytes(buf)
@@ -249,7 +278,7 @@ def build_server_cashout_bytes(
         buf.extend(CMD_ALIGN_LEFT)
         for it in items_sold:
             qty = it.get('quantity', it.get('qty', 1))
-            name = it.get('name', 'Item')
+            name = format_item_display_name(it)
             price = float(it.get('total_price', it.get('subtotal', 0)))
             buf.extend(format_row(f"{qty:g}x {name}", f"{price:.2f} Nfk").encode('latin-1', 'replace') + b"\n")
         buf.extend(b"------------------------------------------\n")
@@ -381,10 +410,6 @@ def _send_network(host: str, port: int, data: bytes, timeout: float = 4.0) -> tu
         logger.warning(f"Network printer connection to {host}:{port} failed: {e}")
         return False, f"Network print error ({host}:{port}): {e}"
 
-# ---------------------------------------------------------------------------
-# Linux CUPS & Device Helpers
-# ---------------------------------------------------------------------------
-
 def _find_cups_queue(target_or_uri: str) -> str | None:
     """Finds existing CUPS queue for a printer name or device URI from 'lpstat -v'."""
     try:
@@ -486,14 +511,9 @@ def _send_linux_device(device_path: str, data: bytes) -> tuple[bool, str]:
         logger.warning(f"Linux direct device printing to {device_path} failed: {e}")
         return False, f"Linux device error ({device_path}): {e}"
 
-# ---------------------------------------------------------------------------
-# Windows Spooler & Hardware Helpers (Bulletproof 32/64-bit ctypes)
-# ---------------------------------------------------------------------------
-
 def _get_windows_spooler_api():
     """
     Configures explicit 64-bit and 32-bit ctypes function signatures on winspool.drv.
-    Prevents 64-bit pointer truncation and invalid parameter errors.
     """
     import ctypes
     from ctypes import wintypes
@@ -507,31 +527,24 @@ def _get_windows_spooler_api():
             ("pDatatype", wintypes.LPWSTR),
         ]
 
-    # OpenPrinterW(LPWSTR, LPHANDLE, LPPRINTER_DEFAULTSW)
     winspool.OpenPrinterW.restype = wintypes.BOOL
     winspool.OpenPrinterW.argtypes = [wintypes.LPWSTR, ctypes.POINTER(wintypes.HANDLE), ctypes.c_void_p]
 
-    # StartDocPrinterW(HANDLE, DWORD, LPBYTE)
     winspool.StartDocPrinterW.restype = wintypes.DWORD
     winspool.StartDocPrinterW.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(DOC_INFO_1W)]
 
-    # StartPagePrinter(HANDLE)
     winspool.StartPagePrinter.restype = wintypes.BOOL
     winspool.StartPagePrinter.argtypes = [wintypes.HANDLE]
 
-    # WritePrinter(HANDLE, LPVOID, DWORD, LPDWORD)
     winspool.WritePrinter.restype = wintypes.BOOL
     winspool.WritePrinter.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
 
-    # EndPagePrinter(HANDLE)
     winspool.EndPagePrinter.restype = wintypes.BOOL
     winspool.EndPagePrinter.argtypes = [wintypes.HANDLE]
 
-    # EndDocPrinter(HANDLE)
     winspool.EndDocPrinter.restype = wintypes.BOOL
     winspool.EndDocPrinter.argtypes = [wintypes.HANDLE]
 
-    # ClosePrinter(HANDLE)
     winspool.ClosePrinter.restype = wintypes.BOOL
     winspool.ClosePrinter.argtypes = [wintypes.HANDLE]
 
@@ -593,7 +606,7 @@ def _resolve_windows_printer_name(requested_name: str) -> str:
     Intelligently resolves the exact Windows printer name:
     1. If requested_name is 'default' or empty, returns the default printer.
     2. Exact case-insensitive match against installed printers.
-    3. Substring match (e.g. user typed 'POS-80' and installed name is 'POS-80 Series').
+    3. Substring match.
     """
     installed = _get_windows_installed_printers()
     req = requested_name.strip()
@@ -606,12 +619,10 @@ def _resolve_windows_printer_name(requested_name: str) -> str:
             return installed[0]
         return req
 
-    # Exact case-insensitive match
     for p in installed:
         if p.lower() == req.lower():
             return p
 
-    # Normalized comparison (ignore dashes, underscores, spaces)
     def normalize(s: str) -> str:
         return re.sub(r'[\s\-_]', '', s).lower()
 
@@ -620,7 +631,6 @@ def _resolve_windows_printer_name(requested_name: str) -> str:
         if normalize(p) == norm_req:
             return p
 
-    # Substring search (e.g. 'POS-80' in 'POS-80 Series', or 'Nigachi' in 'Nigachi NC-TP300')
     for p in installed:
         if req.lower() in p.lower() or p.lower() in req.lower():
             return p
@@ -628,10 +638,7 @@ def _resolve_windows_printer_name(requested_name: str) -> str:
     return req
 
 def _send_windows_spooler(printer_name: str, data: bytes) -> tuple[bool, str]:
-    """
-    Sends raw bytes to the Windows Print Spooler using standard library ctypes (winspool.drv).
-    Configures full 64-bit argument/return types and attempts fuzzy printer name resolution.
-    """
+    """Sends raw bytes to the Windows Print Spooler using ctypes."""
     import ctypes
     from ctypes import wintypes
 
@@ -684,18 +691,12 @@ def _send_windows_serial(port_name: str, data: bytes) -> tuple[bool, str]:
     except Exception as e:
         return False, f"Windows COM port error ({clean_port}): {e}"
 
-# ---------------------------------------------------------------------------
-# Cross-Platform Hardware Auto-Detection
-# ---------------------------------------------------------------------------
-
 def detect_system_printers() -> list[dict]:
     """
-    Discovers available local printers on Ubuntu (CUPS queues, discovery URIs, /dev/usb/lp*)
-    and Windows (Spooler print queues & default printer).
+    Discovers available local printers on Ubuntu and Windows.
     """
     results = []
 
-    # 1. Linux / Ubuntu Discovery
     if sys.platform.startswith("linux") or sys.platform == "darwin":
         try:
             res = subprocess.run(["lpstat", "-v"], capture_output=True, text=True, timeout=3)
@@ -741,7 +742,6 @@ def detect_system_printers() -> list[dict]:
                     "type": "device_node"
                 })
 
-    # 2. Windows Discovery via Spooler API
     elif sys.platform == "win32":
         default_printer = _get_windows_default_printer()
         installed_printers = _get_windows_installed_printers()
@@ -759,10 +759,6 @@ def detect_system_printers() -> list[dict]:
 
     return results
 
-# ---------------------------------------------------------------------------
-# Master Dispatch Engine
-# ---------------------------------------------------------------------------
-
 def send_raw_to_printer(target: str, data: bytes) -> tuple[bool, str]:
     """
     Main dispatch engine. Intelligently selects the correct protocol:
@@ -775,7 +771,6 @@ def send_raw_to_printer(target: str, data: bytes) -> tuple[bool, str]:
     if not clean_target:
         return False, "Printer target is empty or not configured."
 
-    # 1. Network Target: IP address or host:port
     if _is_network_target(clean_target):
         net_target = clean_target.replace("socket://", "")
         if ":" in net_target:
@@ -788,17 +783,12 @@ def send_raw_to_printer(target: str, data: bytes) -> tuple[bool, str]:
                 pass
         return _send_network(net_target, 9100, data)
 
-    # 2. Windows Operating System Dispatch Logic
     if sys.platform == "win32":
-        # Check if COM/Serial port: COM1, COM3, \\.\COM3
         clean_upper = clean_target.upper()
         if re.match(r'^(?:\\\\\.\\)?COM\d+$', clean_upper):
             return _send_windows_serial(clean_upper, data)
-
-        # Standard Windows Spooler queue name
         return _send_windows_spooler(clean_target, data)
 
-    # 3. Linux / Ubuntu Dispatch Logic
     if sys.platform.startswith("linux") or sys.platform == "darwin":
         if clean_target.startswith("/dev/"):
             return _send_linux_device(clean_target, data)

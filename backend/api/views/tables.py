@@ -2,7 +2,7 @@ from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Sum, Q
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from decimal import Decimal
@@ -33,11 +33,6 @@ class TableViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     @transaction.atomic
     def void_tab(self, request, pk=None):
-        """
-        Voids all open orders on this table, restores inventory stock,
-        and completely frees the table immediately.
-        Restricted to Managers, Admins, and Superadmins.
-        """
         table = self.get_object()
         user = request.user
         reason = request.data.get('reason', '').strip() or "Table Tab Cancelled / Guest Left"
@@ -45,7 +40,6 @@ class TableViewSet(viewsets.ModelViewSet):
         if table.status == 'free':
             return Response({"error": "Table is already free."}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Waitstaff are NOT permitted to void tabs
         is_manager = (user.is_superuser or user.role in ['superadmin', 'admin', 'manager'])
         if not is_manager:
             return Response(
@@ -54,7 +48,13 @@ class TableViewSet(viewsets.ModelViewSet):
             )
 
         open_orders = table.orders.filter(is_open=True)
-        open_sales = Sale.objects.filter(table=table, is_paid=False, is_void=False)
+        sale_ids = [order.sale_id for order in open_orders if order.sale_id]
+        
+        # Include both active round sales and open tab sales for this table
+        open_sales = Sale.objects.filter(
+            Q(id__in=sale_ids) | Q(table=table, is_paid=False),
+            is_void=False
+        ).distinct()
 
         for sale in open_sales:
             for item in sale.items.all():
@@ -133,26 +133,34 @@ class TableViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     @transaction.atomic
-    def settle_payment(self, request, pk=None):
+    def free_table(self, request, pk=None):
+        """
+        Clears and frees an occupied table when guests leave.
+        Optionally prints a consolidated customer receipt of all rounds served during this seating.
+        Updates payment method and marks rounds settled.
+        """
         table = self.get_object()
         user = request.user
 
         if table.status == 'free':
             return Response({"error": "Table is already free."}, status=status.HTTP_400_BAD_REQUEST)
 
-        if user.role == 'waitstaff' and table.opener_user_id != user.id and not user.is_superuser:
+        is_authorized = (
+            user.is_superuser or
+            user.role in ['superadmin', 'admin', 'manager', 'cashier'] or
+            table.opener_user_id == user.id
+        )
+        if not is_authorized:
             return Response(
-                {"error": "Permission Denied: Only the assigned server, Cashier, or Manager can settle this table."},
+                {"error": "Permission Denied: Only the assigned server or a manager can free this table."},
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        open_orders = table.orders.filter(is_open=True)
-        if not open_orders.exists():
-            return Response({"error": "No open orders found for this table."}, status=status.HTTP_400_BAD_REQUEST)
-
+        should_print_receipt = bool(request.data.get('print_receipt', False))
         payment_method = request.data.get('payment_method', 'cash')
         paid_amount = Decimal(str(request.data.get('paid_amount', table.running_total)))
 
+        open_orders = table.orders.filter(is_open=True)
         sale_ids = [order.sale_id for order in open_orders if order.sale_id]
         sale_items = SaleItem.objects.filter(sale_id__in=sale_ids)
 
@@ -173,6 +181,10 @@ class TableViewSet(viewsets.ModelViewSet):
             for item in items_summary
         ]
 
+        total_amount = float(table.running_total)
+        opener_name = table.opener_user.username if table.opener_user else user.username
+
+        # Mark all rounds closed and update payment method
         for order in open_orders:
             if order.sale:
                 order.sale.is_paid = True
@@ -182,45 +194,50 @@ class TableViewSet(viewsets.ModelViewSet):
             order.is_open = False
             order.save()
 
-        final_total = float(table.running_total)
-        opener_name = table.opener_user.username if table.opener_user else user.username
-
         table.status = 'free'
         table.running_total = Decimal('0.00')
         table.opener_user = None
         table.active_order_id = None
         table.save()
 
-        # Automatic Direct Print if enabled
+        printed = False
         setting = Setting.objects.first()
-        if setting and setting.auto_print_receipt and setting.printer_target:
+
+        if should_print_receipt and setting and setting.printer_target:
             receipt_bytes = build_customer_receipt_bytes(
                 venue_name=setting.venue_name,
                 table_name=f"Table {table.name}",
                 server_name=opener_name,
                 items=items_list,
-                total=final_total,
+                total=total_amount,
                 paid_amount=float(paid_amount),
-                change_due=max(0.0, float(paid_amount) - final_total),
+                change_due=max(0.0, float(paid_amount) - total_amount),
                 payment_method=payment_method,
                 footer_text=setting.footer_text
             )
             dispatch_print_in_background(setting.printer_target, receipt_bytes)
+            printed = True
 
         return Response({
-            "status": "success", 
-            "message": f"Table {table.name} settled and freed.",
+            "status": "success",
+            "message": f"Table {table.name} has been freed" + (" and receipt printed." if printed else "."),
             "table_name": f"Table {table.name}",
             "server": opener_name,
-            "final_total": final_total,
-            "total": final_total,
+            "final_total": total_amount,
+            "total": total_amount,
             "payment_method": payment_method,
             "paid_amount": float(paid_amount),
-            "change_amount": max(0.0, float(paid_amount) - final_total),
+            "change_amount": max(0.0, float(paid_amount) - total_amount),
+            "printed": printed,
             "items": items_list
         })
 
     @action(detail=True, methods=['post'])
     @transaction.atomic
+    def settle_payment(self, request, pk=None):
+        return self.free_table(request, pk)
+
+    @action(detail=True, methods=['post'])
+    @transaction.atomic
     def close_table(self, request, pk=None):
-        return self.settle_payment(request, pk)
+        return self.free_table(request, pk)

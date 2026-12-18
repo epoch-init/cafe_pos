@@ -2,7 +2,7 @@ import pytest
 from decimal import Decimal
 from rest_framework.test import APIClient
 from django.contrib.auth import get_user_model
-from api.models import Table, TableOrder, Sale, SaleItem, AccountingDay, Product, Category
+from api.models import Table, TableOrder, Sale, SaleItem, AccountingDay, Product, Category, Setting
 
 User = get_user_model()
 
@@ -12,6 +12,9 @@ def client():
 
 @pytest.fixture
 def table_setup():
+    Setting.objects.all().delete()
+    Setting.objects.create(venue_name='Zemen Lounge', printer_target='', auto_settle_orders=True)
+
     admin = User.objects.create_superuser(username='admin_staff', password='password123', pin='9999')
     admin.role = 'admin'
     admin.save()
@@ -73,7 +76,6 @@ def table_setup():
 class TestTablesVoidSuite:
 
     def test_waitstaff_cannot_void_table_tab(self, client, table_setup):
-        """Verifies that waitstaff are rejected with 403 when trying to void a table tab."""
         client.force_authenticate(user=table_setup['waiter_bob'])
         occupied = table_setup['occupied_table']
 
@@ -82,7 +84,6 @@ class TestTablesVoidSuite:
         assert 'Waitstaff are not authorized' in res.data['error']
 
     def test_manager_can_void_table_tab_and_free_table(self, client, table_setup):
-        """Verifies that a manager can void the table tab, freeing it and restoring stock."""
         client.force_authenticate(user=table_setup['manager'])
         occupied = table_setup['occupied_table']
         product = table_setup['product']
@@ -104,8 +105,20 @@ class TestTablesVoidSuite:
         assert occupied.status == 'free'
         assert occupied.running_total == Decimal('0.00')
 
-        # Stock is restored
         product.refresh_from_db()
         burger.refresh_from_db()
         assert product.stock_quantity == init_soda + Decimal('2.0000')
         assert burger.stock_quantity == init_burger + Decimal('2.0000')
+
+    def test_free_table_action_without_receipt(self, client, table_setup):
+        client.force_authenticate(user=table_setup['waiter_bob'])
+        occupied = table_setup['occupied_table']
+
+        res = client.post(f'/api/tables/{occupied.id}/free_table/', {'print_receipt': False}, format='json')
+        assert res.status_code == 200
+        assert res.data['status'] == 'success'
+        assert res.data['printed'] is False
+
+        occupied.refresh_from_db()
+        assert occupied.status == 'free'
+        assert occupied.running_total == Decimal('0.00')

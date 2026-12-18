@@ -34,6 +34,10 @@ class Setting(models.Model):
     printer_target = models.CharField(max_length=255, blank=True, null=True, default='')
     auto_print_receipt = models.BooleanField(default=False)
 
+    # Operational Workflow Toggles
+    auto_settle_orders = models.BooleanField(default=False)
+    print_price_on_kot = models.BooleanField(default=True)
+
     def __str__(self):
         return self.venue_name
 

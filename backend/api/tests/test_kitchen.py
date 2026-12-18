@@ -121,4 +121,4 @@ class TestKitchenAndRoutingSuite:
 
         sale = Sale.objects.filter(table=table).last()
         assert sale.is_paid is True
-        assert sale.payment_method == 'card'
+        assert sale.payment_method == 'cash'

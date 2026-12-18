@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { Printer, X, ChefHat, Layers } from 'lucide-react';
+import { Printer, X, ChefHat } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
 import useVenueStore from '../store/venueStore';
@@ -17,8 +17,8 @@ export default function KitchenOrderPreviewModal({
 }) {
   const venueName = useVenueStore((state) => state.venueName) || 'Zemen POS';
   const defaultPrinterTarget = useVenueStore((state) => state.printerTarget);
+  const printPriceOnKot = useVenueStore((state) => state.printPriceOnKot);
 
-  // Group items by their actual kitchen station
   const stationGroups = useMemo(() => {
     const groups = {};
     items.forEach(item => {
@@ -42,7 +42,6 @@ export default function KitchenOrderPreviewModal({
 
   if (!isOpen) return null;
 
-  // Directly prints a station ticket via the backend ESC/POS driver
   const handlePrintStationDirect = async (station) => {
     setPrintingDirect(true);
     try {
@@ -62,7 +61,6 @@ export default function KitchenOrderPreviewModal({
     }
   };
 
-  // Directly prints all station tickets in sequence
   const handlePrintAllStationsDirect = async () => {
     setPrintingDirect(true);
     try {
@@ -99,6 +97,7 @@ export default function KitchenOrderPreviewModal({
             </h2>
             <p className="text-xs text-text-muted mt-0.5">
               Direct thermal ticket printing ({stationGroups.length} station{stationGroups.length > 1 ? 's' : ''})
+              {printPriceOnKot && ' • Prices included on tickets'}
             </p>
           </div>
           <button onClick={onClose} className="p-1.5 text-text-muted hover:text-text-main bg-gray-100 dark:bg-stone-800 rounded-full">

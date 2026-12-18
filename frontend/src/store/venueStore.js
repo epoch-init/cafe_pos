@@ -7,6 +7,8 @@ const useVenueStore = create((set) => ({
   loginBackground: null,
   printerTarget: '',
   autoPrintReceipt: false,
+  autoSettleOrders: false,
+  printPriceOnKot: true,
   isSetupCompleted: false, // Strictly false until verified from backend database!
   isCheckingSetup: true,
 
@@ -20,6 +22,8 @@ const useVenueStore = create((set) => ({
         loginBackground: res.data.login_background || null,
         printerTarget: res.data.printer_target || '',
         autoPrintReceipt: Boolean(res.data.auto_print_receipt),
+        autoSettleOrders: Boolean(res.data.auto_settle_orders),
+        printPriceOnKot: res.data.print_price_on_kot !== undefined ? Boolean(res.data.print_price_on_kot) : true,
         isCheckingSetup: false
       });
       return res.data;
@@ -29,13 +33,15 @@ const useVenueStore = create((set) => ({
     }
   },
 
-  setVenueDetails: ({ venueName, footerText, loginBackground, printerTarget, autoPrintReceipt, isSetupCompleted }) => {
+  setVenueDetails: ({ venueName, footerText, loginBackground, printerTarget, autoPrintReceipt, autoSettleOrders, printPriceOnKot, isSetupCompleted }) => {
     set((state) => ({
       venueName: venueName !== undefined ? venueName : state.venueName,
       footerText: footerText !== undefined ? footerText : state.footerText,
       loginBackground: loginBackground !== undefined ? loginBackground : state.loginBackground,
       printerTarget: printerTarget !== undefined ? printerTarget : state.printerTarget,
       autoPrintReceipt: autoPrintReceipt !== undefined ? Boolean(autoPrintReceipt) : state.autoPrintReceipt,
+      autoSettleOrders: autoSettleOrders !== undefined ? Boolean(autoSettleOrders) : state.autoSettleOrders,
+      printPriceOnKot: printPriceOnKot !== undefined ? Boolean(printPriceOnKot) : state.printPriceOnKot,
       isSetupCompleted: isSetupCompleted !== undefined ? Boolean(isSetupCompleted) : state.isSetupCompleted
     }));
   }

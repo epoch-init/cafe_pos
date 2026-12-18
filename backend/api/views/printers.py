@@ -15,10 +15,6 @@ from api.services.printer_service import (
 )
 
 class PrinterDetectView(APIView):
-    """
-    Scans the operating system (Ubuntu CUPS queues & USB URIs, or Windows Spooler)
-    and returns detected printers for 1-click configuration.
-    """
     permission_classes = [IsCashierOrAdmin]
 
     def get(self, request):
@@ -30,10 +26,6 @@ class PrinterDetectView(APIView):
         })
 
 class PrinterTestPrintView(APIView):
-    """
-    Diagnostic endpoint allowing managers/cashiers to print a test slip
-    to verify hardware connectivity with the Nigachi NC-TP300.
-    """
     permission_classes = [IsCashierOrAdmin]
 
     def post(self, request):
@@ -58,9 +50,6 @@ class PrinterTestPrintView(APIView):
         return Response({"error": message, "target": effective_target}, status=status.HTTP_502_BAD_GATEWAY)
 
 class DirectReceiptPrintView(APIView):
-    """
-    Directly prints customer receipts to the front desk Nigachi thermal printer.
-    """
     permission_classes = [IsCashierOrAdmin]
 
     def post(self, request):
@@ -101,10 +90,6 @@ class DirectReceiptPrintView(APIView):
         return Response({"error": message}, status=status.HTTP_502_BAD_GATEWAY)
 
 class DirectKotPrintView(APIView):
-    """
-    Directly prints a Kitchen Order Ticket (KOT) to the prep station's printer target
-    (or falls back to the setting's printer target).
-    """
     permission_classes = [IsCashierOrAdmin]
 
     def post(self, request):
@@ -112,7 +97,6 @@ class DirectKotPrintView(APIView):
         station_name = request.data.get('stationName') or 'Main Kitchen'
         printer_target = request.data.get('target')
 
-        # If station target wasn't provided directly, look up kitchen by ID/name
         if not printer_target and request.data.get('kitchen_id'):
             kitchen = Kitchen.objects.filter(id=request.data.get('kitchen_id')).first()
             if kitchen and kitchen.printer_target:
@@ -131,6 +115,7 @@ class DirectKotPrintView(APIView):
         server_name = request.data.get('serverName') or request.user.username
         items = request.data.get('items') or []
         order_id = request.data.get('order_id')
+        print_prices = bool(setting.print_price_on_kot)
 
         raw_bytes = build_kitchen_ticket_bytes(
             venue_name=setting.venue_name,
@@ -138,7 +123,8 @@ class DirectKotPrintView(APIView):
             table_name=table_name,
             server_name=server_name,
             items=items,
-            order_id=order_id
+            order_id=order_id,
+            print_prices=print_prices
         )
 
         success, message = send_raw_to_printer(printer_target, raw_bytes)
@@ -147,9 +133,6 @@ class DirectKotPrintView(APIView):
         return Response({"error": message}, status=status.HTTP_502_BAD_GATEWAY)
 
 class DirectCashoutPrintView(APIView):
-    """
-    Directly prints the server end-of-shift reconciliation slip to the thermal printer.
-    """
     permission_classes = [IsCashierOrAdmin]
 
     def post(self, request):
@@ -188,9 +171,6 @@ class DirectCashoutPrintView(APIView):
         return Response({"error": message}, status=status.HTTP_502_BAD_GATEWAY)
 
 class DirectCashierSummaryPrintView(APIView):
-    """
-    Directly prints the cashier shift cash drawer audit slip to the thermal printer.
-    """
     permission_classes = [IsCashierOrAdmin]
 
     def post(self, request):

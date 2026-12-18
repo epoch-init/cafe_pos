@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Building2, ShieldCheck, Rocket, ArrowRight, ArrowLeft,
-  Check, Sparkles, Lock, Image as ImageIcon, Upload
+  Check, Sparkles, Lock, Image as ImageIcon, Upload, CreditCard
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
@@ -16,17 +16,18 @@ export default function Onboarding() {
   const login = useAuthStore((state) => state.login);
   const setVenueDetails = useVenueStore((state) => state.setVenueDetails);
 
-  // Clear any old/stale token residue upon entering onboarding
   useEffect(() => {
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');
   }, []);
 
-  // Step 1: Venue & Appearance
+  // Step 1: Venue, Operations & Appearance
   const [venueName, setVenueName] = useState('');
   const [footerText, setFooterText] = useState('Thank you for dining with us!');
   const [backgroundFile, setBackgroundFile] = useState(null);
   const [bgPreview, setBgPreview] = useState(null);
+  const [autoSettleOrders, setAutoSettleOrders] = useState(true);
+  const [printPriceOnKot, setPrintPriceOnKot] = useState(true);
 
   // Step 2: Super-Admin Credentials
   const [username, setUsername] = useState('');
@@ -60,6 +61,8 @@ export default function Onboarding() {
       const payload = new FormData();
       payload.append('venue_name', venueName.trim());
       payload.append('footer_text', footerText.trim());
+      payload.append('auto_settle_orders', autoSettleOrders ? 'true' : 'false');
+      payload.append('print_price_on_kot', printPriceOnKot ? 'true' : 'false');
       payload.append('username', username.trim());
       payload.append('password', password);
       if (backgroundFile instanceof File) {
@@ -70,15 +73,17 @@ export default function Onboarding() {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
 
-      // Synchronize client store strictly using database values
       setVenueDetails({
         venueName: res.data.venue_name,
         footerText: res.data.footer_text,
         loginBackground: res.data.login_background,
+        printerTarget: res.data.printer_target,
+        autoPrintReceipt: res.data.auto_print_receipt,
+        autoSettleOrders: res.data.auto_settle_orders,
+        printPriceOnKot: res.data.print_price_on_kot,
         isSetupCompleted: res.data.is_setup_completed
       });
 
-      // Auto-login super-admin with fresh token
       login(res.data.access);
       localStorage.setItem('refresh_token', res.data.refresh);
 
@@ -94,7 +99,6 @@ export default function Onboarding() {
   return (
     <div className="relative h-[100dvh] w-screen overflow-hidden flex flex-col items-center justify-between p-4 sm:p-8 bg-[#090807] text-stone-100 select-none">
 
-      {/* Dynamic Background Ambient Layers */}
       <div
         className="absolute inset-0 bg-cover bg-center opacity-15 pointer-events-none scale-105 transition-all duration-500"
         style={{ backgroundImage: `url('${bgPreview || '/background.jpg'}')` }}
@@ -102,7 +106,6 @@ export default function Onboarding() {
       <div className="absolute top-1/4 left-0 right-0 h-[1.5px] bg-gradient-to-r from-transparent via-amber-500/30 to-transparent pointer-events-none animate-anamorphic" />
       <div className="absolute -top-32 -left-32 w-96 h-96 bg-amber-600/15 rounded-full blur-[140px] pointer-events-none animate-ambient" />
 
-      {/* Header */}
       <header className="relative z-10 w-full max-w-4xl flex items-center justify-between py-2 shrink-0">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-orange to-amber-700 flex items-center justify-center font-serif font-extrabold text-white text-lg shadow-md border border-brand-orange/30">
@@ -116,7 +119,6 @@ export default function Onboarding() {
           </div>
         </div>
 
-        {/* Step Indicator */}
         <div className="flex items-center gap-2">
           {[1, 2, 3].map((s) => (
             <div
@@ -134,19 +136,18 @@ export default function Onboarding() {
         </div>
       </header>
 
-      {/* Main Wizard Form Card */}
       <main className="relative z-10 my-auto w-full max-w-xl">
         <div className="glass-vault rounded-[2.5rem] p-6 sm:p-9 shadow-[0_35px_120px_rgba(0,0,0,0.95)] border border-amber-500/25 scale-in-vault flex flex-col">
 
-          {/* STEP 1: VENUE IDENTITY & LOGIN WALLPAPER */}
+          {/* STEP 1: VENUE IDENTITY, OPERATIONS & WALLPAPER */}
           {step === 1 && (
             <form onSubmit={handleNextStep} className="space-y-4">
               <div className="text-center mb-4">
                 <div className="w-14 h-14 bg-amber-500/10 text-brand-orange rounded-2xl flex items-center justify-center mx-auto mb-2 border border-amber-500/20 shadow-md">
                   <Building2 size={28} />
                 </div>
-                <h1 className="text-2xl font-bold text-stone-100">Establishment & Theme</h1>
-                <p className="text-xs text-text-muted mt-0.5">Customize your venue branding, receipt note, and login wallpaper.</p>
+                <h1 className="text-2xl font-bold text-stone-100">Establishment & Operations</h1>
+                <p className="text-xs text-text-muted mt-0.5">Customize your venue name, service flow, and login wallpaper.</p>
               </div>
 
               <div>
@@ -164,6 +165,35 @@ export default function Onboarding() {
                 />
               </div>
 
+              {/* Operations Quick Toggles */}
+              <div className="p-3 bg-stone-900/80 border border-white/10 rounded-xl space-y-2">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="ob-auto-settle"
+                    checked={autoSettleOrders}
+                    onChange={(e) => setAutoSettleOrders(e.target.checked)}
+                    className="w-4 h-4 accent-brand-orange cursor-pointer"
+                  />
+                  <label htmlFor="ob-auto-settle" className="text-xs font-semibold text-stone-200 cursor-pointer">
+                    Enable Pay-as-You-Go Mode (Upfront Payment on Order)
+                  </label>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="ob-kot-price"
+                    checked={printPriceOnKot}
+                    onChange={(e) => setPrintPriceOnKot(e.target.checked)}
+                    className="w-4 h-4 accent-brand-orange cursor-pointer"
+                  />
+                  <label htmlFor="ob-kot-price" className="text-xs font-semibold text-stone-200 cursor-pointer">
+                    Print Item Prices on Kitchen Order Tickets (KOT)
+                  </label>
+                </div>
+              </div>
+
               <div>
                 <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">
                   Receipt Footer Message
@@ -177,7 +207,6 @@ export default function Onboarding() {
                 />
               </div>
 
-              {/* Login Background Selector */}
               <div>
                 <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">
                   Login Screen Wallpaper (Optional)
@@ -205,7 +234,7 @@ export default function Onboarding() {
                       <Upload size={13} /> {bgPreview ? 'Change Wallpaper' : 'Select Image File'}
                     </label>
                     <p className="text-[10px] text-text-muted mt-1 truncate">
-                      {backgroundFile ? backgroundFile.name : 'Defaults to classic bar wallpaper if left empty.'}
+                      {backgroundFile ? backgroundFile.name : 'Defaults to classic architecture wallpaper if empty.'}
                     </p>
                   </div>
                 </div>
@@ -312,8 +341,12 @@ export default function Onboarding() {
                   <span className="font-bold text-amber-300 text-sm">{venueName}</span>
                 </div>
                 <div className="flex justify-between py-2">
-                  <span className="text-text-muted">WALLPAPER:</span>
-                  <span className="text-stone-300">{backgroundFile ? backgroundFile.name : 'Default Architecture'}</span>
+                  <span className="text-text-muted">PAYMENT WORKFLOW:</span>
+                  <span className="text-emerald-400 font-bold">{autoSettleOrders ? 'Pay-as-You-Go (Instant)' : 'Traditional Tab'}</span>
+                </div>
+                <div className="flex justify-between py-2">
+                  <span className="text-text-muted">KOT PRICING:</span>
+                  <span className="text-stone-300">{printPriceOnKot ? 'Prices & Total on KOT' : 'Items Only'}</span>
                 </div>
                 <div className="flex justify-between py-2">
                   <span className="text-text-muted">SUPER-ADMIN:</span>
@@ -335,7 +368,7 @@ export default function Onboarding() {
                   <ArrowLeft size={16} /> Back
                 </button>
                 <button
-                  type="button"
+                  type="submit"
                   onClick={handleCompleteSetup}
                   disabled={loading}
                   className="flex-[2] py-4 bg-brand-orange hover:bg-brand-orange-hover text-white rounded-xl font-bold text-base flex items-center justify-center gap-2 shadow-xl shadow-brand-orange/30 transition-all active:scale-95 disabled:opacity-50"
@@ -349,7 +382,6 @@ export default function Onboarding() {
         </div>
       </main>
 
-      {/* Footer */}
       <footer className="relative z-10 w-full text-center text-xs text-stone-500 font-mono tracking-wider py-2">
         HOSPITALITY POS ARCHITECTURE • UNIVERSAL ONBOARDING ENGINE
       </footer>
