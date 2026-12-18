@@ -11,6 +11,7 @@ from api.services.printer_service import (
     build_test_slip_bytes,
     send_raw_to_printer,
     _find_cups_queue,
+    _resolve_windows_printer_name,
     detect_system_printers
 )
 
@@ -119,6 +120,27 @@ class TestPrinterSuite:
         success, msg = send_raw_to_printer("", b"Test data")
         assert success is False
         assert "empty" in msg
+
+    @patch('api.services.printer_service._get_windows_installed_printers')
+    @patch('api.services.printer_service._get_windows_default_printer')
+    def test_resolve_windows_printer_name_fuzzy(self, mock_def, mock_inst):
+        mock_def.return_value = "POS-80 Series"
+        mock_inst.return_value = ["POS-80 Series", "Microsoft Print to PDF"]
+
+        # 'default' returns default printer
+        assert _resolve_windows_printer_name("default") == "POS-80 Series"
+
+        # Case-insensitive / Substring match resolves to exact Windows name
+        assert _resolve_windows_printer_name("pos-80") == "POS-80 Series"
+        assert _resolve_windows_printer_name("POS 80") == "POS-80 Series"
+
+    @patch('api.services.printer_service._send_windows_spooler')
+    def test_windows_dispatch_routes_to_spooler(self, mock_spooler):
+        mock_spooler.return_value = (True, "Printed via Windows Spooler")
+        with patch('sys.platform', 'win32'):
+            success, msg = send_raw_to_printer("POS-80", b"ESC/POS data")
+            assert success is True
+            mock_spooler.assert_called_once_with("POS-80", b"ESC/POS data")
 
     @patch('subprocess.run')
     def test_find_cups_queue_from_lpstat_output(self, mock_subproc):
