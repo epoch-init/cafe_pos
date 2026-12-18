@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
-import { ShieldCheck, Copy, Check, RefreshCw, KeyRound, X, Sparkles, AlertTriangle } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { ShieldCheck, Copy, Check, RefreshCw, KeyRound, X, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
 import { generateQrSvg } from '../lib/qrGenerator';
 
 export default function ActivationModal({ isOpen, onClose, onSuccess, triggerReason = "" }) {
+  const { t } = useTranslation();
   const [drmStatus, setDrmStatus] = useState(null);
   const [activationKey, setActivationKey] = useState('');
   const [loading, setLoading] = useState(false);
@@ -47,7 +49,6 @@ export default function ActivationModal({ isOpen, onClose, onSuccess, triggerRea
   const handleKeyChange = (e) => {
     let raw = e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
     if (raw.length > 16) raw = raw.slice(0, 16);
-    // Format into XXXX-XXXX-XXXX-XXXX
     const chunks = raw.match(/.{1,4}/g) || [];
     setActivationKey(chunks.join('-'));
   };
@@ -90,7 +91,17 @@ export default function ActivationModal({ isOpen, onClose, onSuccess, triggerRea
             <ShieldCheck size={28} />
           </div>
           <h2 className="text-xl font-bold text-text-main">Hardware License Activation</h2>
-          <p className="text-xs text-text-muted mt-0.5">
+
+          {drmStatus?.is_cloned_db && (
+            <div className="mt-2 p-2.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-xl text-left flex items-start gap-2">
+              <AlertTriangle size={16} className="text-rose-500 shrink-0 mt-0.5" />
+              <p className="text-[11px] text-rose-700 dark:text-rose-300 font-semibold leading-relaxed">
+                Database restored on a new machine. Please activate a license for this computer to unlock all preloaded menu items.
+              </p>
+            </div>
+          )}
+
+          <p className="text-xs text-text-muted mt-1.5">
             {triggerReason || 'Scan this QR code with the Mobile Activator app to unlock unlimited access.'}
           </p>
         </div>

@@ -36,8 +36,26 @@ class CategoryViewSet(viewsets.ModelViewSet):
         return [IsSuperAdminUser()]
 
 class ProductViewSet(viewsets.ModelViewSet):
-    queryset = Product.objects.all().select_related('category', 'kitchen').prefetch_related('variants')
     serializer_class = ProductSerializer
+
+    def get_queryset(self):
+        """
+        Anti-Cloning Protection:
+        If the software is unactivated (or running a copied database on an unlicensed machine),
+        waitstaff and cashiers are strictly capped at the first TRIAL_MAX_PRODUCTS (5).
+        Super-admins in the back-office can see the entire catalog to activate or manage.
+        """
+        user = self.request.user if hasattr(self.request, 'user') else None
+        is_admin = bool(user and (user.is_superuser or user.role in ['superadmin', 'admin', 'manager']))
+
+        base_qs = Product.objects.all().select_related('category', 'kitchen').prefetch_related('variants').order_by('id')
+
+        if not is_system_activated() and not is_admin:
+            # Strictly return only the first 5 products for the POS screen
+            allowed_ids = list(base_qs.values_list('id', flat=True)[:TRIAL_MAX_PRODUCTS])
+            return base_qs.filter(id__in=allowed_ids)
+
+        return base_qs
 
     def get_permissions(self):
         if self.action in ['list', 'retrieve']:
@@ -47,13 +65,13 @@ class ProductViewSet(viewsets.ModelViewSet):
         return [IsSuperAdminUser()]
 
     def create(self, request, *args, **kwargs):
-        # DRM Trial Check: Cap at 5 products if unlicensed
+        # DRM Trial Check: Cap at 5 products if unlicensed on this machine
         if not is_system_activated():
             if Product.objects.count() >= TRIAL_MAX_PRODUCTS:
                 return Response(
                     {
                         "error": "license_required",
-                        "message": f"Trial version is limited to {TRIAL_MAX_PRODUCTS} products. Please activate the software."
+                        "message": f"Trial version is limited to {TRIAL_MAX_PRODUCTS} products. Please activate this computer."
                     },
                     status=status.HTTP_403_FORBIDDEN
                 )
