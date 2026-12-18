@@ -1,9 +1,9 @@
 import { useState, useMemo } from 'react';
-import { Printer, X, ChefHat, Download, Layers } from 'lucide-react';
+import { Printer, X, ChefHat, Layers } from 'lucide-react';
+import toast from 'react-hot-toast';
+import api from '../lib/axios';
 import useVenueStore from '../store/venueStore';
-import { printReceipt, generateUniqueFileName } from '../lib/printUtils';
-import { downloadKitchenTicketPdf } from '../lib/pdfReceiptGenerator';
-import { generateKitchenTicketHtml, generateCustomerReceiptHtml } from '../lib/receiptTemplate';
+import { generateKitchenTicketHtml } from '../lib/receiptTemplate';
 
 export default function KitchenOrderPreviewModal({
   isOpen,
@@ -16,6 +16,7 @@ export default function KitchenOrderPreviewModal({
   loading = false
 }) {
   const venueName = useVenueStore((state) => state.venueName) || 'Zemen POS';
+  const defaultPrinterTarget = useVenueStore((state) => state.printerTarget);
 
   // Group items by their actual kitchen station
   const stationGroups = useMemo(() => {
@@ -27,6 +28,7 @@ export default function KitchenOrderPreviewModal({
         groups[kId] = {
           kitchen_id: kId,
           kitchen_name: kName,
+          printer_target: item.printer_target || '',
           items: []
         };
       }
@@ -36,58 +38,51 @@ export default function KitchenOrderPreviewModal({
   }, [items]);
 
   const [activeTab, setActiveTab] = useState(0);
+  const [printingDirect, setPrintingDirect] = useState(false);
 
   if (!isOpen) return null;
 
-  // Print single station ticket
-  const handlePrintStation = (station) => {
-    const ticketHtml = generateKitchenTicketHtml({
-      venueName,
-      stationName: station.kitchen_name,
-      tableName,
-      serverName,
-      items: station.items
-    });
-    const fileName = generateUniqueFileName(`KOT_${station.kitchen_name}_${tableName}`);
-    printReceipt(fileName, ticketHtml);
+  // Directly prints a station ticket via the backend ESC/POS driver
+  const handlePrintStationDirect = async (station) => {
+    setPrintingDirect(true);
+    try {
+      const res = await api.post('printers/print-kot/', {
+        stationName: station.kitchen_name,
+        tableName,
+        serverName,
+        items: station.items,
+        kitchen_id: station.kitchen_id,
+        target: station.printer_target || defaultPrinterTarget
+      });
+      toast.success(res.data.message || `Printed ticket for ${station.kitchen_name}!`);
+    } catch (err) {
+      toast.error(err.response?.data?.error || `Failed to print to ${station.kitchen_name}`);
+    } finally {
+      setPrintingDirect(false);
+    }
   };
 
-  // Download single station ticket as PDF
-  const handleDownloadStationPdf = (station) => {
-    downloadKitchenTicketPdf({
-      venueName,
-      stationName: station.kitchen_name,
-      tableName,
-      serverName,
-      items: station.items
-    });
-  };
-
-  // Print all station tickets individually in sequence
-  const handlePrintAllStations = () => {
-    stationGroups.forEach((station, idx) => {
-      setTimeout(() => {
-        handlePrintStation(station);
-      }, idx * 600);
-    });
-    onConfirmSend();
-  };
-
-  // Print server check
-  const handlePrintServerCheck = () => {
-    const checkHtml = generateCustomerReceiptHtml({
-      venueName,
-      receiptTitle: 'SERVER ROUND CHECK',
-      tableName,
-      serverName,
-      items,
-      subtotal: total / 1.15,
-      tax: total - (total / 1.15),
-      total,
-      footerText: 'Table round dispatched for preparation'
-    });
-    const fileName = generateUniqueFileName(`Server_Check_${tableName}`);
-    printReceipt(fileName, checkHtml);
+  // Directly prints all station tickets in sequence
+  const handlePrintAllStationsDirect = async () => {
+    setPrintingDirect(true);
+    try {
+      for (const station of stationGroups) {
+        await api.post('printers/print-kot/', {
+          stationName: station.kitchen_name,
+          tableName,
+          serverName,
+          items: station.items,
+          kitchen_id: station.kitchen_id,
+          target: station.printer_target || defaultPrinterTarget
+        });
+      }
+      toast.success('All station tickets sent to thermal printer!');
+      onConfirmSend();
+    } catch (err) {
+      toast.error('Failed to print station tickets. Please check printer.');
+    } finally {
+      setPrintingDirect(false);
+    }
   };
 
   const currentStation = stationGroups[activeTab] || stationGroups[0];
@@ -103,7 +98,7 @@ export default function KitchenOrderPreviewModal({
               <ChefHat size={22} className="text-brand-orange" /> Kitchen Order Tickets (KOT)
             </h2>
             <p className="text-xs text-text-muted mt-0.5">
-              {stationGroups.length} separate station ticket{stationGroups.length > 1 ? 's' : ''} for this round
+              Direct thermal ticket printing ({stationGroups.length} station{stationGroups.length > 1 ? 's' : ''})
             </p>
           </div>
           <button onClick={onClose} className="p-1.5 text-text-muted hover:text-text-main bg-gray-100 dark:bg-stone-800 rounded-full">
@@ -119,8 +114,8 @@ export default function KitchenOrderPreviewModal({
                 key={group.kitchen_id}
                 onClick={() => setActiveTab(idx)}
                 className={`px-3 py-1.5 rounded-xl font-bold text-xs whitespace-nowrap transition-all ${activeTab === idx
-                    ? 'bg-brand-orange text-white shadow-sm'
-                    : 'text-text-muted hover:text-text-main'
+                  ? 'bg-brand-orange text-white shadow-sm'
+                  : 'text-text-muted hover:text-text-main'
                   }`}
               >
                 {group.kitchen_name} ({group.items.length})
@@ -143,21 +138,15 @@ export default function KitchenOrderPreviewModal({
                 })
               }} />
 
-              {/* Station-specific quick export controls */}
-              <div className="flex gap-2 pt-3 border-t border-dashed border-stone-400 mt-3">
+              {/* Station-specific quick direct print button */}
+              <div className="pt-3 border-t border-dashed border-stone-400 mt-3">
                 <button
                   type="button"
-                  onClick={() => handleDownloadStationPdf(currentStation)}
-                  className="flex-1 py-1.5 bg-stone-100 hover:bg-stone-200 text-black text-[11px] font-bold rounded-lg flex items-center justify-center gap-1 transition-colors"
+                  onClick={() => handlePrintStationDirect(currentStation)}
+                  disabled={printingDirect}
+                  className="w-full py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors shadow-sm disabled:opacity-50"
                 >
-                  <Download size={13} /> Save PDF ({currentStation.kitchen_name})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handlePrintStation(currentStation)}
-                  className="flex-1 py-1.5 bg-stone-900 text-white text-[11px] font-bold rounded-lg flex items-center justify-center gap-1 transition-colors"
-                >
-                  <Printer size={13} /> Print ({currentStation.kitchen_name})
+                  <Printer size={14} /> Print {currentStation.kitchen_name} Ticket
                 </button>
               </div>
             </div>
@@ -166,29 +155,19 @@ export default function KitchenOrderPreviewModal({
 
         {/* Actions Footer */}
         <div className="flex flex-col gap-2 pt-3 border-t border-border-light shrink-0">
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={handlePrintServerCheck}
-              className="py-3 px-3 bg-bg-main border border-border-light text-text-main rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-gray-100 dark:hover:bg-stone-800 active:scale-95 transition-all shadow-sm"
-              title="Print server table check for guest records"
-            >
-              <Layers size={15} /> Print Server Check
-            </button>
-            <button
-              type="button"
-              onClick={handlePrintAllStations}
-              disabled={loading}
-              className="py-3 px-3 bg-brand-orange text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-brand-orange-hover active:scale-95 transition-all shadow-md shadow-brand-orange/20 disabled:opacity-50"
-            >
-              <Printer size={15} /> {loading ? 'Sending...' : 'Print All Station Tickets'}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handlePrintAllStationsDirect}
+            disabled={loading || printingDirect}
+            className="w-full py-3.5 bg-brand-orange text-white rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 hover:bg-brand-orange-hover active:scale-95 transition-all shadow-md shadow-brand-orange/20 disabled:opacity-50"
+          >
+            <Printer size={16} /> {printingDirect ? 'Sending to Printers...' : 'Print All Station Tickets & Dispatch'}
+          </button>
 
           <button
             type="button"
             onClick={onConfirmSend}
-            disabled={loading}
+            disabled={loading || printingDirect}
             className="w-full py-2.5 rounded-xl text-text-muted hover:text-text-main font-bold text-xs transition-colors"
           >
             Dispatch to Table Without Printing

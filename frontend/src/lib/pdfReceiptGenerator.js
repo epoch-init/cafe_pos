@@ -1,6 +1,7 @@
 /**
  * Zero-dependency, client-side vector PDF 1.4 generator for 80mm thermal receipts and kitchen tickets.
  * All prices are tax-inclusive; tax lines removed.
+ * 'Hospitality Receipt' text removed as requested.
  */
 import { generateUniqueFileName } from './printUtils';
 
@@ -21,10 +22,10 @@ export function generateReceiptPdfBytes({
   const dateStr = `${now.toLocaleDateString()} ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
 
   const pageWidth = 226; // 80mm in PostScript points
-  const headerHeight = 100;
+  const headerHeight = 90;
   const itemsHeight = items.length * 20;
   const totalsHeight = 50;
-  const footerHeight = 40;
+  const footerHeight = 45;
   const pageHeight = Math.max(240, headerHeight + itemsHeight + totalsHeight + footerHeight);
 
   const leftMargin = 14;
@@ -58,9 +59,7 @@ export function generateReceiptPdfBytes({
   let curY = pageHeight - 18;
 
   writeCentered(venueName.toUpperCase(), curY, 'F2', 12);
-  curY -= 13;
-  writeCentered('HOSPITALITY RECEIPT', curY, 'F2', 8);
-  curY -= 10;
+  curY -= 12;
   writeCentered('Asmara, Eritrea', curY, 'F1', 7.5);
   curY -= 11;
 
@@ -105,7 +104,7 @@ export function generateReceiptPdfBytes({
   drawDashedLine(curY);
   curY -= 12;
 
-  // Clean Total Due Box (Tax-inclusive)
+  // Clean Total Due Box
   stream += `0.75 w ${leftMargin} ${(curY - 3).toFixed(2)} ${usableWidth} 16 re S\n`;
   writeText('TOTAL DUE:', leftMargin + 4, curY, 'F2', 9.5);
   const totalStr = `${total.toFixed(2)} Nfk`;
@@ -266,24 +265,6 @@ export function downloadReceiptPdf(receiptData) {
 
   const destName = (receiptData.tableName || 'WalkIn').replace(/\s+/g, '_');
   const fileName = generateUniqueFileName(`Receipt_${destName}`);
-
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-export function downloadKitchenTicketPdf(ticketData) {
-  const bytes = generateKitchenTicketPdfBytes(ticketData);
-  const blob = new Blob([bytes], { type: 'application/pdf' });
-  const url = URL.createObjectURL(blob);
-
-  const stationName = (ticketData.stationName || 'Kitchen').replace(/\s+/g, '_');
-  const tableName = (ticketData.tableName || 'Table').replace(/\s+/g, '_');
-  const fileName = generateUniqueFileName(`KOT_${stationName}_${tableName}`);
 
   const link = document.createElement('a');
   link.href = url;

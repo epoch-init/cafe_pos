@@ -8,7 +8,6 @@ import toast from 'react-hot-toast';
 import api from '../lib/axios';
 import useAuthStore from '../store/authStore';
 import useVenueStore from '../store/venueStore';
-import { printReceipt, generateUniqueFileName } from '../lib/printUtils';
 
 export default function MySales() {
   const { t } = useTranslation();
@@ -19,8 +18,8 @@ export default function MySales() {
   const [selectedShiftId, setSelectedShiftId] = useState('');
   const [salesData, setSalesData] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [printingDirect, setPrintingDirect] = useState(false);
 
-  // Voiding is strictly disabled for waitstaff
   const canVoid = user?.role === 'superadmin' || user?.role === 'admin' || user?.role === 'manager' || user?.is_superuser;
 
   const [selectedOrderToVoid, setSelectedOrderToVoid] = useState(null);
@@ -63,25 +62,6 @@ export default function MySales() {
       });
       toast.success(res.data.message || `Order #${selectedOrderToVoid.id} marked as void.`);
 
-      setSalesData(prev => {
-        if (!prev) return prev;
-        const updatedOrders = prev.orders.map(o =>
-          o.id === selectedOrderToVoid.id
-            ? { ...o, is_void: true, void_reason: finalReason }
-            : o
-        );
-        return {
-          ...prev,
-          orders: updatedOrders,
-          summary: {
-            ...prev.summary,
-            total_sales: Math.max(0, (prev.summary.total_sales || 0) - (selectedOrderToVoid.is_paid ? selectedOrderToVoid.total : 0)),
-            void_count: (prev.summary.void_count || 0) + 1,
-            void_amount: (prev.summary.void_amount || 0) + selectedOrderToVoid.total
-          }
-        };
-      });
-
       setSelectedOrderToVoid(null);
       setCustomReason('');
       fetchMySales(selectedShiftId);
@@ -103,12 +83,22 @@ export default function MySales() {
   const orders = salesData?.orders || [];
   const currentShift = salesData?.shift;
 
-  const handlePrintCashOut = () => {
-    const printableElement = document.getElementById('cashout-printable-content');
-    if (printableElement && salesData) {
-      const shiftId = currentShift?.id || 'Active';
-      const fileName = generateUniqueFileName(`Server_CashOut_${user?.username || 'Staff'}_Shift_${shiftId}`);
-      printReceipt(fileName, printableElement.innerHTML);
+  // Directly prints the Server Cash-Out Slip to the thermal receipt printer
+  const handlePrintCashOutDirect = async () => {
+    if (!salesData) return;
+    setPrintingDirect(true);
+    try {
+      const res = await api.post('printers/print-cashout/', {
+        shift_id: currentShift?.id || 1,
+        shift_name: currentShift?.name || 'Active Shift',
+        summary,
+        items_sold: itemsSold
+      });
+      toast.success(res.data.message || 'Server cash-out slip printed!');
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to print cash-out slip.');
+    } finally {
+      setPrintingDirect(false);
     }
   };
 
@@ -126,7 +116,7 @@ export default function MySales() {
           </p>
         </div>
 
-        {/* Server Identity Badge & Shift Selector */}
+        {/* Shift Selector & Direct Print Button */}
         <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
           <div className="relative flex-1 sm:flex-initial">
             <select
@@ -149,11 +139,11 @@ export default function MySales() {
           </div>
 
           <button
-            onClick={handlePrintCashOut}
-            disabled={loading || !salesData}
-            className="flex items-center justify-center gap-2 bg-brand-orange hover:bg-brand-orange-hover text-white px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-md shadow-brand-orange/20 active:scale-95 transition-all disabled:opacity-50 print:hidden"
+            onClick={handlePrintCashOutDirect}
+            disabled={loading || printingDirect || !salesData}
+            className="flex items-center justify-center gap-2 bg-brand-orange hover:bg-brand-orange-hover text-white px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-md shadow-brand-orange/20 active:scale-95 transition-all disabled:opacity-50"
           >
-            <Printer size={16} /> {t('print_cashout_slip')}
+            <Printer size={16} /> {printingDirect ? 'Printing Slip...' : t('print_cashout_slip')}
           </button>
         </div>
       </header>
@@ -278,7 +268,6 @@ export default function MySales() {
                         {Number(order?.total || 0).toFixed(2)} Nfk
                       </span>
 
-                      {/* Void action visible strictly to managers/admins; removed for waitstaff */}
                       {canVoid && !order.is_void && (
                         <button
                           type="button"
@@ -400,51 +389,6 @@ export default function MySales() {
           </div>
         </div>
       )}
-
-      {/* Hidden container for Server Cash-out Print/PDF */}
-      <div id="cashout-printable-content" className="hidden">
-        {salesData && (
-          <div style={{ fontFamily: 'monospace', fontSize: '11px', width: '100%', maxWidth: '300px', margin: '0 auto', textAlign: 'center' }}>
-            <h2 style={{ fontSize: '16px', margin: '0 0 4px 0', fontWeight: 'bold' }}>{venueName.toUpperCase()}</h2>
-            <p style={{ margin: '0 0 4px 0', fontSize: '12px', fontWeight: 'bold' }}>SERVER CASH-OUT REPORT</p>
-            <p style={{ margin: '0 0 6px 0', fontSize: '10px' }}>Server: @{user?.username} ({user?.role?.toUpperCase()})</p>
-
-            <div style={{ borderTop: '1px dashed black', borderBottom: '1px dashed black', padding: '6px 0', margin: '8px 0', textAlign: 'left' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>Shift:</span>
-                <span>#{currentShift?.id} ({currentShift?.name})</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>Printed:</span>
-                <span>{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold', marginTop: '4px' }}>
-                <span>Total Orders:</span>
-                <span>{summary?.order_count || 0}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
-                <span>Total Revenue:</span>
-                <span>{Number(summary?.total_sales || 0).toFixed(2)} Nfk</span>
-              </div>
-            </div>
-
-            <div style={{ textAlign: 'left', marginTop: '8px' }}>
-              <p style={{ fontWeight: 'bold', textAlign: 'center', margin: '0 0 4px 0', textTransform: 'uppercase' }}>-- Items Sold --</p>
-              {itemsSold.map((item, idx) => (
-                <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', marginBottom: '2px' }}>
-                  <span>{item.quantity}x {item.name}</span>
-                  <span>{Number(item?.total_price || 0).toFixed(2)} Nfk</span>
-                </div>
-              ))}
-            </div>
-
-            <div style={{ borderTop: '1px dashed black', paddingTop: '6px', marginTop: '10px', fontSize: '10px' }}>
-              <p style={{ margin: '0 0 2px 0' }}>*** SERVER RECONCILIATION SLIP ***</p>
-              <p style={{ margin: '0' }}>Please hand this to the Cashier or Manager.</p>
-            </div>
-          </div>
-        )}
-      </div>
 
     </div>
   );

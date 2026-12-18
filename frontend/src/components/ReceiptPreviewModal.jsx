@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { Printer, X, Download, CheckCircle2, Zap } from 'lucide-react';
+import { Printer, X, Download, CheckCircle2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
 import useVenueStore from '../store/venueStore';
-import { printReceipt, generateUniqueFileName } from '../lib/printUtils';
 import { downloadReceiptPdf } from '../lib/pdfReceiptGenerator';
 import { generateCustomerReceiptHtml } from '../lib/receiptTemplate';
 
@@ -25,7 +24,7 @@ export default function ReceiptPreviewModal({
   const footerText = useVenueStore((state) => state.footerText) || '*** THANK YOU FOR VISITING ***';
   const printerTarget = useVenueStore((state) => state.printerTarget);
 
-  const [directPrinting, setDirectPrinting] = useState(false);
+  const [printing, setPrinting] = useState(false);
 
   if (!isOpen) return null;
 
@@ -47,19 +46,14 @@ export default function ReceiptPreviewModal({
     downloadReceiptPdf(receiptData);
   };
 
-  const handleBrowserPrint = () => {
-    const fileName = generateUniqueFileName(`Receipt_${tableName}`);
-    printReceipt(fileName, receiptHtml);
-  };
-
-  // Sends raw ESC/POS commands directly to the Nigachi NC-TP300 thermal printer
-  const handleDirectThermalPrint = async () => {
+  // Directly prints to the Nigachi NC-TP300 thermal printer
+  const handleDirectPrint = async () => {
     if (!printerTarget) {
-      toast.error('Direct thermal printer target is not configured in Settings.');
+      toast.error('Printer is not configured in Settings.');
       return;
     }
 
-    setDirectPrinting(true);
+    setPrinting(true);
     try {
       const res = await api.post('printers/print-receipt/', {
         tableName,
@@ -71,11 +65,21 @@ export default function ReceiptPreviewModal({
         paymentMethod,
         sale_id: saleId
       });
-      toast.success(res.data.message || 'Sent directly to Nigachi thermal printer!');
+      toast.success(res.data.message || 'Receipt sent directly to thermal printer!');
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Direct print failed. Check printer IP/connection.');
+      toast.error(err.response?.data?.error || 'Direct print failed. Check printer connection.');
     } finally {
-      setDirectPrinting(false);
+      setPrinting(false);
+    }
+  };
+
+  const handleConfirmAndPrint = async () => {
+    if (onConfirmCheckout) {
+      await onConfirmCheckout();
+    }
+    // Auto-trigger direct print if printer target is set
+    if (printerTarget) {
+      handleDirectPrint();
     }
   };
 
@@ -89,7 +93,7 @@ export default function ReceiptPreviewModal({
             <h2 className="text-lg sm:text-xl font-bold text-text-main flex items-center gap-2">
               <Printer size={20} className="text-brand-orange" /> Customer Receipt
             </h2>
-            <p className="text-xs text-text-muted mt-0.5">80mm Professional Thermal Receipt Preview</p>
+            <p className="text-xs text-text-muted mt-0.5">80mm Direct Thermal Printing Preview</p>
           </div>
           <button
             onClick={onClose}
@@ -109,47 +113,36 @@ export default function ReceiptPreviewModal({
         {/* Actions */}
         <div className="flex flex-col gap-2 pt-2 border-t border-border-light shrink-0">
 
-          {/* Direct Hardware Thermal Print Option */}
-          {printerTarget && (
-            <button
-              type="button"
-              onClick={handleDirectThermalPrint}
-              disabled={directPrinting}
-              className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all active:scale-95 disabled:opacity-50"
-              title={`Print raw ESC/POS directly to Nigachi NC-TP300 (${printerTarget})`}
-            >
-              <Zap size={14} className="fill-white" />
-              {directPrinting ? 'Sending to Printer...' : `Direct Thermal Print (${printerTarget})`}
-            </button>
-          )}
-
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={handleDownloadPdf}
-              className="py-2.5 px-3 bg-bg-main border border-border-light text-text-main rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-gray-100 dark:hover:bg-stone-800 active:scale-95 transition-all shadow-sm"
-              title="Download standalone 80mm PDF file"
+              onClick={handleDirectPrint}
+              disabled={printing}
+              className="py-3 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all disabled:opacity-50"
+              title="Print directly to Nigachi thermal printer"
             >
-              <Download size={14} className="text-brand-orange" /> Download PDF
+              <Printer size={15} />
+              {printing ? 'Printing...' : 'Print to Thermal'}
             </button>
+
             <button
               type="button"
-              onClick={handleBrowserPrint}
-              className="py-2.5 px-3 bg-bg-main border border-border-light text-text-main rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-gray-100 dark:hover:bg-stone-800 active:scale-95 transition-all shadow-sm"
-              title="Send to OS browser print dialog"
+              onClick={handleDownloadPdf}
+              className="py-3 px-3 bg-bg-main border border-border-light text-text-main rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-gray-100 dark:hover:bg-stone-800 active:scale-95 transition-all shadow-sm"
+              title="Save a standalone 80mm PDF file"
             >
-              <Printer size={14} /> Browser Print
+              <Download size={15} className="text-brand-orange" /> Download PDF
             </button>
           </div>
 
           {onConfirmCheckout ? (
             <button
               type="button"
-              onClick={onConfirmCheckout}
-              disabled={loading}
+              onClick={handleConfirmAndPrint}
+              disabled={loading || printing}
               className="w-full py-3.5 bg-brand-orange hover:bg-brand-orange-hover text-white rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-md shadow-brand-orange/30 active:scale-95 transition-all disabled:opacity-50"
             >
-              <CheckCircle2 size={18} /> {loading ? 'Finalizing...' : 'Confirm & Complete Sale'}
+              <CheckCircle2 size={18} /> {loading ? 'Finalizing...' : 'Confirm, Pay & Print'}
             </button>
           ) : (
             <button
@@ -157,7 +150,7 @@ export default function ReceiptPreviewModal({
               onClick={onClose}
               className="w-full py-2.5 bg-bg-main border border-border-light text-text-muted hover:text-text-main rounded-xl font-bold text-xs transition-colors"
             >
-              Close Receipt
+              Close
             </button>
           )}
         </div>

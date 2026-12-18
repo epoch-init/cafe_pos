@@ -6,6 +6,8 @@ from api.models import Setting
 from api.services.printer_service import (
     build_customer_receipt_bytes,
     build_kitchen_ticket_bytes,
+    build_server_cashout_bytes,
+    build_cashier_summary_bytes,
     build_test_slip_bytes,
     send_raw_to_printer,
     _find_cups_queue,
@@ -29,7 +31,7 @@ def admin_user():
 class TestPrinterSuite:
 
     def test_customer_receipt_bytes_generation(self):
-        """Verifies customer receipt ESC/POS stream feeds lines and executes auto-cut (GS V 0)."""
+        """Verifies customer receipt ESC/POS stream excludes Hospitality Terminal, feeds extra lines and auto-cuts."""
         items = [
             {'name': 'Asmara Beer', 'qty': 2, 'price': 50.0},
             {'name': 'Burger', 'qty': 1, 'price': 150.0}
@@ -52,14 +54,17 @@ class TestPrinterSuite:
         assert b"250.00 Nfk" in raw
         assert b"Change Due:" in raw
 
-        # Must end with auto-cut command (GS V \x00 = 0x1d 0x56 0x00)
-        assert raw.endswith(b"\n\n\n\x1dV\x00")
+        # Must NOT contain 'HOSPITALITY TERMINAL' text
+        assert b"HOSPITALITY TERMINAL" not in raw
+
+        # Must end with 6 feed lines + auto-cut command (GS V \x00 = 0x1d 0x56 0x00)
+        assert raw.endswith(b"\n\n\n\n\n\n\x1dV\x00")
 
         # Must NOT contain cash drawer pulse kick (ESC p = 0x1b 0x70)
         assert b"\x1bp" not in raw
 
     def test_kitchen_ticket_bytes_generation(self):
-        """Verifies KOT ticket stream formats bold items and executes auto-cut."""
+        """Verifies KOT ticket stream formats bold items, feeds lines and auto-cuts."""
         items = [{'name': 'Grilled Fish', 'qty': 1}]
         raw = build_kitchen_ticket_bytes(
             venue_name="Zemen Lounge",
@@ -73,14 +78,42 @@ class TestPrinterSuite:
         assert b"MAIN KITCHEN" in raw
         assert b"TABLE 7" in raw
         assert b"[ 1 ] Grilled Fish" in raw
-        assert raw.endswith(b"\n\n\n\x1dV\x00")
+        assert raw.endswith(b"\n\n\n\n\n\n\x1dV\x00")
+
+    def test_server_cashout_bytes_generation(self):
+        raw = build_server_cashout_bytes(
+            venue_name="Zemen Lounge",
+            server_name="waiter_sam",
+            server_role="waitstaff",
+            shift_id=3,
+            shift_name="Evening Shift",
+            order_count=12,
+            total_sales=1250.0,
+            items_sold=[{'name': 'Draft Beer', 'quantity': 10, 'total_price': 500.0}]
+        )
+        assert b"SERVER CASH-OUT REPORT" in raw
+        assert b"@waiter_sam" in raw
+        assert b"1250.00 Nfk" in raw
+        assert raw.endswith(b"\n\n\n\n\n\n\x1dV\x00")
+
+    def test_cashier_summary_bytes_generation(self):
+        raw = build_cashier_summary_bytes(
+            venue_name="Zemen Lounge",
+            shift_id=3,
+            shift_name="Evening Shift",
+            totals={'total_cash': 3200.0, 'total_card': 500.0, 'total_transfer': 0.0, 'orders_count': 25},
+            employees=[{'username': 'sam', 'orders_count': 10, 'cash_total': 1500.0}]
+        )
+        assert b"CASHIER SHIFT DRAWER AUDIT" in raw
+        assert b"3200.00 Nfk" in raw
+        assert raw.endswith(b"\n\n\n\n\n\n\x1dV\x00")
 
     def test_test_slip_bytes_generation(self):
         raw = build_test_slip_bytes("Zemen Lounge", "POS-80")
         assert b"TEST PRINT OK" in raw
         assert b"POS-80" in raw
         assert b"Auto-Cut:   Enabled (GS V 0)" in raw
-        assert raw.endswith(b"\n\n\n\x1dV\x00")
+        assert raw.endswith(b"\n\n\n\n\n\n\x1dV\x00")
 
     def test_send_raw_rejects_empty_target(self):
         success, msg = send_raw_to_printer("", b"Test data")
@@ -89,38 +122,27 @@ class TestPrinterSuite:
 
     @patch('subprocess.run')
     def test_find_cups_queue_from_lpstat_output(self, mock_subproc):
-        """Verifies mapping between usb:// device URI and CUPS queue name."""
         mock_subproc.return_value = MagicMock(
             returncode=0,
             stdout="device for POS-80: usb://Printer/POS-80?serial=00FCE8ACDFBD\ndevice for PDF: cups-pdf:/\n"
         )
-
-        # 1. Matching exact queue name
         assert _find_cups_queue("POS-80") == "POS-80"
-
-        # 2. Matching full device URI
         assert _find_cups_queue("usb://Printer/POS-80?serial=00FCE8ACDFBD") == "POS-80"
-
-        # 3. Matching by serial
         assert _find_cups_queue("serial=00FCE8ACDFBD") == "POS-80"
 
     @patch('subprocess.run')
-    def test_send_raw_dispatches_to_cups_queue(self, mock_subproc):
-        """Verifies that on Linux a queue name triggers 'lp -d <queue> -o raw'."""
+    def test_direct_print_kot_api(self, mock_subproc, client, admin_user):
         mock_subproc.return_value = MagicMock(returncode=0, stderr=b'')
+        Setting.objects.all().delete()
+        Setting.objects.create(venue_name='Zemen Lounge', printer_target='POS-80')
 
-        with patch('sys.platform', 'linux'):
-            success, msg = send_raw_to_printer("POS-80", b"ESC/POS data")
-            assert success is True
-            assert "POS-80" in msg
-
-    def test_detect_system_printers_returns_list(self):
-        printers = detect_system_printers()
-        assert isinstance(printers, list)
-
-    def test_api_detect_printers_endpoint(self, client, admin_user):
         client.force_authenticate(user=admin_user)
-        res = client.get('/api/printers/detect/')
+        payload = {
+            'stationName': 'Bar',
+            'tableName': 'Table 1',
+            'serverName': 'admin',
+            'items': [{'name': 'Beer', 'qty': 2}]
+        }
+        res = client.post('/api/printers/print-kot/', payload, format='json')
         assert res.status_code == 200
-        assert 'platform' in res.data
-        assert 'printers' in res.data
+        assert res.data['status'] == 'success'

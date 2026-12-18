@@ -1,6 +1,7 @@
 /**
  * Universal Template Generator:
  * All prices are tax-inclusive; tax line removed as requested.
+ * 'Hospitality Terminal' header removed as requested.
  * 1. Customer Receipts (Walk-in & Table Settlement): 72mm compact with left/right padding.
  * 2. Kitchen KOT Tickets: 72mm compact with bold prep items.
  * 3. Z-Reports & Product Audits: Full-page executive A4 layout with auditor void checklists.
@@ -40,12 +41,11 @@ export function generateCustomerReceiptHtml({
   }).join('');
 
   return `
-    <div style="width: 72mm; max-width: 72mm; margin: 0 auto; padding: 2mm 4mm 6mm 4mm; box-sizing: border-box; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; color: #000; font-size: 11px; line-height: 1.35;">
+    <div style="width: 72mm; max-width: 72mm; margin: 0 auto; padding: 2mm 4mm 10mm 4mm; box-sizing: border-box; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; color: #000; font-size: 11px; line-height: 1.35;">
       
-      <!-- Establishment Header -->
+      <!-- Establishment Header (Hospitality Terminal line removed) -->
       <div style="text-align: center; padding-bottom: 8px; border-bottom: 2px dashed #000;">
         <h1 style="font-size: 15px; font-weight: 900; margin: 0 0 2px 0; letter-spacing: 1.5px;">${venueName.toUpperCase()}</h1>
-        <p style="font-size: 9px; margin: 0; text-transform: uppercase; letter-spacing: 1px;">HOSPITALITY TERMINAL</p>
         <p style="font-size: 9px; margin: 2px 0 0 0; color: #333;">Asmara, Eritrea</p>
       </div>
 
@@ -88,7 +88,7 @@ export function generateCustomerReceiptHtml({
         ${itemsHtml || '<div style="text-align:center; padding: 4px;">No items</div>'}
       </div>
 
-      <!-- Financial Totals (Tax-inclusive, clean layout) -->
+      <!-- Financial Totals -->
       <div style="padding: 6px 1mm; font-size: 11px;">
         <div style="border: 1.5px solid #000; padding: 6px; margin: 4px 0; display: flex; justify-content: space-between; font-size: 13px; font-weight: 900;">
           <span>TOTAL DUE:</span>
@@ -109,8 +109,8 @@ export function generateCustomerReceiptHtml({
         ` : ''}
       </div>
 
-      <!-- Footer -->
-      <div style="text-align: center; border-top: 2px dashed #000; padding-top: 8px; margin-top: 6px; font-size: 10px;">
+      <!-- Footer & Safe Bottom Margin -->
+      <div style="text-align: center; border-top: 2px dashed #000; padding-top: 8px; margin-top: 6px; padding-bottom: 12mm; font-size: 10px;">
         <p style="margin: 0 0 3px 0; font-family: sans-serif;">${footerText}</p>
         <p style="font-weight: bold; margin: 0; font-size: 9px; letter-spacing: 1px;">*** THANK YOU & COME AGAIN ***</p>
       </div>
@@ -139,7 +139,7 @@ export function generateKitchenTicketHtml({
   `).join('');
 
   return `
-    <div style="width: 72mm; max-width: 72mm; margin: 0 auto; padding: 2mm 4mm 6mm 4mm; box-sizing: border-box; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; color: #000; line-height: 1.35;">
+    <div style="width: 72mm; max-width: 72mm; margin: 0 auto; padding: 2mm 4mm 10mm 4mm; box-sizing: border-box; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; color: #000; line-height: 1.35;">
       
       <!-- Station Header -->
       <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 6px;">
@@ -164,7 +164,7 @@ export function generateKitchenTicketHtml({
       </div>
 
       <!-- Ticket Bottom -->
-      <div style="text-align: center; border-top: 2px dashed #000; padding-top: 6px; margin-top: 6px; font-size: 9px; font-weight: bold;">
+      <div style="text-align: center; border-top: 2px dashed #000; padding-top: 6px; margin-top: 6px; padding-bottom: 10mm; font-size: 9px; font-weight: bold;">
         *** PREPARATION COPY ***
       </div>
 
@@ -294,122 +294,6 @@ export function generateZReportA4Html({
           <div style="color: #6b7280; margin-bottom: 26px;">Physical Paper Chits Verified:</div>
           <div style="border-top: 1px solid #9ca3af; width: 85%; padding-top: 4px; color: #6b7280;">Surrendered Chits Match Total Voids</div>
         </div>
-      </div>
-
-    </div>
-  `;
-}
-
-export function generateProductAuditA4Html({
-  venueName = 'Zemen Lounge',
-  reportData = null,
-  dateRange = {}
-}) {
-  if (!reportData) return '';
-  const now = new Date();
-  const prod = reportData.product || {};
-  const sum = reportData.summary || {};
-  const variants = reportData.variant_breakdown || [];
-  const sales = reportData.recent_sales || [];
-
-  return `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #111827; line-height: 1.5;">
-      
-      <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e5e7eb; padding-bottom: 16px; margin-bottom: 20px;">
-        <div>
-          <h1 style="font-size: 24px; font-weight: 900; margin: 0; color: #111827;">${(venueName || 'Zemen POS').toUpperCase()}</h1>
-          <p style="font-size: 12px; color: #6b7280; margin: 2px 0 0 0;">Product Inventory & Sales Audit Statement</p>
-        </div>
-        <div style="text-align: right;">
-          <div style="font-size: 16px; font-weight: 800; color: #f97316;">${prod.name || 'Product'} ${prod.name_ti ? `(${prod.name_ti})` : ''}</div>
-          <div style="font-size: 11px; color: #6b7280; margin-top: 2px;">Period: ${dateRange.start_date || '—'} → ${dateRange.end_date || '—'}</div>
-        </div>
-      </div>
-
-      <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px;">
-        <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px;">
-          <div style="font-size: 10px; color: #6b7280; font-weight: 700; text-transform: uppercase;">Inventory Remaining</div>
-          <div style="font-size: 18px; font-weight: 900; color: ${prod.is_low_stock ? '#ef4444' : '#10b981'}; margin-top: 4px;">
-            ${Number(sum.current_stock || 0).toFixed(2)} units
-          </div>
-          ${prod.is_low_stock ? '<span style="font-size: 9px; color: #ef4444; font-weight: bold;">⚠️ Low Stock Alert</span>' : ''}
-        </div>
-        <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px;">
-          <div style="font-size: 10px; color: #6b7280; font-weight: 700; text-transform: uppercase;">Quantity Sold</div>
-          <div style="font-size: 18px; font-weight: 900; color: #111827; margin-top: 4px;">${sum.total_quantity_sold || 0} portions</div>
-        </div>
-        <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px;">
-          <div style="font-size: 10px; color: #6b7280; font-weight: 700; text-transform: uppercase;">Gross Revenue</div>
-          <div style="font-size: 18px; font-weight: 900; color: #f97316; margin-top: 4px;">${Number(sum.total_revenue || 0).toFixed(2)} Nfk</div>
-        </div>
-        <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px;">
-          <div style="font-size: 10px; color: #6b7280; font-weight: 700; text-transform: uppercase;">Gross Profit</div>
-          <div style="font-size: 18px; font-weight: 900; color: #10b981; margin-top: 4px;">${Number(sum.total_profit || 0).toFixed(2)} Nfk</div>
-        </div>
-      </div>
-
-      ${variants.length > 0 ? `
-        <div style="margin-bottom: 24px;">
-          <h3 style="font-size: 13px; font-weight: 800; text-transform: uppercase; margin-bottom: 8px; color: #374151;">
-            Portions & Serving Sizes Performance
-          </h3>
-          <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-            <thead>
-              <tr style="background: #f3f4f6; border-top: 1px solid #d1d5db; border-bottom: 1px solid #d1d5db; text-align: left;">
-                <th style="padding: 8px 10px;">Portion Name</th>
-                <th style="padding: 8px 10px; text-align: right;">Unit Price</th>
-                <th style="padding: 8px 10px; text-align: right;">Qty Sold</th>
-                <th style="padding: 8px 10px; text-align: right;">Revenue</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${variants.map(v => `
-                <tr style="border-bottom: 1px solid #e5e7eb;">
-                  <td style="padding: 7px 10px; font-weight: 600;">${v.variant_name} ${v.variant_name_ti ? `(${v.variant_name_ti})` : ''}</td>
-                  <td style="padding: 7px 10px; text-align: right; color: #6b7280;">${Number(v.unit_price || 0).toFixed(2)} Nfk</td>
-                  <td style="padding: 7px 10px; text-align: right; font-weight: 700;">${v.quantity_sold || 0}</td>
-                  <td style="padding: 7px 10px; text-align: right; font-weight: 800; color: #f97316;">${Number(v.revenue || 0).toFixed(2)} Nfk</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        </div>
-      ` : ''}
-
-      <div style="margin-bottom: 30px;">
-        <h3 style="font-size: 13px; font-weight: 800; text-transform: uppercase; margin-bottom: 8px; color: #374151;">
-          Recent Order Transactions (${sales.length})
-        </h3>
-        <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-          <thead>
-            <tr style="background: #f3f4f6; border-top: 1px solid #d1d5db; border-bottom: 1px solid #d1d5db; text-align: left;">
-              <th style="padding: 8px 10px;">Order #</th>
-              <th style="padding: 8px 10px;">Date & Time</th>
-              <th style="padding: 8px 10px;">Server</th>
-              <th style="padding: 8px 10px;">Destination</th>
-              <th style="padding: 8px 10px;">Portion</th>
-              <th style="padding: 8px 10px; text-align: right;">Qty</th>
-              <th style="padding: 8px 10px; text-align: right;">Subtotal</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${sales.map(s => `
-              <tr style="border-bottom: 1px solid #e5e7eb;">
-                <td style="padding: 6px 10px; font-weight: 700;">#${s.sale_id}</td>
-                <td style="padding: 6px 10px; color: #6b7280;">${new Date(s.created_at).toLocaleString()}</td>
-                <td style="padding: 6px 10px;">@${s.server_username}</td>
-                <td style="padding: 6px 10px; font-weight: 600;">${s.destination}</td>
-                <td style="padding: 6px 10px;">${s.portion_name}</td>
-                <td style="padding: 6px 10px; text-align: right; font-weight: 700;">${s.qty}</td>
-                <td style="padding: 6px 10px; text-align: right; font-weight: 800; color: #f97316;">$${Number(s.subtotal || 0).toFixed(2)} Nfk</td>
-              </tr>
-            `).join('') || '<tr><td colspan="7" style="text-align: center; padding: 12px; color: #6b7280;">No transactions recorded.</td></tr>'}
-          </tbody>
-        </table>
-      </div>
-
-      <div style="text-align: center; border-top: 1px solid #e5e7eb; padding-top: 12px; font-size: 10px; color: #9ca3af;">
-        ${venueName} • Certified Management Audit Document • Generated ${now.toLocaleString()}
       </div>
 
     </div>

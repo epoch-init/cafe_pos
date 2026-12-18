@@ -8,8 +8,10 @@ Supports:
 5. TCP Network printing (socket://<ip>:<port> or <ip>:<port> or <ip>) on Ubuntu and Windows.
 
 Design constraints:
-- Feeds 3 lines past the printhead and triggers the auto-cutter blade (GS V 0).
+- Feeds 6 empty lines past the printhead so the cutter blade never cuts the footer text.
+- Triggers the auto-cutter blade (GS V 0).
 - NO cash drawer kick command is emitted.
+- NO 'Hospitality Terminal' header text.
 """
 
 import sys
@@ -42,8 +44,8 @@ CMD_TEXT_NORMAL = GS + b'!\x00'          # 1x normal font size
 CMD_TEXT_DOUBLE_HW = GS + b'!\x11'       # 2x height and 2x width
 CMD_TEXT_DOUBLE_H = GS + b'!\x01'        # 2x height
 
-# Auto-cutter: feed 3 lines past the blade offset, then trigger auto-cut (GS V 0)
-CMD_FEED_AND_CUT = b"\n\n\n" + GS + b"V\x00"
+# Auto-cutter: feed 6 blank lines to clear the blade offset, then trigger auto-cut (GS V 0)
+CMD_FEED_AND_CUT = b"\n\n\n\n\n\n" + GS + b"V\x00"
 
 def format_row(left_str: str, right_str: str, width: int = RECEIPT_WIDTH) -> str:
     """Formats a left-and-right justified row on the 80mm receipt."""
@@ -69,7 +71,7 @@ def build_customer_receipt_bytes(
 ) -> bytes:
     """
     Builds the binary ESC/POS stream for an itemized customer receipt.
-    Feeds past printhead and executes auto-cut.
+    Removes 'Hospitality Terminal' and adds safe bottom margin before cutting.
     """
     buf = bytearray()
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -84,7 +86,6 @@ def build_customer_receipt_bytes(
     buf.extend(f"{venue_name.upper()}\n".encode('latin-1', 'replace'))
     buf.extend(CMD_TEXT_NORMAL)
     buf.extend(CMD_BOLD_OFF)
-    buf.extend(b"HOSPITALITY TERMINAL\n")
     buf.extend(b"Asmara, Eritrea\n")
     buf.extend(b"------------------------------------------\n")
     buf.extend(b"*** CUSTOMER RECEIPT ***\n")
@@ -135,14 +136,14 @@ def build_customer_receipt_bytes(
         buf.extend(format_row("Change Due:", f"{float(change_due):.2f} Nfk").encode('latin-1', 'replace') + b"\n")
         buf.extend(CMD_BOLD_OFF)
 
-    # 7. Footer & Auto-cut
+    # 7. Footer & Safe Auto-Cut Spacing
     buf.extend(CMD_ALIGN_CENTER)
     buf.extend(b"------------------------------------------\n")
     if footer_text:
         buf.extend(f"{footer_text}\n".encode('latin-1', 'replace'))
     buf.extend(b"*** THANK YOU & COME AGAIN ***\n")
 
-    # Feed 3 lines past cutter blade and trigger auto-cut
+    # 6 lines of blank feed so the cutter never cuts across the text
     buf.extend(CMD_FEED_AND_CUT)
 
     return bytes(buf)
@@ -197,13 +198,131 @@ def build_kitchen_ticket_bytes(
     buf.extend(CMD_ALIGN_CENTER)
     buf.extend(b"*** PREPARATION COPY ***\n")
 
-    # Feed 3 lines past cutter blade and trigger auto-cut
+    buf.extend(CMD_FEED_AND_CUT)
+
+    return bytes(buf)
+
+def build_server_cashout_bytes(
+    venue_name: str,
+    server_name: str,
+    server_role: str,
+    shift_id: int,
+    shift_name: str,
+    order_count: int,
+    total_sales: float,
+    items_sold: list = None
+) -> bytes:
+    """
+    Builds the binary ESC/POS stream for a Server End-of-Shift Cash-Out Slip.
+    """
+    buf = bytearray()
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+
+    buf.extend(CMD_INIT)
+    buf.extend(CMD_ALIGN_CENTER)
+    buf.extend(CMD_BOLD_ON)
+    buf.extend(CMD_TEXT_DOUBLE_HW)
+    buf.extend(f"{venue_name.upper()}\n".encode('latin-1', 'replace'))
+    buf.extend(CMD_TEXT_NORMAL)
+    buf.extend(CMD_BOLD_OFF)
+    buf.extend(b"SERVER CASH-OUT REPORT\n")
+    buf.extend(b"------------------------------------------\n")
+
+    buf.extend(CMD_ALIGN_LEFT)
+    buf.extend(f"Server:     @{server_name} ({server_role.upper()})\n".encode('latin-1', 'replace'))
+    buf.extend(f"Shift:      #{shift_id} ({shift_name})\n".encode('latin-1', 'replace'))
+    buf.extend(f"Printed:    {now_str}\n".encode('latin-1', 'replace'))
+    buf.extend(b"------------------------------------------\n")
+
+    buf.extend(CMD_BOLD_ON)
+    buf.extend(format_row("TOTAL ORDERS:", str(order_count)).encode('latin-1', 'replace') + b"\n")
+    buf.extend(CMD_TEXT_DOUBLE_H)
+    buf.extend(format_row("TOTAL REVENUE:", f"{total_sales:.2f} Nfk").encode('latin-1', 'replace') + b"\n")
+    buf.extend(CMD_TEXT_NORMAL)
+    buf.extend(CMD_BOLD_OFF)
+    buf.extend(b"==========================================\n")
+
+    if items_sold:
+        buf.extend(CMD_ALIGN_CENTER)
+        buf.extend(b"-- ITEMS SOLD --\n")
+        buf.extend(CMD_ALIGN_LEFT)
+        for it in items_sold:
+            qty = it.get('quantity', it.get('qty', 1))
+            name = it.get('name', 'Item')
+            price = float(it.get('total_price', it.get('subtotal', 0)))
+            buf.extend(format_row(f"{qty:g}x {name}", f"{price:.2f} Nfk").encode('latin-1', 'replace') + b"\n")
+        buf.extend(b"------------------------------------------\n")
+
+    buf.extend(CMD_ALIGN_CENTER)
+    buf.extend(b"*** SERVER RECONCILIATION SLIP ***\n")
+    buf.extend(b"Please hand to Cashier or Manager\n")
+    buf.extend(CMD_FEED_AND_CUT)
+
+    return bytes(buf)
+
+def build_cashier_summary_bytes(
+    venue_name: str,
+    shift_id: int,
+    shift_name: str,
+    totals: dict,
+    employees: list = None
+) -> bytes:
+    """
+    Builds the binary ESC/POS stream for a Cashier Shift Drawer Audit Sheet.
+    """
+    buf = bytearray()
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+
+    buf.extend(CMD_INIT)
+    buf.extend(CMD_ALIGN_CENTER)
+    buf.extend(CMD_BOLD_ON)
+    buf.extend(CMD_TEXT_DOUBLE_HW)
+    buf.extend(f"{venue_name.upper()}\n".encode('latin-1', 'replace'))
+    buf.extend(CMD_TEXT_NORMAL)
+    buf.extend(CMD_BOLD_OFF)
+    buf.extend(b"CASHIER SHIFT DRAWER AUDIT\n")
+    buf.extend(b"------------------------------------------\n")
+
+    buf.extend(CMD_ALIGN_LEFT)
+    buf.extend(f"Shift:      #{shift_id} ({shift_name})\n".encode('latin-1', 'replace'))
+    buf.extend(f"Printed:    {now_str}\n".encode('latin-1', 'replace'))
+    buf.extend(b"==========================================\n")
+
+    total_cash = float(totals.get('total_cash', 0))
+    total_card = float(totals.get('total_card', 0))
+    total_trans = float(totals.get('total_transfer', 0))
+    order_count = totals.get('orders_count', 0)
+
+    buf.extend(CMD_BOLD_ON)
+    buf.extend(CMD_TEXT_DOUBLE_H)
+    buf.extend(format_row("TOTAL CASH:", f"{total_cash:.2f} Nfk").encode('latin-1', 'replace') + b"\n")
+    buf.extend(CMD_TEXT_NORMAL)
+    buf.extend(CMD_BOLD_OFF)
+    buf.extend(b"------------------------------------------\n")
+    buf.extend(format_row("Card Payments:", f"{total_card:.2f} Nfk").encode('latin-1', 'replace') + b"\n")
+    buf.extend(format_row("Mobile Transfer:", f"{total_trans:.2f} Nfk").encode('latin-1', 'replace') + b"\n")
+    buf.extend(format_row("Total Orders:", str(order_count)).encode('latin-1', 'replace') + b"\n")
+    buf.extend(b"==========================================\n")
+
+    if employees:
+        buf.extend(CMD_ALIGN_CENTER)
+        buf.extend(b"-- STAFF CASH BREAKDOWN --\n")
+        buf.extend(CMD_ALIGN_LEFT)
+        for emp in employees:
+            uname = emp.get('username', 'staff')
+            orders = emp.get('orders_count', 0)
+            cash = float(emp.get('cash_total', 0))
+            buf.extend(format_row(f"@{uname} ({orders} ord)", f"{cash:.2f} Nfk").encode('latin-1', 'replace') + b"\n")
+        buf.extend(b"------------------------------------------\n")
+
+    buf.extend(CMD_ALIGN_CENTER)
+    buf.extend(b"*** VERIFIED CASH DRAWER BALANCE ***\n")
     buf.extend(CMD_FEED_AND_CUT)
 
     return bytes(buf)
 
 def build_test_slip_bytes(venue_name: str, target: str) -> bytes:
-    """Builds a diagnostic test slip with auto-cut test."""
+    """Builds a diagnostic test slip with safe auto-cut."""
     buf = bytearray()
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
@@ -228,7 +347,6 @@ def build_test_slip_bytes(venue_name: str, target: str) -> bytes:
     buf.extend(CMD_ALIGN_CENTER)
     buf.extend(b"*** ZEMEN POS HARDWARE LINK OK ***\n")
 
-    # Feed 3 lines past cutter blade and trigger auto-cut
     buf.extend(CMD_FEED_AND_CUT)
 
     return bytes(buf)
@@ -272,7 +390,6 @@ def _find_cups_queue(target_or_uri: str) -> str | None:
         if res.returncode == 0:
             lines = res.stdout.splitlines()
 
-            # 1. Exact queue name match
             for line in lines:
                 m = re.search(r'device\s+for\s+([^:]+):\s*(.+)', line)
                 if m:
@@ -281,7 +398,6 @@ def _find_cups_queue(target_or_uri: str) -> str | None:
                     if q_name.lower() == target_or_uri.lower():
                         return q_name
 
-            # 2. Match URI or serial number
             for line in lines:
                 m = re.search(r'device\s+for\s+([^:]+):\s*(.+)', line)
                 if m:
@@ -371,7 +487,6 @@ def _send_linux_device(device_path: str, data: bytes) -> tuple[bool, str]:
 def _send_windows_spooler(printer_name: str, data: bytes) -> tuple[bool, str]:
     """
     Sends raw bytes to the Windows Print Spooler using standard library ctypes (winspool.drv).
-    Requires zero external pip packages and compiles cleanly into standalone Nuitka executables.
     """
     try:
         import ctypes
@@ -410,8 +525,7 @@ def _send_windows_spooler(printer_name: str, data: bytes) -> tuple[bool, str]:
 
 def detect_system_printers() -> list[dict]:
     """
-    Discovers available local printers on Ubuntu (CUPS queues, discovery URIs, /dev/usb/lp*)
-    and Windows (Spooler print queues).
+    Discovers available local printers on Ubuntu and Windows.
     """
     results = []
 
@@ -543,18 +657,15 @@ def send_raw_to_printer(target: str, data: bytes) -> tuple[bool, str]:
 
     # 2. Linux / Ubuntu Dispatch Logic
     if sys.platform.startswith("linux") or sys.platform == "darwin":
-        # A. Direct device node: e.g. /dev/usb/lp0
         if clean_target.startswith("/dev/"):
             return _send_linux_device(clean_target, data)
 
-        # B. Check if target matches or maps to a CUPS printer queue
         mapped_queue = _find_cups_queue(clean_target)
         if mapped_queue:
             success, msg = _send_linux_cups_queue(mapped_queue, data)
             if success:
                 return True, msg
 
-        # C. If target is a CUPS URI (e.g. usb://Printer/POS-80?serial=...)
         if clean_target.startswith("usb://"):
             b_success, b_msg = _send_cups_backend_usb(clean_target, data)
             if b_success:
@@ -573,7 +684,6 @@ def send_raw_to_printer(target: str, data: bytes) -> tuple[bool, str]:
             except Exception:
                 pass
 
-        # D. Try printing as direct queue name
         return _send_linux_cups_queue(clean_target, data)
 
     # 3. Windows Operating System Queue Name

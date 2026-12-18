@@ -34,6 +34,9 @@ urlpatterns = [
     path('printers/detect/', views.PrinterDetectView.as_view(), name='printer-detect'),
     path('printers/test-print/', views.PrinterTestPrintView.as_view(), name='printer-test-print'),
     path('printers/print-receipt/', views.DirectReceiptPrintView.as_view(), name='printer-print-receipt'),
+    path('printers/print-kot/', views.DirectKotPrintView.as_view(), name='printer-print-kot'),
+    path('printers/print-cashout/', views.DirectCashoutPrintView.as_view(), name='printer-print-cashout'),
+    path('printers/print-cashier-summary/', views.DirectCashierSummaryPrintView.as_view(), name='printer-print-cashier-summary'),
 
     # Auth endpoints
     path('auth/login/', views.CustomTokenObtainPairView.as_view(), name='token_obtain_pair'),

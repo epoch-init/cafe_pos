@@ -7,7 +7,6 @@ import {
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
 import useVenueStore from '../store/venueStore';
-import { printReceipt, generateUniqueFileName } from '../lib/printUtils';
 
 export default function CashierSummary() {
   const { t } = useTranslation();
@@ -17,6 +16,7 @@ export default function CashierSummary() {
   const [selectedShiftId, setSelectedShiftId] = useState('');
   const [cashierData, setCashierData] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [printingDirect, setPrintingDirect] = useState(false);
 
   // Selected waitstaff for the drilldown modal
   const [selectedStaffForOrders, setSelectedStaffForOrders] = useState(null);
@@ -52,11 +52,22 @@ export default function CashierSummary() {
   const employees = cashierData?.employees || [];
   const currentShift = cashierData?.shift;
 
-  const handlePrintSlip = () => {
-    const el = document.getElementById('cashier-slip-printable');
-    if (el && cashierData) {
-      const fileName = generateUniqueFileName(`Cashier_Shift_${currentShift?.id || 'Summary'}`);
-      printReceipt(fileName, el.innerHTML);
+  // Directly prints the Cashier Shift Drawer Audit Slip to the thermal printer
+  const handlePrintSlipDirect = async () => {
+    if (!cashierData) return;
+    setPrintingDirect(true);
+    try {
+      const res = await api.post('printers/print-cashier-summary/', {
+        shift_id: currentShift?.id || 1,
+        shift_name: currentShift?.name || 'Active Shift',
+        totals,
+        employees
+      });
+      toast.success(res.data.message || 'Cashier shift audit slip printed!');
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to print cashier slip.');
+    } finally {
+      setPrintingDirect(false);
     }
   };
 
@@ -75,7 +86,7 @@ export default function CashierSummary() {
           </p>
         </div>
 
-        {/* Shift Dropdown & Print Button */}
+        {/* Shift Dropdown & Direct Print Button */}
         <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
           <div className="relative flex-1 sm:flex-initial min-w-[260px]">
             <select
@@ -98,11 +109,11 @@ export default function CashierSummary() {
           </div>
 
           <button
-            onClick={handlePrintSlip}
-            disabled={loading || !cashierData}
+            onClick={handlePrintSlipDirect}
+            disabled={loading || printingDirect || !cashierData}
             className="flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-3 rounded-2xl font-bold text-sm shadow-md shadow-emerald-600/20 active:scale-95 transition-all disabled:opacity-50"
           >
-            <Printer size={18} /> Print Cash Sheet
+            <Printer size={18} /> {printingDirect ? 'Printing...' : 'Print Cash Sheet'}
           </button>
         </div>
       </header>
@@ -218,7 +229,6 @@ export default function CashierSummary() {
         <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-surface p-6 sm:p-8 rounded-[2.5rem] w-full max-w-xl shadow-2xl border border-border-light scale-in-center flex flex-col max-h-[90dvh]">
 
-            {/* Modal Header */}
             <div className="flex justify-between items-center pb-4 border-b border-border-light shrink-0">
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 rounded-2xl bg-brand-orange-light text-brand-orange font-bold text-lg flex items-center justify-center uppercase shrink-0">
@@ -242,14 +252,13 @@ export default function CashierSummary() {
               </button>
             </div>
 
-            {/* Orders List */}
             <div className="flex-1 overflow-y-auto py-3 space-y-3">
               {(selectedStaffForOrders.orders || []).map(order => (
                 <div
                   key={order.id}
                   className={`p-4 rounded-2xl border ${order.is_void
-                      ? 'bg-rose-50/50 dark:bg-rose-950/20 border-rose-300 dark:border-rose-900 opacity-75'
-                      : 'bg-bg-main border-border-light'
+                    ? 'bg-rose-50/50 dark:bg-rose-950/20 border-rose-300 dark:border-rose-900 opacity-75'
+                    : 'bg-bg-main border-border-light'
                     }`}
                 >
                   <div className="flex justify-between items-start mb-1.5">
@@ -288,7 +297,6 @@ export default function CashierSummary() {
                     </div>
                   )}
 
-                  {/* Itemized lines */}
                   <div className="flex flex-wrap gap-1.5 pt-1 border-t border-border-light/60">
                     {order.items?.map((it, idx) => (
                       <span key={idx} className="text-[11px] px-2 py-0.5 rounded-md bg-surface text-text-main border border-border-light">
@@ -319,51 +327,6 @@ export default function CashierSummary() {
           </div>
         </div>
       )}
-
-      {/* 80MM THERMAL CASHIER SHIFT AUDIT SLIP */}
-      <div id="cashier-slip-printable" className="hidden">
-        {cashierData && (
-          <div style={{ fontFamily: 'monospace', fontSize: '11px', width: '100%', maxWidth: '300px', margin: '0 auto', textAlign: 'center' }}>
-            <h2 style={{ fontSize: '16px', margin: '0 0 4px 0', fontWeight: 'bold' }}>{venueName.toUpperCase()}</h2>
-            <p style={{ margin: '0 0 4px 0', fontSize: '12px', fontWeight: 'bold' }}>CASHIER SHIFT DRAWER AUDIT</p>
-            <p style={{ margin: '0 0 6px 0', fontSize: '10px' }}>Shift: #{currentShift?.id} ({currentShift?.name})</p>
-
-            <div style={{ borderTop: '2px solid black', borderBottom: '2px solid black', padding: '8px 0', margin: '8px 0', textAlign: 'left' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', fontWeight: 'bold' }}>
-                <span>TOTAL CASH IN DRAWER:</span>
-                <span>${totals.total_cash.toFixed(2)} Nfk</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px', fontSize: '10px' }}>
-                <span>Card Payments:</span>
-                <span>${totals.total_card.toFixed(2)} Nfk</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px' }}>
-                <span>Mobile Transfer:</span>
-                <span>${totals.total_transfer.toFixed(2)} Nfk</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px' }}>
-                <span>Total Orders:</span>
-                <span>{totals.orders_count}</span>
-              </div>
-            </div>
-
-            <div style={{ textAlign: 'left', marginTop: '8px' }}>
-              <p style={{ fontWeight: 'bold', textAlign: 'center', margin: '0 0 6px 0', textTransform: 'uppercase' }}>-- Staff Cash Breakdown --</p>
-              {employees.map((emp, idx) => (
-                <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', marginBottom: '4px', borderBottom: '1px dashed #ccc', paddingBottom: '3px' }}>
-                  <span>@{emp.username} ({emp.orders_count} ord)</span>
-                  <span style={{ fontWeight: 'bold' }}>${emp.cash_total.toFixed(2)} Nfk</span>
-                </div>
-              ))}
-            </div>
-
-            <div style={{ borderTop: '1px dashed black', paddingTop: '8px', marginTop: '12px', fontSize: '10px' }}>
-              <p style={{ margin: '0 0 2px 0' }}>*** VERIFIED CASH DRAWER BALANCE ***</p>
-              <p style={{ margin: '0' }}>Printed: {new Date().toLocaleString()}</p>
-            </div>
-          </div>
-        )}
-      </div>
 
     </div>
   );
