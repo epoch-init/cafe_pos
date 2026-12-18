@@ -8,8 +8,7 @@ Supports:
 5. TCP Network printing (socket://<ip>:<port> or <ip>:<port> or <ip>) on Ubuntu and Windows.
 
 Design constraints:
-- Feeds 5 empty lines at the end of the slip to clear the manual tear bar.
-- NO auto-cut command is emitted.
+- Feeds 3 lines past the printhead and triggers the auto-cutter blade (GS V 0).
 - NO cash drawer kick command is emitted.
 """
 
@@ -43,6 +42,9 @@ CMD_TEXT_NORMAL = GS + b'!\x00'          # 1x normal font size
 CMD_TEXT_DOUBLE_HW = GS + b'!\x11'       # 2x height and 2x width
 CMD_TEXT_DOUBLE_H = GS + b'!\x01'        # 2x height
 
+# Auto-cutter: feed 3 lines past the blade offset, then trigger auto-cut (GS V 0)
+CMD_FEED_AND_CUT = b"\n\n\n" + GS + b"V\x00"
+
 def format_row(left_str: str, right_str: str, width: int = RECEIPT_WIDTH) -> str:
     """Formats a left-and-right justified row on the 80mm receipt."""
     left = str(left_str)
@@ -67,7 +69,7 @@ def build_customer_receipt_bytes(
 ) -> bytes:
     """
     Builds the binary ESC/POS stream for an itemized customer receipt.
-    Ends with 5 line feeds for manual tear-off.
+    Feeds past printhead and executes auto-cut.
     """
     buf = bytearray()
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -133,15 +135,15 @@ def build_customer_receipt_bytes(
         buf.extend(format_row("Change Due:", f"{float(change_due):.2f} Nfk").encode('latin-1', 'replace') + b"\n")
         buf.extend(CMD_BOLD_OFF)
 
-    # 7. Footer & Tear-off Spacing
+    # 7. Footer & Auto-cut
     buf.extend(CMD_ALIGN_CENTER)
     buf.extend(b"------------------------------------------\n")
     if footer_text:
         buf.extend(f"{footer_text}\n".encode('latin-1', 'replace'))
     buf.extend(b"*** THANK YOU & COME AGAIN ***\n")
 
-    # 5 blank line feeds to advance paper past the manual tear bar
-    buf.extend(b"\n\n\n\n\n")
+    # Feed 3 lines past cutter blade and trigger auto-cut
+    buf.extend(CMD_FEED_AND_CUT)
 
     return bytes(buf)
 
@@ -155,7 +157,7 @@ def build_kitchen_ticket_bytes(
 ) -> bytes:
     """
     Builds the binary ESC/POS stream for a Kitchen Order Ticket (KOT).
-    Ends with 5 line feeds for manual tear-off.
+    Feeds past printhead and executes auto-cut.
     """
     buf = bytearray()
     time_str = datetime.now().strftime("%H:%M:%S")
@@ -194,12 +196,14 @@ def build_kitchen_ticket_bytes(
     buf.extend(b"------------------------------------------\n")
     buf.extend(CMD_ALIGN_CENTER)
     buf.extend(b"*** PREPARATION COPY ***\n")
-    buf.extend(b"\n\n\n\n\n")
+
+    # Feed 3 lines past cutter blade and trigger auto-cut
+    buf.extend(CMD_FEED_AND_CUT)
 
     return bytes(buf)
 
 def build_test_slip_bytes(venue_name: str, target: str) -> bytes:
-    """Builds a diagnostic test slip."""
+    """Builds a diagnostic test slip with auto-cut test."""
     buf = bytearray()
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
@@ -218,12 +222,14 @@ def build_test_slip_bytes(venue_name: str, target: str) -> bytes:
     buf.extend(f"Target:     {target}\n".encode('latin-1', 'replace'))
     buf.extend(f"Platform:   {sys.platform}\n".encode('latin-1', 'replace'))
     buf.extend(b"Column:     42 Columns (80mm Paper Roll)\n")
-    buf.extend(b"Tear-off:   Manual (5 Feed Lines)\n")
+    buf.extend(b"Auto-Cut:   Enabled (GS V 0)\n")
     buf.extend(b"Drawer:     Manual (No Kick Command)\n")
     buf.extend(b"------------------------------------------\n")
     buf.extend(CMD_ALIGN_CENTER)
     buf.extend(b"*** ZEMEN POS HARDWARE LINK OK ***\n")
-    buf.extend(b"\n\n\n\n\n")
+
+    # Feed 3 lines past cutter blade and trigger auto-cut
+    buf.extend(CMD_FEED_AND_CUT)
 
     return bytes(buf)
 
@@ -242,7 +248,6 @@ def _is_network_target(target: str) -> bool:
         parts = clean.split(":")
         if parts[-1].isdigit():
             return True
-    # Pure IPv4 check
     if clean.count(".") == 3 and all(p.isdigit() for p in clean.split(".")):
         return True
     return False
@@ -294,7 +299,6 @@ def _find_cups_queue(target_or_uri: str) -> str | None:
 
 def _send_linux_cups_queue(queue_name: str, data: bytes) -> tuple[bool, str]:
     """Sends raw bytes to a CUPS printer queue using 'lp -d <queue> -o raw' or 'lpr'."""
-    # 1. Try 'lp' with raw option
     try:
         proc = subprocess.run(
             ["lp", "-d", queue_name, "-o", "raw"],
@@ -310,7 +314,6 @@ def _send_linux_cups_queue(queue_name: str, data: bytes) -> tuple[bool, str]:
     except Exception as e:
         err_msg = str(e)
 
-    # 2. Try 'lpr' with literal option (-l)
     try:
         proc = subprocess.run(
             ["lpr", "-P", queue_name, "-l"],
@@ -412,9 +415,7 @@ def detect_system_printers() -> list[dict]:
     """
     results = []
 
-    # 1. Linux / Ubuntu Discovery
     if sys.platform.startswith("linux") or sys.platform == "darwin":
-        # A. Query active CUPS queues from 'lpstat -v'
         try:
             res = subprocess.run(["lpstat", "-v"], capture_output=True, text=True, timeout=3)
             if res.returncode == 0:
@@ -432,7 +433,6 @@ def detect_system_printers() -> list[dict]:
         except Exception:
             pass
 
-        # B. Query hardware USB discovery from 'lpinfo -v'
         try:
             res = subprocess.run(["lpinfo", "-v"], capture_output=True, text=True, timeout=3)
             if res.returncode == 0:
@@ -440,7 +440,6 @@ def detect_system_printers() -> list[dict]:
                     parts = line.strip().split(None, 1)
                     if len(parts) == 2 and parts[0] == "direct" and parts[1].startswith("usb://"):
                         uri = parts[1].strip()
-                        # Avoid duplicates if already mapped to a queue
                         if not any(r.get("uri") == uri for r in results):
                             short = uri.split("://")[-1].split("?")[0]
                             results.append({
@@ -452,7 +451,6 @@ def detect_system_printers() -> list[dict]:
         except Exception:
             pass
 
-        # C. Direct device nodes
         for node in glob.glob("/dev/usb/lp*"):
             if not any(r.get("target") == node for r in results):
                 results.append({
@@ -462,7 +460,6 @@ def detect_system_printers() -> list[dict]:
                     "type": "device_node"
                 })
 
-    # 2. Windows Discovery via Spooler API
     elif sys.platform == "win32":
         try:
             import ctypes
@@ -559,12 +556,10 @@ def send_raw_to_printer(target: str, data: bytes) -> tuple[bool, str]:
 
         # C. If target is a CUPS URI (e.g. usb://Printer/POS-80?serial=...)
         if clean_target.startswith("usb://"):
-            # Try CUPS backend binary directly
             b_success, b_msg = _send_cups_backend_usb(clean_target, data)
             if b_success:
                 return True, b_msg
 
-            # If that failed, attempt to auto-create a raw queue and print to it
             raw_queue_name = "Zemen_POS80"
             try:
                 subprocess.run(

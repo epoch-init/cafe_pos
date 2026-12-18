@@ -29,7 +29,7 @@ def admin_user():
 class TestPrinterSuite:
 
     def test_customer_receipt_bytes_generation(self):
-        """Verifies customer receipt ESC/POS stream ends with 5 feed lines and no auto-cut/kick."""
+        """Verifies customer receipt ESC/POS stream feeds lines and executes auto-cut (GS V 0)."""
         items = [
             {'name': 'Asmara Beer', 'qty': 2, 'price': 50.0},
             {'name': 'Burger', 'qty': 1, 'price': 150.0}
@@ -52,17 +52,14 @@ class TestPrinterSuite:
         assert b"250.00 Nfk" in raw
         assert b"Change Due:" in raw
 
-        # Must end with 5 feed lines for manual tear-off
-        assert raw.endswith(b"\n\n\n\n\n")
-
-        # Must NOT contain auto-cut command (GS V = 0x1d 0x56)
-        assert b"\x1dV" not in raw
+        # Must end with auto-cut command (GS V \x00 = 0x1d 0x56 0x00)
+        assert raw.endswith(b"\n\n\n\x1dV\x00")
 
         # Must NOT contain cash drawer pulse kick (ESC p = 0x1b 0x70)
         assert b"\x1bp" not in raw
 
     def test_kitchen_ticket_bytes_generation(self):
-        """Verifies KOT ticket stream formats bold items and ends with 5 feed lines."""
+        """Verifies KOT ticket stream formats bold items and executes auto-cut."""
         items = [{'name': 'Grilled Fish', 'qty': 1}]
         raw = build_kitchen_ticket_bytes(
             venue_name="Zemen Lounge",
@@ -76,14 +73,14 @@ class TestPrinterSuite:
         assert b"MAIN KITCHEN" in raw
         assert b"TABLE 7" in raw
         assert b"[ 1 ] Grilled Fish" in raw
-        assert raw.endswith(b"\n\n\n\n\n")
-        assert b"\x1dV" not in raw
+        assert raw.endswith(b"\n\n\n\x1dV\x00")
 
     def test_test_slip_bytes_generation(self):
         raw = build_test_slip_bytes("Zemen Lounge", "POS-80")
         assert b"TEST PRINT OK" in raw
         assert b"POS-80" in raw
-        assert raw.endswith(b"\n\n\n\n\n")
+        assert b"Auto-Cut:   Enabled (GS V 0)" in raw
+        assert raw.endswith(b"\n\n\n\x1dV\x00")
 
     def test_send_raw_rejects_empty_target(self):
         success, msg = send_raw_to_printer("", b"Test data")
