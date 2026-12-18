@@ -3,7 +3,7 @@
  * All prices are tax-inclusive; tax line removed as requested.
  * 'Hospitality Terminal' header removed as requested.
  * 1. Customer Receipts (Walk-in & Table Settlement): 72mm compact with left/right padding and safe margin.
- * 2. Kitchen KOT Tickets: 72mm compact with bold prep items.
+ * 2. Kitchen KOT Tickets: 72mm compact with prominent ORDER #, variants, prices, and round total.
  * 3. Z-Reports & Product Audits: Full-page executive A4 layout with auditor void checklists.
  */
 
@@ -27,10 +27,16 @@ export function generateCustomerReceiptHtml({
     const qty = parseFloat(item.qty || 1);
     const price = parseFloat(item.price || item.unit_price || 0);
     const lineTotal = (qty * price).toFixed(2);
+    const variant = item.variant_name || item.variant || item.portion_name;
+    let displayName = item.receipt_name || item.name || item.product_name || "Item";
+    if (variant && !displayName.includes(`(${variant})`)) {
+      displayName = `${displayName} (${variant})`;
+    }
+
     return `
       <div style="margin-bottom: 5px; padding: 0 1mm;">
         <div style="display: flex; justify-content: space-between; font-weight: bold; font-size: 11px;">
-          <span>${qty}x ${item.receipt_name || item.name}</span>
+          <span>${qty}x ${displayName}</span>
           <span style="font-family: monospace;">${lineTotal} Nfk</span>
         </div>
         <div style="font-size: 9px; color: #444; padding-left: 10px;">
@@ -43,7 +49,7 @@ export function generateCustomerReceiptHtml({
   return `
     <div style="width: 72mm; max-width: 72mm; margin: 0 auto; padding: 2mm 4mm 10mm 4mm; box-sizing: border-box; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; color: #000; font-size: 11px; line-height: 1.35;">
       
-      <!-- Establishment Header (Hospitality Terminal line removed) -->
+      <!-- Establishment Header -->
       <div style="text-align: center; padding-bottom: 8px; border-bottom: 2px dashed #000;">
         <h1 style="font-size: 15px; font-weight: 900; margin: 0 0 2px 0; letter-spacing: 1.5px;">${venueName.toUpperCase()}</h1>
         <p style="font-size: 9px; margin: 2px 0 0 0; color: #333;">Asmara, Eritrea</p>
@@ -67,7 +73,7 @@ export function generateCustomerReceiptHtml({
         </div>
         ${orderNumber ? `
           <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
-            <span>Order #:</span><span>#${orderNumber}</span>
+            <span>Order #:</span><span style="font-weight: bold;">#${orderNumber}</span>
           </div>
         ` : ''}
         ${paymentMethod ? `
@@ -125,18 +131,45 @@ export function generateKitchenTicketHtml({
   tableName = 'Table',
   serverName = 'Staff',
   orderId = null,
-  items = []
+  items = [],
+  printPrices = true
 }) {
   const now = new Date();
   const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-  const itemsHtml = items.map(item => `
-    <div style="padding: 6px 1mm; border-bottom: 1px dashed #000; display: flex; justify-content: space-between; align-items: center;">
-      <span style="font-size: 14px; font-weight: 900; letter-spacing: 0.5px;">
-        [ ${item.qty} ] ${item.name || item.product_name}
-      </span>
-    </div>
-  `).join('');
+  let roundTotal = 0.0;
+  const itemsHtml = items.map(item => {
+    const qty = parseFloat(item.qty || 1);
+    const price = parseFloat(item.price || item.unit_price || 0);
+    const lineTotal = qty * price;
+    roundTotal += lineTotal;
+
+    const variant = item.variant_name || item.variant || item.portion_name;
+    let displayName = item.receipt_name || item.name || item.product_name || "Item";
+    if (variant && !displayName.includes(`(${variant})`)) {
+      displayName = `${displayName} (${variant})`;
+    }
+
+    return `
+      <div style="padding: 6px 1mm; border-bottom: 1px dashed #000;">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <span style="font-size: 14px; font-weight: 900; letter-spacing: 0.5px;">
+            [ ${qty} ] ${displayName}
+          </span>
+          ${printPrices && price > 0 ? `
+            <span style="font-size: 13px; font-weight: 900; font-family: monospace;">
+              ${lineTotal.toFixed(2)} Nfk
+            </span>
+          ` : ''}
+        </div>
+        ${printPrices && price > 0 ? `
+          <div style="font-size: 9px; color: #333; padding-left: 14px; margin-top: 2px;">
+            @ ${price.toFixed(2)} Nfk each
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }).join('');
 
   return `
     <div style="width: 72mm; max-width: 72mm; margin: 0 auto; padding: 2mm 4mm 10mm 4mm; box-sizing: border-box; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; color: #000; line-height: 1.35;">
@@ -147,21 +180,31 @@ export function generateKitchenTicketHtml({
         <p style="font-size: 9px; margin: 2px 0 0 0; text-transform: uppercase;">KITCHEN ORDER TICKET (KOT)</p>
       </div>
 
-      <!-- Prominent Table & Server Banner -->
+      <!-- Prominent Table & Order # Banner -->
       <div style="border-bottom: 2px solid #000; padding: 6px 0; margin-bottom: 4px; text-align: center;">
         <div style="font-size: 20px; font-weight: 900; letter-spacing: 1.5px; text-transform: uppercase;">
           ${tableName}
         </div>
+        <div style="font-size: 16px; font-weight: 900; color: #000; margin: 3px 0; letter-spacing: 1px;">
+          ORDER #${orderId || '—'}
+        </div>
         <div style="font-size: 10px; margin-top: 2px;">
           Server: <strong>@${serverName}</strong> • Time: <strong>${timeStr}</strong>
-          ${orderId ? ` • Order: <strong>#${orderId}</strong>` : ''}
         </div>
       </div>
 
-      <!-- Prep Items Checklist -->
+      <!-- Prep Items Checklist with Portion and Prices -->
       <div style="margin: 4px 0;">
         ${itemsHtml || '<div style="text-align: center; padding: 8px;">No prep items</div>'}
       </div>
+
+      <!-- Round Total Box on KOT -->
+      ${printPrices && roundTotal > 0 ? `
+        <div style="padding: 8px 1mm 4px 1mm; border-top: 1px solid #000; border-bottom: 2px solid #000; margin-top: 6px; display: flex; justify-content: space-between; align-items: center; font-weight: 900; font-size: 14px;">
+          <span>ROUND TOTAL:</span>
+          <span style="font-family: monospace;">${roundTotal.toFixed(2)} Nfk</span>
+        </div>
+      ` : ''}
 
       <!-- Ticket Bottom -->
       <div style="text-align: center; border-top: 2px dashed #000; padding-top: 6px; margin-top: 6px; padding-bottom: 10mm; font-size: 9px; font-weight: bold;">

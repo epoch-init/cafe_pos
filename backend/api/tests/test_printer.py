@@ -50,37 +50,32 @@ class TestPrinterSuite:
         )
 
         assert b"ZEMEN LOUNGE" in raw
-        # Variant must be in receipt
         assert b"Asmara Gin (Single Shot)" in raw
         assert b"Table 4" in raw
         assert b"250.00 Nfk" in raw
         assert b"Change Due:" in raw
-
-        # Must NOT contain 'HOSPITALITY TERMINAL' text
         assert b"HOSPITALITY TERMINAL" not in raw
-
-        # Must end with 6 feed lines + auto-cut command (GS V \x00 = 0x1d 0x56 0x00)
         assert raw.endswith(b"\n\n\n\n\n\n\x1dV\x00")
-
-        # Must NOT contain cash drawer pulse kick (ESC p = 0x1b 0x70)
         assert b"\x1bp" not in raw
 
-    def test_kitchen_ticket_bytes_generation_with_prices(self):
-        """Verifies KOT ticket stream formats bold items, includes prices & round total when enabled."""
-        items = [{'name': 'Grilled Fish', 'qty': 2, 'price': 150.0}]
+    def test_kitchen_ticket_bytes_generation_with_prominent_order_id_and_prices(self):
+        """Verifies KOT ticket stream formats prominent ORDER #, items with prices, and round total."""
+        items = [{'name': 'Asmara Gin', 'variant': 'Single Shot', 'qty': 2, 'price': 50.0}]
         raw = build_kitchen_ticket_bytes(
             venue_name="Zemen Lounge",
             station_name="Main Kitchen",
             table_name="Table 7",
             server_name="waiter_bob",
             items=items,
-            order_id=42,
+            order_id=104,
             print_prices=True
         )
 
         assert b"MAIN KITCHEN" in raw
         assert b"TABLE 7" in raw
-        assert b"300.00 Nfk" in raw
+        assert b"ORDER #104" in raw
+        assert b"Asmara Gin (Single Shot)" in raw
+        assert b"100.00 Nfk" in raw
         assert b"ROUND TOTAL:" in raw
         assert raw.endswith(b"\n\n\n\n\n\n\x1dV\x00")
 
@@ -163,6 +158,7 @@ class TestPrinterSuite:
             'stationName': 'Bar',
             'tableName': 'Table 1',
             'serverName': 'admin',
+            'order_id': 55,
             'items': [{'name': 'Beer', 'qty': 2, 'price': 50.0}]
         }
         res = client.post('/api/printers/print-kot/', payload, format='json')

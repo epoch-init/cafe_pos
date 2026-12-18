@@ -47,6 +47,7 @@ urlpatterns = [
     path('auth/change-pin/', views.ChangePinView.as_view(), name='change_pin'),
     
     # Custom POS Actions
+    path('pos/next-order-id/', views.NextOrderIdView.as_view(), name='pos-next-order-id'),
     path('pos/checkout/', views.CheckoutAPIView.as_view(), name='pos-checkout'),
     path('pos/walkin-queue/', views.WalkinQueueView.as_view(), name='pos-walkin-queue'),
     path('pos/settle-walkin/', views.SettleWalkinView.as_view(), name='pos-settle-walkin'),

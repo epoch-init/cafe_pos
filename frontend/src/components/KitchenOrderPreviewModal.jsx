@@ -12,6 +12,7 @@ export default function KitchenOrderPreviewModal({
   items = [],
   tableName = 'Table',
   serverName = 'Staff',
+  orderId = null,
   total = 0,
   loading = false
 }) {
@@ -49,6 +50,7 @@ export default function KitchenOrderPreviewModal({
         stationName: station.kitchen_name,
         tableName,
         serverName,
+        order_id: orderId,
         items: station.items,
         kitchen_id: station.kitchen_id,
         target: station.printer_target || defaultPrinterTarget
@@ -69,13 +71,14 @@ export default function KitchenOrderPreviewModal({
           stationName: station.kitchen_name,
           tableName,
           serverName,
+          order_id: orderId,
           items: station.items,
           kitchen_id: station.kitchen_id,
           target: station.printer_target || defaultPrinterTarget
         });
       }
       toast.success('All station tickets sent to thermal printer!');
-      onConfirmSend();
+      onConfirmSend({ skipPrinter: true });
     } catch (err) {
       toast.error('Failed to print station tickets. Please check printer.');
     } finally {
@@ -96,7 +99,7 @@ export default function KitchenOrderPreviewModal({
               <ChefHat size={22} className="text-brand-orange" /> Kitchen Order Tickets (KOT)
             </h2>
             <p className="text-xs text-text-muted mt-0.5">
-              Direct thermal ticket printing ({stationGroups.length} station{stationGroups.length > 1 ? 's' : ''})
+              Direct thermal ticket preview ({stationGroups.length} station{stationGroups.length > 1 ? 's' : ''})
               {printPriceOnKot && ' • Prices included on tickets'}
             </p>
           </div>
@@ -133,7 +136,9 @@ export default function KitchenOrderPreviewModal({
                   stationName: currentStation.kitchen_name,
                   tableName,
                   serverName,
-                  items: currentStation.items
+                  orderId,
+                  items: currentStation.items,
+                  printPrices: printPriceOnKot
                 })
               }} />
 
@@ -165,7 +170,7 @@ export default function KitchenOrderPreviewModal({
 
           <button
             type="button"
-            onClick={onConfirmSend}
+            onClick={() => onConfirmSend({ skipPrinter: false })}
             disabled={loading || printingDirect}
             className="w-full py-2.5 rounded-xl text-text-muted hover:text-text-main font-bold text-xs transition-colors"
           >

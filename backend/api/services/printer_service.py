@@ -14,7 +14,7 @@ Design constraints:
 - NO cash drawer kick command is emitted.
 - NO 'Hospitality Terminal' header text.
 - Formats variants into product descriptions reliably: e.g. Gin (Single Shot).
-- Supports printing prices and order totals on KOT tickets.
+- Prominently displays ORDER # and item prices on KOT tickets.
 """
 
 import sys
@@ -66,7 +66,7 @@ def format_item_display_name(item: dict) -> str:
     E.g., 'Asmara Gin (Single Shot)' instead of just 'Asmara Gin'.
     """
     raw_name = item.get('receipt_name') or item.get('name') or item.get('product_name') or "Item"
-    variant = item.get('variant') or item.get('variant_name') or item.get('portion_name')
+    variant = item.get('variant_name') or item.get('variant') or item.get('portion_name')
     if variant and str(variant).lower() not in ("base", "none", "standard") and f"({variant})" not in raw_name:
         return f"{raw_name} ({variant})"
     return raw_name
@@ -157,7 +157,6 @@ def build_customer_receipt_bytes(
         buf.extend(f"{footer_text}\n".encode('latin-1', 'replace'))
     buf.extend(b"*** THANK YOU & COME AGAIN ***\n")
 
-    # 6 lines of blank feed so the cutter never cuts across the text
     buf.extend(CMD_FEED_AND_CUT)
 
     return bytes(buf)
@@ -173,7 +172,7 @@ def build_kitchen_ticket_bytes(
 ) -> bytes:
     """
     Builds the binary ESC/POS stream for a Kitchen Order Ticket (KOT).
-    Includes variant names and optionally prints prices and order totals.
+    Includes prominent ORDER #, variant names, item prices, and round total.
     """
     buf = bytearray()
     time_str = datetime.now().strftime("%H:%M:%S")
@@ -188,17 +187,21 @@ def build_kitchen_ticket_bytes(
     buf.extend(b"KITCHEN ORDER TICKET (KOT)\n")
     buf.extend(b"------------------------------------------\n")
 
+    # Large Table Identifier
     buf.extend(CMD_BOLD_ON)
     buf.extend(CMD_TEXT_DOUBLE_HW)
     buf.extend(f"{table_name.upper()}\n".encode('latin-1', 'replace'))
+    
+    # Prominent Order # for all prep stations
+    order_num_str = f"ORDER #{order_id}" if order_id else "ORDER"
+    buf.extend(f"{order_num_str}\n".encode('latin-1', 'replace'))
     buf.extend(CMD_TEXT_NORMAL)
     buf.extend(CMD_BOLD_OFF)
 
     buf.extend(f"Server: @{server_name} | Time: {time_str}\n".encode('latin-1', 'replace'))
-    if order_id:
-        buf.extend(f"Ticket: #{order_id}\n".encode('latin-1', 'replace'))
     buf.extend(b"==========================================\n")
 
+    # Prep items with portion variant and prices
     buf.extend(CMD_ALIGN_LEFT)
     round_total = 0.0
 
@@ -213,16 +216,21 @@ def build_kitchen_ticket_bytes(
         buf.extend(CMD_TEXT_DOUBLE_H)
         if print_prices and price > 0:
             buf.extend(format_row(f"[ {qty:g} ] {name}", f"{line_total:.2f} Nfk").encode('latin-1', 'replace') + b"\n")
+            buf.extend(CMD_TEXT_NORMAL)
+            buf.extend(CMD_BOLD_OFF)
+            buf.extend(f"  @ {price:.2f} Nfk each\n".encode('latin-1', 'replace'))
         else:
             buf.extend(f"[ {qty:g} ] {name}\n".encode('latin-1', 'replace'))
-        buf.extend(CMD_TEXT_NORMAL)
-        buf.extend(CMD_BOLD_OFF)
+            buf.extend(CMD_TEXT_NORMAL)
+            buf.extend(CMD_BOLD_OFF)
 
     buf.extend(b"------------------------------------------\n")
 
     if print_prices and round_total > 0:
         buf.extend(CMD_BOLD_ON)
+        buf.extend(CMD_TEXT_DOUBLE_H)
         buf.extend(format_row("ROUND TOTAL:", f"{round_total:.2f} Nfk").encode('latin-1', 'replace') + b"\n")
+        buf.extend(CMD_TEXT_NORMAL)
         buf.extend(CMD_BOLD_OFF)
         buf.extend(b"------------------------------------------\n")
 
@@ -242,9 +250,7 @@ def build_server_cashout_bytes(
     total_sales: float,
     items_sold: list = None
 ) -> bytes:
-    """
-    Builds the binary ESC/POS stream for a Server End-of-Shift Cash-Out Slip.
-    """
+    """Builds the binary ESC/POS stream for a Server End-of-Shift Cash-Out Slip."""
     buf = bytearray()
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
 
@@ -297,9 +303,7 @@ def build_cashier_summary_bytes(
     totals: dict,
     employees: list = None
 ) -> bytes:
-    """
-    Builds the binary ESC/POS stream for a Cashier Shift Drawer Audit Sheet.
-    """
+    """Builds the binary ESC/POS stream for a Cashier Shift Drawer Audit Sheet."""
     buf = bytearray()
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
 
@@ -512,9 +516,7 @@ def _send_linux_device(device_path: str, data: bytes) -> tuple[bool, str]:
         return False, f"Linux device error ({device_path}): {e}"
 
 def _get_windows_spooler_api():
-    """
-    Configures explicit 64-bit and 32-bit ctypes function signatures on winspool.drv.
-    """
+    """Configures explicit 64-bit and 32-bit ctypes function signatures on winspool.drv."""
     import ctypes
     from ctypes import wintypes
 
@@ -602,12 +604,7 @@ def _get_windows_installed_printers() -> list[str]:
     return names
 
 def _resolve_windows_printer_name(requested_name: str) -> str:
-    """
-    Intelligently resolves the exact Windows printer name:
-    1. If requested_name is 'default' or empty, returns the default printer.
-    2. Exact case-insensitive match against installed printers.
-    3. Substring match.
-    """
+    """Intelligently resolves the exact Windows printer name."""
     installed = _get_windows_installed_printers()
     req = requested_name.strip()
 
@@ -692,9 +689,7 @@ def _send_windows_serial(port_name: str, data: bytes) -> tuple[bool, str]:
         return False, f"Windows COM port error ({clean_port}): {e}"
 
 def detect_system_printers() -> list[dict]:
-    """
-    Discovers available local printers on Ubuntu and Windows.
-    """
+    """Discovers available local printers on Ubuntu and Windows."""
     results = []
 
     if sys.platform.startswith("linux") or sys.platform == "darwin":
@@ -760,13 +755,7 @@ def detect_system_printers() -> list[dict]:
     return results
 
 def send_raw_to_printer(target: str, data: bytes) -> tuple[bool, str]:
-    """
-    Main dispatch engine. Intelligently selects the correct protocol:
-    1. TCP Socket if IP or host:port.
-    2. Windows Spooler or COM port on Windows.
-    3. CUPS USB URI or CUPS Printer Queue Name on Linux.
-    4. Direct Linux device path (/dev/usb/lp0).
-    """
+    """Main dispatch engine."""
     clean_target = (target or "").strip()
     if not clean_target:
         return False, "Printer target is empty or not configured."

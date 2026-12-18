@@ -15,8 +15,9 @@ const useCartStore = create((set, get) => ({
         return { items: newItems };
       }
 
+      const variantName = variant ? (variant.variant_name || variant.variant_name_ti) : '';
       const receipt_name = variant
-        ? `${product.name} (${variant.variant_name})`
+        ? `${product.name} (${variantName})`
         : (product.receipt_name || product.name);
 
       const price = variant ? parseFloat(variant.variant_price) : parseFloat(product.price);
@@ -26,9 +27,11 @@ const useCartStore = create((set, get) => ({
         product_id: product.id,
         variant_id: variant ? variant.id : 0,
         name: product.name,
+        variant_name: variantName,
         receipt_name: receipt_name,
         kitchen_id: product.kitchen || product.kitchen_id || 0,
         kitchen_name: product.kitchen_name || 'General Prep',
+        printer_target: product.printer_target || product.kitchen_printer_target || '',
         qty: 1,
         price: price,
       };

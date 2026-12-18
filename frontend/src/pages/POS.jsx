@@ -35,6 +35,7 @@ export default function POS() {
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
 
   const [isKitchenOrderModalOpen, setIsKitchenOrderModalOpen] = useState(false);
+  const [currentOrderId, setCurrentOrderId] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [walkinQueueCount, setWalkinQueueCount] = useState(0);
 
@@ -116,7 +117,18 @@ export default function POS() {
     }
   };
 
-  const handleConfirmOrder = async () => {
+  const handleOpenKitchenModal = async () => {
+    if (items.length === 0) return toast.error(t('cart_empty'));
+    try {
+      const res = await api.get('pos/next-order-id/');
+      setCurrentOrderId(res.data.next_order_id);
+    } catch (e) {
+      setCurrentOrderId(null);
+    }
+    setIsKitchenOrderModalOpen(true);
+  };
+
+  const handleConfirmOrder = async (options = {}) => {
     setActionLoading(true);
     const isWalkin = selectedTableId === 0;
 
@@ -130,7 +142,8 @@ export default function POS() {
         price: i.price
       })),
       table_id: isWalkin ? null : selectedTableId,
-      payment_method: 'cash'
+      payment_method: 'cash',
+      skip_printer: Boolean(options.skipPrinter)
     };
 
     try {
@@ -138,13 +151,13 @@ export default function POS() {
 
       if (isWalkin) {
         if (autoSettleOrders) {
-          toast.success(`Walk-in Order #${res.data.sale_id} paid & printed!`);
+          toast.success(`Walk-in Order #${res.data.sale_id} paid & sent to kitchen!`);
         } else {
-          toast.success(`Walk-in Order #${res.data.sale_id} sent to Kitchen and added to Queue!`);
+          toast.success(`Walk-in Order #${res.data.sale_id} sent to kitchen and added to Queue!`);
           fetchWalkinQueueCount();
         }
       } else {
-        toast.success(`Order sent to Kitchen & ${currentTableName}!`);
+        toast.success(`Order #${res.data.sale_id} sent to kitchen & ${currentTableName}!`);
       }
 
       clearCart();
@@ -384,10 +397,7 @@ export default function POS() {
 
           <div className="flex flex-col gap-2">
             <button
-              onClick={() => {
-                if (items.length === 0) return toast.error(t('cart_empty'));
-                setIsKitchenOrderModalOpen(true);
-              }}
+              onClick={handleOpenKitchenModal}
               className="w-full py-4 rounded-2xl bg-brand-orange text-white font-bold text-lg hover:bg-brand-orange-hover hover:shadow-lg hover:shadow-brand-orange/30 transition-all active:scale-95 flex items-center justify-center gap-2 shadow-md"
             >
               <ChefHat size={22} />
@@ -431,7 +441,7 @@ export default function POS() {
         />
       )}
 
-      {/* KOT Dispatch Modal */}
+      {/* KOT Dispatch Modal with prominent Order # and Prices */}
       <KitchenOrderPreviewModal
         isOpen={isKitchenOrderModalOpen}
         onClose={() => setIsKitchenOrderModalOpen(false)}
@@ -439,6 +449,7 @@ export default function POS() {
         items={items}
         tableName={currentTableName}
         serverName={user?.username || 'Staff'}
+        orderId={currentOrderId}
         total={grandTotal}
         loading={actionLoading}
       />

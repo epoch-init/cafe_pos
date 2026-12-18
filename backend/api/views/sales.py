@@ -20,6 +20,18 @@ class SaleViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = SaleSerializer
     permission_classes = [IsCashierOrAdmin]
 
+class NextOrderIdView(views.APIView):
+    """
+    Returns the upcoming order number (Sale ID) so that waitstaff can inspect
+    the exact Order # directly on KOT previews before confirming the order.
+    """
+    permission_classes = [IsCashierOrAdmin]
+
+    def get(self, request):
+        latest = Sale.objects.order_by('-id').first()
+        next_id = (latest.id + 1) if latest else 1
+        return Response({"next_order_id": next_id})
+
 class CheckoutAPIView(views.APIView):
     permission_classes = [IsCashierOrAdmin]
 
@@ -42,6 +54,7 @@ class CheckoutAPIView(views.APIView):
         setting = Setting.objects.first()
         is_auto_settle = bool(setting and setting.auto_settle_orders)
         print_kot_prices = bool(setting and setting.print_price_on_kot)
+        skip_printer = bool(request.data.get('skip_printer', False))
 
         table_id = data.get('table_id') or 0
         is_table_order = table_id > 0
@@ -66,7 +79,6 @@ class CheckoutAPIView(views.APIView):
         total_cost = Decimal('0.00')
         sale_items_to_create = []
 
-        # In Pay-as-you-go mode, the sale is recorded as paid on order
         sale = Sale.objects.create(
             user=request.user,
             accounting_day=active_day,
@@ -132,20 +144,18 @@ class CheckoutAPIView(views.APIView):
                 is_open=True,
                 total=total
             )
-            # Table remains occupied in Pay-as-you-go mode; cleared when customer leaves
             table.status = 'occupied'
             table.running_total += total
             table.opener_user = table.opener_user or request.user
             table.active_order_id = table_order.id
             table.save()
 
-        # Build KOT and Server Ticket Structures
         server_ticket = {
             "order_id": sale.id,
             "server": request.user.username,
             "destination": f"Table {table.name}" if is_table_order else "Walk-in Queue",
             "created_at": sale.created_at.strftime('%Y-%m-%d %H:%M'),
-            "items": [{"name": i.product_name, "qty": float(i.qty), "price": float(i.unit_price), "subtotal": float(i.subtotal)} for i in sale_items_to_create],
+            "items": [{"name": i.product_name, "receipt_name": i.product_name, "qty": float(i.qty), "price": float(i.unit_price), "subtotal": float(i.subtotal)} for i in sale_items_to_create],
             "total": float(total),
             "is_paid": sale.is_paid
         }
@@ -163,11 +173,13 @@ class CheckoutAPIView(views.APIView):
                     "printer_target": k_printer,
                     "destination": f"Table {table.name}" if is_table_order else "Walk-in",
                     "server": request.user.username,
+                    "order_id": sale.id,
                     "created_at": sale.created_at.strftime('%Y-%m-%d %H:%M'),
                     "items": []
                 }
             kitchen_groups[k_id]["items"].append({
                 "name": item.product_name,
+                "receipt_name": item.product_name,
                 "qty": float(item.qty),
                 "price": float(item.unit_price),
                 "subtotal": float(item.subtotal)
@@ -177,35 +189,35 @@ class CheckoutAPIView(views.APIView):
         venue_name = setting.venue_name if setting else "Zemen POS"
         dest_name = f"Table {table.name}" if is_table_order else "Walk-in"
 
-        for k_group in kitchen_groups.values():
-            target = k_group.get('printer_target') or (setting.printer_target if setting else None)
-            if target:
-                kot_bytes = build_kitchen_ticket_bytes(
-                    venue_name=venue_name,
-                    station_name=k_group['kitchen_name'],
-                    table_name=dest_name,
-                    server_name=request.user.username,
-                    items=k_group['items'],
-                    order_id=sale.id,
-                    print_prices=print_kot_prices
-                )
-                dispatch_print_in_background(target, kot_bytes)
+        if not skip_printer:
+            for k_group in kitchen_groups.values():
+                target = k_group.get('printer_target') or (setting.printer_target if setting else None)
+                if target:
+                    kot_bytes = build_kitchen_ticket_bytes(
+                        venue_name=venue_name,
+                        station_name=k_group['kitchen_name'],
+                        table_name=dest_name,
+                        server_name=request.user.username,
+                        items=k_group['items'],
+                        order_id=sale.id,
+                        print_prices=print_kot_prices
+                    )
+                    dispatch_print_in_background(target, kot_bytes)
 
-        # For Walk-in in auto-settle mode: print customer receipt directly
-        if not is_table_order and is_auto_settle and setting and setting.printer_target:
-            receipt_bytes = build_customer_receipt_bytes(
-                venue_name=venue_name,
-                table_name="Walk-in",
-                server_name=request.user.username,
-                items=[{"name": i.product_name, "qty": float(i.qty), "price": float(i.unit_price)} for i in sale_items_to_create],
-                total=float(total),
-                paid_amount=float(total),
-                change_due=0.0,
-                payment_method=sale.payment_method,
-                order_id=sale.id,
-                footer_text=setting.footer_text
-            )
-            dispatch_print_in_background(setting.printer_target, receipt_bytes)
+            if not is_table_order and is_auto_settle and setting and setting.printer_target:
+                receipt_bytes = build_customer_receipt_bytes(
+                    venue_name=venue_name,
+                    table_name="Walk-in",
+                    server_name=request.user.username,
+                    items=[{"name": i.product_name, "receipt_name": i.product_name, "qty": float(i.qty), "price": float(i.unit_price)} for i in sale_items_to_create],
+                    total=float(total),
+                    paid_amount=float(total),
+                    change_due=0.0,
+                    payment_method=sale.payment_method,
+                    order_id=sale.id,
+                    footer_text=setting.footer_text
+                )
+                dispatch_print_in_background(setting.printer_target, receipt_bytes)
 
         return Response({
             "status": "success",
