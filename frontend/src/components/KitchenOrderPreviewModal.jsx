@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Printer, X, ChefHat } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
@@ -16,6 +17,7 @@ export default function KitchenOrderPreviewModal({
   total = 0,
   loading = false
 }) {
+  const { t } = useTranslation();
   const venueName = useVenueStore((state) => state.venueName) || 'Zemen POS';
   const defaultPrinterTarget = useVenueStore((state) => state.printerTarget);
   const printPriceOnKot = useVenueStore((state) => state.printPriceOnKot);
@@ -55,7 +57,7 @@ export default function KitchenOrderPreviewModal({
         kitchen_id: station.kitchen_id,
         target: station.printer_target || defaultPrinterTarget
       });
-      toast.success(res.data.message || `Printed ticket for ${station.kitchen_name}!`);
+      toast.success(res.data.message || `${station.kitchen_name} ${t('print_station_ticket')}`);
     } catch (err) {
       toast.error(err.response?.data?.error || `Failed to print to ${station.kitchen_name}`);
     } finally {
@@ -96,11 +98,11 @@ export default function KitchenOrderPreviewModal({
         <div className="flex justify-between items-center pb-3 border-b border-border-light shrink-0">
           <div>
             <h2 className="text-lg sm:text-xl font-bold text-text-main flex items-center gap-2">
-              <ChefHat size={22} className="text-brand-orange" /> Kitchen Order Tickets (KOT)
+              <ChefHat size={22} className="text-brand-orange" /> {t('kot_title')}
             </h2>
             <p className="text-xs text-text-muted mt-0.5">
-              Direct thermal ticket preview ({stationGroups.length} station{stationGroups.length > 1 ? 's' : ''})
-              {printPriceOnKot && ' • Prices included on tickets'}
+              {t('kot_direct_preview', { count: stationGroups.length })}
+              {printPriceOnKot && ` • ${t('prices_included_kot')}`}
             </p>
           </div>
           <button onClick={onClose} className="p-1.5 text-text-muted hover:text-text-main bg-gray-100 dark:bg-stone-800 rounded-full">
@@ -150,7 +152,7 @@ export default function KitchenOrderPreviewModal({
                   disabled={printingDirect}
                   className="w-full py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors shadow-sm disabled:opacity-50"
                 >
-                  <Printer size={14} /> Print {currentStation.kitchen_name} Ticket
+                  <Printer size={14} /> {t('print_station_ticket', { station: currentStation.kitchen_name })}
                 </button>
               </div>
             </div>
@@ -165,7 +167,7 @@ export default function KitchenOrderPreviewModal({
             disabled={loading || printingDirect}
             className="w-full py-3.5 bg-brand-orange text-white rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 hover:bg-brand-orange-hover active:scale-95 transition-all shadow-md shadow-brand-orange/20 disabled:opacity-50"
           >
-            <Printer size={16} /> {printingDirect ? 'Sending to Printers...' : 'Print All Station Tickets & Dispatch'}
+            <Printer size={16} /> {printingDirect ? t('scanning') : t('print_all_stations_dispatch')}
           </button>
 
           <button
@@ -174,7 +176,7 @@ export default function KitchenOrderPreviewModal({
             disabled={loading || printingDirect}
             className="w-full py-2.5 rounded-xl text-text-muted hover:text-text-main font-bold text-xs transition-colors"
           >
-            Dispatch to Table Without Printing
+            {t('dispatch_without_printing')}
           </button>
         </div>
 

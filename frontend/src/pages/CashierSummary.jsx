@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Banknote, ChevronDown, DollarSign, Users, Printer,
+  Banknote, ChevronDown, Users, Printer,
   CreditCard, Smartphone, ShoppingBag, X, Clock, ChevronRight
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -18,7 +18,6 @@ export default function CashierSummary() {
   const [loading, setLoading] = useState(false);
   const [printingDirect, setPrintingDirect] = useState(false);
 
-  // Selected waitstaff for the drilldown modal
   const [selectedStaffForOrders, setSelectedStaffForOrders] = useState(null);
 
   useEffect(() => {
@@ -52,7 +51,6 @@ export default function CashierSummary() {
   const employees = cashierData?.employees || [];
   const currentShift = cashierData?.shift;
 
-  // Directly prints the Cashier Shift Drawer Audit Slip to the thermal printer
   const handlePrintSlipDirect = async () => {
     if (!cashierData) return;
     setPrintingDirect(true);
@@ -79,10 +77,10 @@ export default function CashierSummary() {
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-text-main flex items-center gap-2">
             <Banknote className="text-emerald-500" size={32} />
-            {t('cashier_console') || 'Cash Register Summary'}
+            {t('cashier_console')}
           </h1>
           <p className="text-text-muted text-xs sm:text-sm mt-0.5">
-            Tap any waiter to view their complete list of orders
+            {t('cashier_console_desc')}
           </p>
         </div>
 
@@ -113,7 +111,7 @@ export default function CashierSummary() {
             disabled={loading || printingDirect || !cashierData}
             className="flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-3 rounded-2xl font-bold text-sm shadow-md shadow-emerald-600/20 active:scale-95 transition-all disabled:opacity-50"
           >
-            <Printer size={18} /> {printingDirect ? 'Printing...' : 'Print Cash Sheet'}
+            <Printer size={18} /> {printingDirect ? t('testing') : t('print_cash_sheet')}
           </button>
         </div>
       </header>
@@ -125,7 +123,7 @@ export default function CashierSummary() {
         <div className="bg-gradient-to-br from-emerald-600 to-emerald-800 text-white rounded-[2.5rem] p-6 sm:p-8 shadow-xl relative overflow-hidden flex flex-col justify-between">
           <div className="relative z-10">
             <span className="text-emerald-100 font-bold uppercase tracking-widest text-xs sm:text-sm">
-              Total Cash In Drawer (Current Shift)
+              {t('total_cash_drawer')}
             </span>
             <div className="text-4xl sm:text-6xl font-black font-mono tracking-tight mt-2 text-white">
               {totals.total_cash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-xl sm:text-2xl font-bold font-sans">Nfk</span>
@@ -135,15 +133,15 @@ export default function CashierSummary() {
           <div className="relative z-10 flex flex-wrap gap-4 pt-6 mt-4 border-t border-emerald-400/30 text-xs sm:text-sm">
             <div className="flex items-center gap-1.5 bg-black/20 px-3.5 py-1.5 rounded-xl">
               <CreditCard size={16} className="text-emerald-200" />
-              <span>Card: <strong>{totals.total_card.toFixed(2)} Nfk</strong></span>
+              <span>{t('card_payments')}: <strong>{totals.total_card.toFixed(2)} Nfk</strong></span>
             </div>
             <div className="flex items-center gap-1.5 bg-black/20 px-3.5 py-1.5 rounded-xl">
               <Smartphone size={16} className="text-emerald-200" />
-              <span>Mobile Transfer: <strong>{totals.total_transfer.toFixed(2)} Nfk</strong></span>
+              <span>{t('mobile_transfer')}: <strong>{totals.total_transfer.toFixed(2)} Nfk</strong></span>
             </div>
             <div className="flex items-center gap-1.5 bg-black/20 px-3.5 py-1.5 rounded-xl">
               <ShoppingBag size={16} className="text-emerald-200" />
-              <span>Completed Orders: <strong>{totals.orders_count}</strong></span>
+              <span>{t('completed_orders')}: <strong>{totals.orders_count}</strong></span>
             </div>
           </div>
         </div>
@@ -153,9 +151,9 @@ export default function CashierSummary() {
           <div className="flex items-center justify-between px-1">
             <h2 className="text-lg sm:text-xl font-bold text-text-main flex items-center gap-2">
               <Users size={20} className="text-brand-orange" />
-              Staff Cash to Collect ({employees.length} Servers)
+              {t('staff_cash_to_collect', { count: employees.length })}
             </h2>
-            <span className="text-xs text-text-muted font-mono">Tap any server to view order tickets</span>
+            <span className="text-xs text-text-muted font-mono">{t('tap_to_view_orders')}</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -176,14 +174,14 @@ export default function CashierSummary() {
                         <ChevronRight size={16} className="opacity-0 group-hover:opacity-100 transition-opacity text-brand-orange" />
                       </div>
                       <div className="text-xs text-text-muted capitalize mt-0.5">
-                        {emp.role} • {emp.orders_count} orders served
+                        {emp.role} • {emp.orders_count} {t('orders_served')}
                       </div>
                     </div>
                   </div>
 
                   {emp.void_count > 0 && (
                     <span className="text-[10px] font-bold text-rose-500 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded-md">
-                      {emp.void_count} voids
+                      {emp.void_count} {t('voided_rounds')}
                     </span>
                   )}
                 </div>
@@ -191,10 +189,10 @@ export default function CashierSummary() {
                 <div className="bg-bg-main p-4 rounded-2xl border border-border-light flex justify-between items-center">
                   <div>
                     <span className="text-[11px] font-bold text-text-muted uppercase tracking-wider block">
-                      Cash to Collect
+                      {t('cash_to_collect')}
                     </span>
                     <span className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
-                      Tap to view {emp.orders?.length || 0} orders
+                      {emp.orders?.length || 0} {t('orders_served')}
                     </span>
                   </div>
                   <div className="text-2xl font-black font-mono text-emerald-600 dark:text-emerald-400">
@@ -236,10 +234,10 @@ export default function CashierSummary() {
                 </div>
                 <div>
                   <h2 className="text-xl font-bold text-text-main">
-                    Orders by @{selectedStaffForOrders.username}
+                    {t('orders_by_server', { username: selectedStaffForOrders.username })}
                   </h2>
                   <p className="text-xs text-text-muted">
-                    Total Cash: <strong className="text-emerald-600 font-mono">${selectedStaffForOrders.cash_total.toFixed(2)} Nfk</strong> • Total Sales: <strong className="text-text-main font-mono">${selectedStaffForOrders.total_amount.toFixed(2)} Nfk</strong>
+                    {t('cash_to_collect')}: <strong className="text-emerald-600 font-mono">${selectedStaffForOrders.cash_total.toFixed(2)} Nfk</strong> • {t('total')}: <strong className="text-text-main font-mono">${selectedStaffForOrders.total_amount.toFixed(2)} Nfk</strong>
                   </p>
                 </div>
               </div>
@@ -320,7 +318,7 @@ export default function CashierSummary() {
                 onClick={() => setSelectedStaffForOrders(null)}
                 className="w-full py-3 bg-bg-main border border-border-light text-text-main rounded-xl font-bold text-xs hover:bg-gray-100 dark:hover:bg-stone-800 transition-colors"
               >
-                Close
+                {t('close')}
               </button>
             </div>
 

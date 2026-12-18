@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   Coffee, Plus, Banknote, X, MonitorSmartphone,
-  Lock, ArrowRightLeft, Printer, Ban, Clock, CheckCircle2, UserCheck
+  Lock, ArrowRightLeft, Printer, Ban, Clock, CheckCircle2
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
@@ -11,6 +12,7 @@ import useVenueStore from '../store/venueStore';
 import ReceiptPreviewModal from '../components/ReceiptPreviewModal';
 
 export default function Tables() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { user } = useAuthStore();
   const venueName = useVenueStore((state) => state.venueName) || 'Zemen POS';
@@ -20,20 +22,16 @@ export default function Tables() {
   const [staffUsers, setStaffUsers] = useState([]);
   const [selectedTable, setSelectedTable] = useState(null);
 
-  // Walk-in Queue State (used in traditional tab mode)
   const [walkinQueue, setWalkinQueue] = useState([]);
   const [selectedWalkinToSettle, setSelectedWalkinToSettle] = useState(null);
 
-  // Consolidated Customer Receipt Preview State (after clearing an order)
   const [settledReceiptData, setSettledReceiptData] = useState(null);
 
-  // Modals
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
   const [isSettleModalOpen, setIsSettleModalOpen] = useState(false);
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [selectedTransferUserId, setSelectedTransferUserId] = useState('');
 
-  // Settlement Form State
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [amountTendered, setAmountTendered] = useState('');
   const [loading, setLoading] = useState(false);
@@ -100,7 +98,6 @@ export default function Tables() {
   const tendered = parseFloat(amountTendered) || 0;
   const changeDue = tendered >= runningTotal ? tendered - runningTotal : 0;
 
-  // Single-step Pay-as-You-Go Table Clearing with or without customer receipt
   const handleFreeTable = async (printReceipt = false) => {
     if (!selectedTable) return;
     setLoading(true);
@@ -131,7 +128,6 @@ export default function Tables() {
     }
   };
 
-  // Traditional Mode: Settle Table Tab Payment
   const handleConfirmSettle = async (e) => {
     e.preventDefault();
     setLoading(true);
@@ -163,7 +159,6 @@ export default function Tables() {
     }
   };
 
-  // Settle Walk-in Queue Order
   const handleConfirmSettleWalkin = async (e) => {
     e.preventDefault();
     if (!selectedWalkinToSettle) return;
@@ -269,11 +264,11 @@ export default function Tables() {
       <header className="px-6 md:px-8 py-5 shrink-0 border-b border-border-light bg-surface flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-bold text-text-main flex items-center gap-2">
-            Dining Floor & Tables
+            {t('dining_floor')}
           </h1>
           <p className="text-text-muted text-xs md:text-sm mt-0.5">
             {autoSettleOrders
-              ? 'Pay-as-You-Go Mode: Upfront payment; free table or print final consolidated receipt when guests leave'
+              ? t('pay_as_you_go_desc')
               : 'Traditional Tab Mode: Open tabs settled at the end of the customer visit'}
           </p>
         </div>
@@ -334,7 +329,7 @@ export default function Tables() {
                         onClick={() => handleVoidWalkinOrder(walkin)}
                         className="py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1"
                       >
-                        <Ban size={13} /> Void
+                        <Ban size={13} /> {t('cancel')}
                       </button>
                     )}
 
@@ -346,7 +341,7 @@ export default function Tables() {
                       }}
                       className="py-2 bg-brand-orange hover:bg-brand-orange-hover text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1 shadow-sm"
                     >
-                      <Banknote size={13} /> Settle & Pay
+                      <Banknote size={13} /> {t('settle_pay')}
                     </button>
                   </div>
                 </div>
@@ -363,7 +358,9 @@ export default function Tables() {
             className="aspect-square bg-gradient-to-br from-stone-800 to-stone-950 rounded-2xl p-4 cursor-pointer hover:-translate-y-1 hover:shadow-xl transition-all active:scale-95 flex flex-col items-center justify-center text-white border-2 border-transparent hover:border-brand-orange/60 shadow-sm group"
           >
             <MonitorSmartphone size={38} className="mb-2 opacity-80 group-hover:opacity-100 group-hover:scale-110 transition-all text-amber-400" />
-            <span className="font-bold text-center leading-tight text-sm">New<br />Walk-in Order</span>
+            <span className="font-bold text-center leading-tight text-sm">
+              {t('quick_walk_in')}
+            </span>
           </div>
 
           {tables.map(table => {
@@ -402,14 +399,14 @@ export default function Tables() {
                 </span>
 
                 {isFree ? (
-                  <span className="text-text-muted font-mono font-medium text-xs uppercase tracking-wider">Free</span>
+                  <span className="text-text-muted font-mono font-medium text-xs uppercase tracking-wider">{t('free')}</span>
                 ) : (
                   <div className="flex flex-col items-center gap-0.5 text-center">
                     <span className="font-extrabold text-xs sm:text-sm bg-white/70 dark:bg-black/40 px-2 py-0.5 rounded-md">
-                      {autoSettleOrders ? '● Seated (Paid)' : `${parseFloat(table.running_total).toFixed(2)} Nfk`}
+                      {autoSettleOrders ? t('seated_paid') : `${parseFloat(table.running_total).toFixed(2)} Nfk`}
                     </span>
                     <span className="text-[10px] font-mono truncate max-w-[95px] opacity-80">
-                      {isMyTable ? '● My Table' : `@${table.opener_username}`}
+                      {isMyTable ? `● ${t('my_table')}` : `@${table.opener_username}`}
                     </span>
                   </div>
                 )}
@@ -437,16 +434,16 @@ export default function Tables() {
                 <div className="w-16 h-16 bg-brand-orange-light rounded-2xl flex items-center justify-center mx-auto mb-3 text-brand-orange shadow-md border border-brand-orange/30">
                   <Coffee size={30} />
                 </div>
-                <h2 className="text-2xl font-bold text-text-main mb-1">Table {selectedTable.name}</h2>
+                <h2 className="text-2xl font-bold text-text-main mb-1">ጠረጴዛ {selectedTable.name}</h2>
                 <p className="text-xs text-text-muted flex items-center justify-center gap-1 font-mono">
-                  Assigned Waiter: <span className="font-bold text-text-main">@{selectedTable.opener_username}</span>
+                  {t('server')}: <span className="font-bold text-text-main">@{selectedTable.opener_username}</span>
                 </p>
               </div>
 
               {/* Status Header Box */}
               <div className="bg-bg-main p-4 rounded-2xl border border-border-light mb-5 flex justify-between items-center">
                 <span className="font-semibold text-text-muted text-xs uppercase tracking-wider">
-                  {autoSettleOrders ? 'Seating Total Paid:' : 'Tab Balance Due:'}
+                  {autoSettleOrders ? t('seating_total_paid') : t('tab_balance')}
                 </span>
                 <span className="text-2xl font-extrabold text-brand-orange font-mono">
                   {parseFloat(selectedTable.running_total).toFixed(2)} Nfk
@@ -459,7 +456,7 @@ export default function Tables() {
                   onClick={() => navigate(`/?table_id=${selectedTable.id}`)}
                   className="w-full py-3.5 bg-brand-orange text-white font-bold rounded-xl flex items-center justify-center gap-2 hover:bg-brand-orange-hover shadow-md shadow-brand-orange/20 active:scale-95 transition-all text-sm"
                 >
-                  <Plus size={18} /> Add Food / Drink Round
+                  <Plus size={18} /> {t('add_round')}
                 </button>
 
                 {/* 2. Pay-as-You-Go Mode Exit Actions */}
@@ -472,7 +469,7 @@ export default function Tables() {
                       className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-all text-xs sm:text-sm disabled:opacity-50"
                       title="Prints one consolidated receipt of all rounds and frees the table"
                     >
-                      <Printer size={16} /> Print Final Bill & Free Table
+                      <Printer size={16} /> {t('print_final_bill_free')}
                     </button>
 
                     <button
@@ -482,7 +479,7 @@ export default function Tables() {
                       className="w-full py-3 bg-bg-main border border-border-light text-text-muted hover:text-text-main font-bold rounded-xl flex items-center justify-center gap-1.5 text-xs transition-colors"
                       title="Frees table immediately without paper receipt"
                     >
-                      <CheckCircle2 size={15} /> Free Table Only (No Receipt)
+                      <CheckCircle2 size={15} /> {t('free_table_only')}
                     </button>
                   </>
                 ) : (
@@ -493,7 +490,7 @@ export default function Tables() {
                       disabled={!canTransfer}
                       className="py-3 bg-bg-main border border-border-light text-text-main font-bold rounded-xl flex items-center justify-center gap-1.5 hover:bg-gray-100 dark:hover:bg-stone-800 text-xs transition-colors disabled:opacity-40"
                     >
-                      <ArrowRightLeft size={15} /> Handover Tab
+                      <ArrowRightLeft size={15} /> {t('handover_tab')}
                     </button>
 
                     <button
@@ -501,7 +498,7 @@ export default function Tables() {
                       disabled={!canSettle}
                       className="py-3 bg-stone-900 dark:bg-white text-white dark:text-stone-900 font-bold rounded-xl flex items-center justify-center gap-1.5 hover:opacity-90 text-xs shadow-sm transition-all disabled:opacity-40"
                     >
-                      <Banknote size={15} /> Settle & Pay
+                      <Banknote size={15} /> {t('settle_pay')}
                     </button>
                   </div>
                 )}
@@ -514,7 +511,7 @@ export default function Tables() {
                     disabled={loading}
                     className="w-full py-2.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/70 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-colors mt-1"
                   >
-                    <Ban size={14} /> Void Tab & Free Table (Manager Only)
+                    <Ban size={14} /> {t('void_tab_manager')}
                   </button>
                 )}
               </div>
@@ -536,14 +533,14 @@ export default function Tables() {
               <div className="w-14 h-14 bg-amber-500/10 text-brand-orange rounded-2xl flex items-center justify-center mx-auto mb-2 border border-brand-orange/25">
                 <ArrowRightLeft size={26} />
               </div>
-              <h2 className="text-xl font-bold text-text-main">Handover Table {selectedTable.name}</h2>
-              <p className="text-xs text-text-muted mt-0.5">Transfer ownership and ticket routing to another server on duty.</p>
+              <h2 className="text-xl font-bold text-text-main">{t('handover_tab')} (ጠረጴዛ {selectedTable.name})</h2>
+              <p className="text-xs text-text-muted mt-0.5">{t('transfer_ownership_desc')}</p>
             </div>
 
             <form onSubmit={handleConfirmTransfer} className="space-y-4">
               <div>
                 <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1.5">
-                  Select Colleague
+                  {t('staff')}
                 </label>
                 <select
                   required
@@ -551,7 +548,7 @@ export default function Tables() {
                   onChange={(e) => setSelectedTransferUserId(e.target.value)}
                   className="w-full p-3 bg-bg-main border border-border-light rounded-xl font-bold text-sm text-text-main outline-none focus:border-brand-orange cursor-pointer"
                 >
-                  <option value="">-- Choose Staff Member --</option>
+                  <option value="">{t('choose_staff_member')}</option>
                   {staffUsers
                     .filter(s => s.id !== selectedTable.opener_id)
                     .map(staff => (
@@ -568,14 +565,14 @@ export default function Tables() {
                   onClick={() => setIsTransferModalOpen(false)}
                   className="flex-1 py-3 bg-gray-100 dark:bg-stone-800 text-text-muted rounded-xl font-bold text-xs hover:bg-gray-200 transition-colors"
                 >
-                  Cancel
+                  {t('cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
                   className="flex-[2] py-3 bg-brand-orange text-white rounded-xl font-bold text-xs hover:bg-brand-orange-hover shadow-md shadow-brand-orange/25 transition-all"
                 >
-                  {loading ? 'Transferring...' : 'Confirm Handover'}
+                  {loading ? t('scanning') : t('confirm_handover')}
                 </button>
               </div>
             </form>
@@ -592,31 +589,31 @@ export default function Tables() {
               <X size={20} />
             </button>
 
-            <h2 className="text-2xl font-bold text-text-main mb-1">Settle Table {selectedTable.name}</h2>
+            <h2 className="text-2xl font-bold text-text-main mb-1">{t('settle_pay')} (ጠረጴዛ {selectedTable.name})</h2>
             <p className="text-text-muted text-xs mb-6">Finalize bill, generate itemized customer receipt, and free table.</p>
 
             <form onSubmit={handleConfirmSettle} className="space-y-4">
 
               <div className="p-4 bg-brand-orange-light/40 border border-brand-orange/30 rounded-2xl flex justify-between items-center">
-                <span className="font-bold text-text-main text-sm">Total Bill Due:</span>
+                <span className="font-bold text-text-main text-sm">{t('total_due')}:</span>
                 <span className="text-3xl font-extrabold text-brand-orange font-mono">${runningTotal.toFixed(2)} Nfk</span>
               </div>
 
               <div>
-                <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">Payment Method</label>
+                <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">{t('payment_method')}</label>
                 <select
                   value={paymentMethod}
                   onChange={(e) => setPaymentMethod(e.target.value)}
                   className="w-full p-3 bg-bg-main border border-border-light rounded-xl font-bold text-text-main outline-none focus:border-brand-orange cursor-pointer"
                 >
-                  <option value="cash">💵 Cash</option>
-                  <option value="card">💳 Card</option>
-                  <option value="transfer">📱 Bank / Mobile Transfer</option>
+                  <option value="cash">💵 {t('cash')}</option>
+                  <option value="card">💳 {t('card')}</option>
+                  <option value="transfer">📱 {t('transfer')}</option>
                 </select>
               </div>
 
               <div>
-                <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">Amount Tendered</label>
+                <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">{t('amount_tendered')}</label>
                 <input
                   type="number" step="0.01" required
                   value={amountTendered}
@@ -627,15 +624,15 @@ export default function Tables() {
 
               {paymentMethod === 'cash' && (
                 <div className="p-3 bg-bg-main rounded-xl border border-border-light flex justify-between items-center text-sm">
-                  <span className="text-text-muted font-bold">Change Due:</span>
+                  <span className="text-text-muted font-bold">{t('change_due')}:</span>
                   <span className="font-extrabold text-lg text-emerald-600 font-mono">${changeDue.toFixed(2)} Nfk</span>
                 </div>
               )}
 
               <div className="flex gap-3 pt-4">
-                <button type="button" onClick={() => setIsSettleModalOpen(false)} className="flex-1 py-3 bg-gray-100 dark:bg-stone-800 text-text-muted rounded-xl font-bold text-sm">Cancel</button>
+                <button type="button" onClick={() => setIsSettleModalOpen(false)} className="flex-1 py-3 bg-gray-100 dark:bg-stone-800 text-text-muted rounded-xl font-bold text-sm">{t('cancel')}</button>
                 <button type="submit" disabled={loading} className="flex-[2] bg-brand-orange text-white rounded-xl font-bold py-3 hover:bg-brand-orange-hover shadow-md flex items-center justify-center gap-2 text-sm">
-                  <Printer size={18} /> {loading ? 'Settling...' : 'Settle & Print Itemized Bill'}
+                  <Printer size={18} /> {loading ? t('testing') : t('print_receipt')}
                 </button>
               </div>
 
@@ -653,30 +650,30 @@ export default function Tables() {
               <X size={20} />
             </button>
 
-            <h2 className="text-2xl font-bold text-text-main mb-1">Settle Walk-in #{selectedWalkinToSettle.id}</h2>
+            <h2 className="text-2xl font-bold text-text-main mb-1">{t('settle_pay')} #{selectedWalkinToSettle.id}</h2>
             <p className="text-text-muted text-xs mb-6">Receive payment and print the customer receipt.</p>
 
             <form onSubmit={handleConfirmSettleWalkin} className="space-y-4">
               <div className="p-4 bg-brand-orange-light/40 border border-brand-orange/30 rounded-2xl flex justify-between items-center">
-                <span className="font-bold text-text-main text-sm">Total Due:</span>
+                <span className="font-bold text-text-main text-sm">{t('total_due')}:</span>
                 <span className="text-3xl font-extrabold text-brand-orange font-mono">${selectedWalkinToSettle.total.toFixed(2)} Nfk</span>
               </div>
 
               <div>
-                <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">Payment Method</label>
+                <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">{t('payment_method')}</label>
                 <select
                   value={paymentMethod}
                   onChange={(e) => setPaymentMethod(e.target.value)}
                   className="w-full p-3 bg-bg-main border border-border-light rounded-xl font-bold text-text-main outline-none focus:border-brand-orange cursor-pointer"
                 >
-                  <option value="cash">💵 Cash</option>
-                  <option value="card">💳 Card</option>
-                  <option value="transfer">📱 Bank / Mobile Transfer</option>
+                  <option value="cash">💵 {t('cash')}</option>
+                  <option value="card">💳 {t('card')}</option>
+                  <option value="transfer">📱 {t('transfer')}</option>
                 </select>
               </div>
 
               <div>
-                <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">Amount Tendered</label>
+                <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">{t('amount_tendered')}</label>
                 <input
                   type="number" step="0.01" required
                   value={amountTendered}
@@ -687,7 +684,7 @@ export default function Tables() {
 
               {paymentMethod === 'cash' && (
                 <div className="p-3 bg-bg-main rounded-xl border border-border-light flex justify-between items-center text-sm">
-                  <span className="text-text-muted font-bold">Change Due:</span>
+                  <span className="text-text-muted font-bold">{t('change_due')}:</span>
                   <span className="font-extrabold text-lg text-emerald-600 font-mono">
                     ${Math.max(0, parseFloat(amountTendered || 0) - selectedWalkinToSettle.total).toFixed(2)} Nfk
                   </span>
@@ -695,9 +692,9 @@ export default function Tables() {
               )}
 
               <div className="flex gap-3 pt-4">
-                <button type="button" onClick={() => setSelectedWalkinToSettle(null)} className="flex-1 py-3 bg-gray-100 dark:bg-stone-800 text-text-muted rounded-xl font-bold text-sm">Cancel</button>
+                <button type="button" onClick={() => setSelectedWalkinToSettle(null)} className="flex-1 py-3 bg-gray-100 dark:bg-stone-800 text-text-muted rounded-xl font-bold text-sm">{t('cancel')}</button>
                 <button type="submit" disabled={loading} className="flex-[2] bg-brand-orange text-white rounded-xl font-bold py-3 hover:bg-brand-orange-hover shadow-md flex items-center justify-center gap-2 text-sm">
-                  <Printer size={18} /> {loading ? 'Settling...' : 'Settle & Print Receipt'}
+                  <Printer size={18} /> {loading ? t('testing') : t('print_receipt')}
                 </button>
               </div>
             </form>

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Printer, X, Download, CheckCircle2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
@@ -20,6 +21,7 @@ export default function ReceiptPreviewModal({
   saleId = null,
   loading = false
 }) {
+  const { t } = useTranslation();
   const venueName = useVenueStore((state) => state.venueName) || 'Zemen POS';
   const footerText = useVenueStore((state) => state.footerText) || '*** THANK YOU FOR VISITING ***';
   const printerTarget = useVenueStore((state) => state.printerTarget);
@@ -46,7 +48,6 @@ export default function ReceiptPreviewModal({
     downloadReceiptPdf(receiptData);
   };
 
-  // Directly prints to the Nigachi NC-TP300 thermal printer
   const handleDirectPrint = async () => {
     if (!printerTarget) {
       toast.error('Printer is not configured in Settings.');
@@ -77,7 +78,6 @@ export default function ReceiptPreviewModal({
     if (onConfirmCheckout) {
       await onConfirmCheckout();
     }
-    // Auto-trigger direct print if printer target is set
     if (printerTarget) {
       handleDirectPrint();
     }
@@ -91,9 +91,9 @@ export default function ReceiptPreviewModal({
         <div className="flex justify-between items-center pb-3 border-b border-border-light shrink-0">
           <div>
             <h2 className="text-lg sm:text-xl font-bold text-text-main flex items-center gap-2">
-              <Printer size={20} className="text-brand-orange" /> Customer Receipt
+              <Printer size={20} className="text-brand-orange" /> {t('customer_receipt')}
             </h2>
-            <p className="text-xs text-text-muted mt-0.5">80mm Direct Thermal Printing Preview</p>
+            <p className="text-xs text-text-muted mt-0.5">{t('customer_receipt_preview')}</p>
           </div>
           <button
             onClick={onClose}
@@ -122,7 +122,7 @@ export default function ReceiptPreviewModal({
               title="Print directly to Nigachi thermal printer"
             >
               <Printer size={15} />
-              {printing ? 'Printing...' : 'Print to Thermal'}
+              {printing ? t('testing') : t('print_to_thermal')}
             </button>
 
             <button
@@ -131,7 +131,7 @@ export default function ReceiptPreviewModal({
               className="py-3 px-3 bg-bg-main border border-border-light text-text-main rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-gray-100 dark:hover:bg-stone-800 active:scale-95 transition-all shadow-sm"
               title="Save a standalone 80mm PDF file"
             >
-              <Download size={15} className="text-brand-orange" /> Download PDF
+              <Download size={15} className="text-brand-orange" /> {t('download_pdf')}
             </button>
           </div>
 
@@ -142,7 +142,7 @@ export default function ReceiptPreviewModal({
               disabled={loading || printing}
               className="w-full py-3.5 bg-brand-orange hover:bg-brand-orange-hover text-white rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-md shadow-brand-orange/30 active:scale-95 transition-all disabled:opacity-50"
             >
-              <CheckCircle2 size={18} /> {loading ? 'Finalizing...' : 'Confirm, Pay & Print'}
+              <CheckCircle2 size={18} /> {loading ? t('testing') : t('confirm_pay_print')}
             </button>
           ) : (
             <button
@@ -150,7 +150,7 @@ export default function ReceiptPreviewModal({
               onClick={onClose}
               className="w-full py-2.5 bg-bg-main border border-border-light text-text-muted hover:text-text-main rounded-xl font-bold text-xs transition-colors"
             >
-              Close
+              {t('close')}
             </button>
           )}
         </div>

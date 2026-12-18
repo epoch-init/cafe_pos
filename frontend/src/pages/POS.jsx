@@ -3,7 +3,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Search, RotateCcw, Minus, Plus, Star, Coffee, Pizza, Wine,
-  GlassWater, MonitorSmartphone, ShoppingCart, X, Trash2, Printer, ChefHat, Clock
+  GlassWater, MonitorSmartphone, ShoppingCart, X, Trash2, ChefHat, Clock
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
@@ -314,7 +314,7 @@ export default function POS() {
 
         <div className="p-4 md:p-6 pb-2 flex justify-between items-center border-b border-border-light lg:border-none shrink-0">
           <h2 className="text-xl md:text-2xl font-bold text-text-main">
-            {selectedTableId > 0 ? `${currentTableName} Order` : 'Walk-in Order'}
+            {selectedTableId > 0 ? `${currentTableName} ${t('table_order')}` : t('walk_in_order')}
           </h2>
           <button onClick={() => setIsMobileCartOpen(false)} className="lg:hidden p-2 text-text-muted hover:text-text-main bg-gray-100 dark:bg-stone-800 rounded-full">
             <X size={20} />
@@ -331,7 +331,7 @@ export default function POS() {
             onChange={(e) => setSelectedTableId(parseInt(e.target.value))}
             className="w-full p-2.5 bg-bg-main border border-border-light rounded-xl font-bold text-sm text-text-main outline-none focus:border-brand-orange cursor-pointer"
           >
-            <option value={0}>⚡ Walk-in (Send to Kitchen)</option>
+            <option value={0}>{t('walk_in_send_kitchen')}</option>
             {tables.map(tItem => {
               const isFree = tItem.status === 'free';
               const isMyTable = tItem.opener_id === user?.id || tItem.opener_username === user?.username;
@@ -345,12 +345,12 @@ export default function POS() {
                   disabled={isLocked}
                 >
                   {isFree
-                    ? `Table ${tItem.name} (${t('free')})`
+                    ? `ጠረጴዛ ${tItem.name} (${t('free')})`
                     : isLocked
-                      ? `🔒 Table ${tItem.name} (Assigned to @${tItem.opener_username})`
+                      ? `🔒 ጠረጴዛ ${tItem.name} (@${tItem.opener_username})`
                       : autoSettleOrders
-                        ? `Table ${tItem.name} (${isMyTable ? t('my_table') : '@' + tItem.opener_username} - Seated)`
-                        : `Table ${tItem.name} (${isMyTable ? t('my_table') : '@' + tItem.opener_username} - ${parseFloat(tItem.running_total).toFixed(2)} Nfk)`}
+                        ? `ጠረጴዛ ${tItem.name} (${isMyTable ? t('my_table') : '@' + tItem.opener_username} - ${t('seated_paid')})`
+                        : `ጠረጴዛ ${tItem.name} (${isMyTable ? t('my_table') : '@' + tItem.opener_username} - ${parseFloat(tItem.running_total).toFixed(2)} Nfk)`}
                 </option>
               );
             })}
@@ -391,7 +391,7 @@ export default function POS() {
 
         <div className="p-4 md:p-6 bg-surface border-t border-border-light shrink-0">
           <div className="flex justify-between items-end mb-4">
-            <span className="text-text-muted font-medium text-base">Order Total</span>
+            <span className="text-text-muted font-medium text-base">{t('order_total')}</span>
             <span className="text-text-main font-extrabold text-2xl md:text-3xl">${grandTotal.toFixed(2)} Nfk</span>
           </div>
 
@@ -402,8 +402,8 @@ export default function POS() {
             >
               <ChefHat size={22} />
               {autoSettleOrders
-                ? (selectedTableId > 0 ? 'Pay Round & Send KOT' : 'Pay & Send to Kitchen')
-                : (selectedTableId > 0 ? t('send_order') : 'Send to Kitchen & Add to Queue')}
+                ? (selectedTableId > 0 ? t('pay_round_send_kot') : t('pay_send_kitchen'))
+                : (selectedTableId > 0 ? t('send_order') : t('send_order'))}
             </button>
 
             <button

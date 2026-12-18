@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  CalendarDays, ChevronDown, DollarSign, ShoppingBag,
+  ChevronDown, DollarSign, ShoppingBag,
   TrendingUp, Ban, Printer, Utensils, Clock, X, AlertTriangle
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -83,7 +83,6 @@ export default function MySales() {
   const orders = salesData?.orders || [];
   const currentShift = salesData?.shift;
 
-  // Directly prints the Server Cash-Out Slip to the thermal receipt printer
   const handlePrintCashOutDirect = async () => {
     if (!salesData) return;
     setPrintingDirect(true);
@@ -112,7 +111,7 @@ export default function MySales() {
             {t('my_shift_sales')}
           </h1>
           <p className="text-text-muted text-xs md:text-sm mt-0.5">
-            Your personal sales record, orders served, and cash-out reconciliation
+            {t('my_shift_desc')}
           </p>
         </div>
 
@@ -143,7 +142,7 @@ export default function MySales() {
             disabled={loading || printingDirect || !salesData}
             className="flex items-center justify-center gap-2 bg-brand-orange hover:bg-brand-orange-hover text-white px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-md shadow-brand-orange/20 active:scale-95 transition-all disabled:opacity-50"
           >
-            <Printer size={16} /> {printingDirect ? 'Printing Slip...' : t('print_cashout_slip')}
+            <Printer size={16} /> {printingDirect ? t('testing') : t('print_cashout_slip')}
           </button>
         </div>
       </header>
@@ -323,40 +322,40 @@ export default function MySales() {
               <div className="w-14 h-14 bg-rose-500/10 text-rose-500 rounded-2xl flex items-center justify-center mx-auto mb-2 border border-rose-500/20">
                 <AlertTriangle size={26} />
               </div>
-              <h2 className="text-xl font-bold text-text-main">Void Order #{selectedOrderToVoid.id}</h2>
+              <h2 className="text-xl font-bold text-text-main">{t('void_order_title', { orderId: selectedOrderToVoid.id })}</h2>
               <p className="text-xs text-text-muted mt-0.5">
-                Surrender the physical kitchen chit to the auditor at the end of your shift.
+                {t('void_order_desc')}
               </p>
             </div>
 
             <form onSubmit={handleConfirmVoid} className="space-y-4">
               <div className="p-3.5 bg-bg-main rounded-2xl border border-border-light text-xs font-mono flex justify-between items-center">
-                <span className="text-text-muted">Order Total to Cancel:</span>
+                <span className="text-text-muted">{t('order_total_cancel')}</span>
                 <span className="font-extrabold text-rose-500 text-sm">{selectedOrderToVoid.total?.toFixed(2)} Nfk</span>
               </div>
 
               <div>
                 <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">
-                  Reason for Cancellation *
+                  {t('reason_cancellation')}
                 </label>
                 <select
                   value={voidReason}
                   onChange={(e) => setVoidReason(e.target.value)}
                   className="w-full p-3 bg-bg-main border border-border-light rounded-xl font-bold text-xs text-text-main outline-none focus:border-brand-orange cursor-pointer"
                 >
-                  <option>Customer Cancelled / Left</option>
-                  <option>Wrong Order Punched</option>
-                  <option>Kitchen Out of Stock / Rejected</option>
-                  <option>Food / Drink Spilled or Defective</option>
-                  <option>Test Order / Training</option>
-                  <option value="Other">Other (Custom Reason)</option>
+                  <option>{t('reason_customer_left')}</option>
+                  <option>{t('reason_wrong_order')}</option>
+                  <option>{t('reason_kitchen_rejected')}</option>
+                  <option>{t('reason_spilled')}</option>
+                  <option>{t('reason_training')}</option>
+                  <option value="Other">{t('reason_other')}</option>
                 </select>
               </div>
 
               {voidReason === 'Other' && (
                 <div>
                   <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">
-                    Custom Reason Note
+                    {t('custom_reason_note')}
                   </label>
                   <input
                     type="text"
@@ -375,14 +374,14 @@ export default function MySales() {
                   onClick={() => setSelectedOrderToVoid(null)}
                   className="flex-1 py-3 bg-gray-100 dark:bg-stone-800 text-text-muted rounded-xl font-bold text-xs hover:bg-gray-200 transition-colors"
                 >
-                  Keep Order
+                  {t('keep_order')}
                 </button>
                 <button
                   type="submit"
                   disabled={voidLoading}
                   className="flex-[2] py-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold text-xs shadow-md shadow-rose-600/30 transition-all active:scale-95 disabled:opacity-50"
                 >
-                  {voidLoading ? 'Canceling...' : 'Confirm Void & Cancel Order'}
+                  {voidLoading ? t('canceling') : t('confirm_void')}
                 </button>
               </div>
             </form>
