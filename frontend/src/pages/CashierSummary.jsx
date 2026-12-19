@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Banknote, ChevronDown, Users, Printer,
+  Banknote, Users, Printer,
   CreditCard, Smartphone, ShoppingBag, X, Clock, ChevronRight
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -12,28 +12,27 @@ export default function CashierSummary() {
   const { t } = useTranslation();
   const venueName = useVenueStore((state) => state.venueName) || 'Zemen POS';
 
-  const [shifts, setShifts] = useState([]);
-  const [selectedShiftId, setSelectedShiftId] = useState('');
   const [cashierData, setCashierData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [printingDirect, setPrintingDirect] = useState(false);
 
+  // Selected waitstaff for the drilldown modal
   const [selectedStaffForOrders, setSelectedStaffForOrders] = useState(null);
 
   useEffect(() => {
-    fetchCashierSummary(selectedShiftId);
-  }, [selectedShiftId]);
+    fetchCurrentShiftSummary();
+    const interval = setInterval(() => {
+      fetchCurrentShiftSummary();
+    }, 15000);
+    return () => clearInterval(interval);
+  }, []);
 
-  const fetchCashierSummary = async (shiftId) => {
+  const fetchCurrentShiftSummary = async () => {
     setLoading(true);
     try {
-      const params = shiftId ? { shift_id: shiftId } : {};
-      const res = await api.get('pos/cashier-summary/', { params });
+      // Without shift_id parameter, backend automatically retrieves the current active shift
+      const res = await api.get('pos/cashier-summary/');
       setCashierData(res.data);
-      setShifts(res.data.shifts || []);
-      if (!selectedShiftId && res.data.shift) {
-        setSelectedShiftId(res.data.shift.id);
-      }
     } catch (error) {
       toast.error('Failed to load cashier cash summary.');
     } finally {
@@ -51,6 +50,7 @@ export default function CashierSummary() {
   const employees = cashierData?.employees || [];
   const currentShift = cashierData?.shift;
 
+  // Directly prints the Cashier Shift Drawer Audit Slip to the thermal printer
   const handlePrintSlipDirect = async () => {
     if (!cashierData) return;
     setPrintingDirect(true);
@@ -84,32 +84,21 @@ export default function CashierSummary() {
           </p>
         </div>
 
-        {/* Shift Dropdown & Direct Print Button */}
+        {/* Current Active Shift Indicator & Direct Print Button */}
         <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-          <div className="relative flex-1 sm:flex-initial min-w-[260px]">
-            <select
-              value={selectedShiftId}
-              onChange={(e) => setSelectedShiftId(e.target.value)}
-              className="appearance-none bg-bg-main border-2 border-border-light rounded-2xl pl-4 pr-10 py-3 font-bold text-sm text-text-main outline-none focus:border-brand-orange cursor-pointer w-full shadow-sm"
-            >
-              {shifts.map(s => {
-                const openDate = new Date(s.datetime_opened).toLocaleDateString([], { day: '2-digit', month: '2-digit' });
-                const openTime = new Date(s.datetime_opened).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                const statusLabel = s.active_status ? '● ACTIVE' : '[CLOSED]';
-                return (
-                  <option key={s.id} value={s.id}>
-                    Shift #{s.id}: {s.name} ({openDate} {openTime}) {statusLabel}
-                  </option>
-                );
-              })}
-            </select>
-            <ChevronDown size={18} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
-          </div>
+          {currentShift && (
+            <div className="px-4 py-2.5 rounded-2xl bg-bg-main border border-border-light flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_8px_#10b981]" />
+              <div className="text-xs font-mono font-bold text-text-main">
+                {currentShift.name} <span className="text-text-muted font-normal">(#{currentShift.id})</span>
+              </div>
+            </div>
+          )}
 
           <button
             onClick={handlePrintSlipDirect}
             disabled={loading || printingDirect || !cashierData}
-            className="flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-3 rounded-2xl font-bold text-sm shadow-md shadow-emerald-600/20 active:scale-95 transition-all disabled:opacity-50"
+            className="flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-2xl font-bold text-sm shadow-md shadow-emerald-600/20 active:scale-95 transition-all disabled:opacity-50"
           >
             <Printer size={18} /> {printingDirect ? t('testing') : t('print_cash_sheet')}
           </button>
