@@ -9,12 +9,11 @@ Supports:
 6. TCP Network printing (socket://<ip>:<port> or <ip>:<port> or <ip>) on Ubuntu and Windows.
 
 Design constraints:
-- Feeds 6 empty lines past the printhead so the cutter blade never cuts the footer text.
-- Triggers the auto-cutter blade (GS V 0).
+- Strictly prints in English ASCII to avoid unreadable characters on non-Ge'ez ROM printers.
+- Uses compact, tight fonts to minimize paper consumption.
+- Feeds 4 empty lines past the printhead and triggers the auto-cutter blade (GS V 0).
 - NO cash drawer kick command is emitted.
 - NO 'Hospitality Terminal' header text.
-- Formats variants into product descriptions reliably: e.g. Gin (Single Shot).
-- Prominently displays ORDER # and item prices on KOT tickets.
 """
 
 import sys
@@ -43,12 +42,22 @@ CMD_ALIGN_CENTER = ESC + b'a\x01'        # Center align
 CMD_ALIGN_RIGHT = ESC + b'a\x02'         # Right align
 CMD_BOLD_ON = ESC + b'E\x01'             # Bold on
 CMD_BOLD_OFF = ESC + b'E\x00'            # Bold off
-CMD_TEXT_NORMAL = GS + b'!\x00'          # 1x normal font size
-CMD_TEXT_DOUBLE_HW = GS + b'!\x11'       # 2x height and 2x width
-CMD_TEXT_DOUBLE_H = GS + b'!\x01'        # 2x height
+CMD_TEXT_NORMAL = GS + b'!\x00'          # 1x normal compact font size
+CMD_TEXT_DOUBLE_H = GS + b'!\x01'        # 2x height only for section titles
 
-# Auto-cutter: feed 6 blank lines to clear the blade offset, then trigger auto-cut (GS V 0)
-CMD_FEED_AND_CUT = b"\n\n\n\n\n\n" + GS + b"V\x00"
+# Auto-cutter: feed 4 blank lines to clear the blade offset, then trigger auto-cut (GS V 0)
+CMD_FEED_AND_CUT = b"\n\n\n\n" + GS + b"V\x00"
+
+def strip_non_ascii(text: str) -> str:
+    """Strips non-ASCII (e.g. Ge'ez/Tigrinya) characters for hardware receipt output."""
+    if not text:
+        return ""
+    # Remove Ge'ez and non-ascii characters that confuse thermal character ROMs
+    cleaned = re.sub(r'[\u1200-\u137F]', '', str(text))
+    # Clean up empty parentheses left after stripping Tigrinya translations
+    cleaned = re.sub(r'\(\s*\)', '', cleaned)
+    cleaned = re.sub(r'\s+', ' ', cleaned).strip()
+    return cleaned
 
 def format_row(left_str: str, right_str: str, width: int = RECEIPT_WIDTH) -> str:
     """Formats a left-and-right justified row on the 80mm receipt."""
@@ -60,16 +69,22 @@ def format_row(left_str: str, right_str: str, width: int = RECEIPT_WIDTH) -> str
         space_needed = width - len(left) - len(right)
     return left + (" " * max(1, space_needed)) + right
 
-def format_item_display_name(item: dict) -> str:
+def format_item_english_display_name(item: dict) -> str:
     """
-    Guarantees that a product variant is explicitly displayed in the name.
-    E.g., 'Asmara Gin (Single Shot)' instead of just 'Asmara Gin'.
+    Guarantees the item and variant are formatted purely in English ASCII.
+    E.g. 'Asmara Gin (Single Shot)' even if the user interface is in Tigrinya.
     """
-    raw_name = item.get('receipt_name') or item.get('name') or item.get('product_name') or "Item"
+    raw_name = item.get('name') or item.get('product_name') or item.get('receipt_name') or "Item"
+    # Ensure English name is prioritized
+    clean_name = strip_non_ascii(raw_name) or "Item"
+    
     variant = item.get('variant_name') or item.get('variant') or item.get('portion_name')
-    if variant and str(variant).lower() not in ("base", "none", "standard") and f"({variant})" not in raw_name:
-        return f"{raw_name} ({variant})"
-    return raw_name
+    if variant:
+        clean_variant = strip_non_ascii(variant)
+        if clean_variant and clean_variant.lower() not in ("base", "none", "standard") and f"({clean_variant})" not in clean_name:
+            return f"{clean_name} ({clean_variant})"
+            
+    return clean_name
 
 def build_customer_receipt_bytes(
     venue_name: str,
@@ -84,21 +99,24 @@ def build_customer_receipt_bytes(
     footer_text: str = "Thank you for dining with us!"
 ) -> bytes:
     """
-    Builds the binary ESC/POS stream for an itemized customer receipt.
-    Guarantees portion variants are printed and safe bottom margin clears cutter.
+    Builds a compact binary ESC/POS stream for an itemized customer receipt.
+    Strictly English text with compact typography to save paper.
     """
     buf = bytearray()
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    clean_venue = strip_non_ascii(venue_name) or "ZEMEN POS"
+    clean_server = strip_non_ascii(server_name) or "Staff"
+    clean_table = strip_non_ascii(table_name) or "Walk-in"
+    clean_footer = strip_non_ascii(footer_text) or "Thank you for visiting!"
 
-    # 1. Initialize
+    # 1. Initialize & Set normal compact font
     buf.extend(CMD_INIT)
+    buf.extend(CMD_TEXT_NORMAL)
 
     # 2. Header
     buf.extend(CMD_ALIGN_CENTER)
     buf.extend(CMD_BOLD_ON)
-    buf.extend(CMD_TEXT_DOUBLE_HW)
-    buf.extend(f"{venue_name.upper()}\n".encode('latin-1', 'replace'))
-    buf.extend(CMD_TEXT_NORMAL)
+    buf.extend(f"{clean_venue.upper()}\n".encode('ascii', 'replace'))
     buf.extend(CMD_BOLD_OFF)
     buf.extend(b"Asmara, Eritrea\n")
     buf.extend(b"------------------------------------------\n")
@@ -107,56 +125,52 @@ def build_customer_receipt_bytes(
 
     # 3. Metadata
     buf.extend(CMD_ALIGN_LEFT)
-    buf.extend(f"Date:        {now_str}\n".encode('latin-1', 'replace'))
-    buf.extend(f"Server:      @{server_name}\n".encode('latin-1', 'replace'))
-    buf.extend(f"Destination: {table_name}\n".encode('latin-1', 'replace'))
+    buf.extend(f"Date:   {now_str}   Server: @{clean_server}\n".encode('ascii', 'replace'))
+    dest_line = f"Table:  {clean_table}"
     if order_id:
-        buf.extend(f"Order #:     #{order_id}\n".encode('latin-1', 'replace'))
-    buf.extend(f"Payment:     {payment_method.upper()}\n".encode('latin-1', 'replace'))
+        dest_line += f"   Order #: #{order_id}"
+    buf.extend(f"{dest_line}\n".encode('ascii', 'replace'))
+    buf.extend(f"Pay:    {payment_method.upper()}\n".encode('ascii', 'replace'))
     buf.extend(b"------------------------------------------\n")
 
     # 4. Items Table Header
     buf.extend(CMD_BOLD_ON)
-    buf.extend(format_row("ITEM DESCRIPTION", "TOTAL").encode('latin-1', 'replace') + b"\n")
+    buf.extend(format_row("ITEM", "TOTAL").encode('ascii', 'replace') + b"\n")
     buf.extend(CMD_BOLD_OFF)
     buf.extend(b"- - - - - - - - - - - - - - - - - - - - -\n")
 
-    # 5. Items Lines
+    # 5. Compact Items Lines
     for item in items:
         qty = float(item.get('qty', 1))
         price = float(item.get('price', item.get('unit_price', 0)))
         line_total = qty * price
-        name = format_item_display_name(item)
+        name = format_item_english_display_name(item)
 
-        buf.extend(CMD_BOLD_ON)
-        buf.extend(format_row(f"{name}", f"{line_total:.2f} Nfk").encode('latin-1', 'replace') + b"\n")
-        buf.extend(CMD_BOLD_OFF)
-        buf.extend(f"  {qty:g}x @ {price:.2f} Nfk each\n".encode('latin-1', 'replace'))
+        # Single compact row per item
+        buf.extend(format_row(f"{qty:g}x {name}", f"{line_total:.2f} Nfk").encode('ascii', 'replace') + b"\n")
 
     buf.extend(b"==========================================\n")
 
-    # 6. Total Box
+    # 6. Total Box (Compact Bold)
     buf.extend(CMD_BOLD_ON)
-    buf.extend(CMD_TEXT_DOUBLE_H)
-    buf.extend(format_row("TOTAL DUE:", f"{total:.2f} Nfk").encode('latin-1', 'replace') + b"\n")
-    buf.extend(CMD_TEXT_NORMAL)
+    buf.extend(format_row("TOTAL DUE:", f"{total:.2f} Nfk").encode('ascii', 'replace') + b"\n")
     buf.extend(CMD_BOLD_OFF)
     buf.extend(b"==========================================\n")
 
     if paid_amount is not None:
-        buf.extend(format_row("Tendered:", f"{float(paid_amount):.2f} Nfk").encode('latin-1', 'replace') + b"\n")
+        buf.extend(format_row("Tendered:", f"{float(paid_amount):.2f} Nfk").encode('ascii', 'replace') + b"\n")
     if change_due is not None and float(change_due) >= 0:
         buf.extend(CMD_BOLD_ON)
-        buf.extend(format_row("Change Due:", f"{float(change_due):.2f} Nfk").encode('latin-1', 'replace') + b"\n")
+        buf.extend(format_row("Change Due:", f"{float(change_due):.2f} Nfk").encode('ascii', 'replace') + b"\n")
         buf.extend(CMD_BOLD_OFF)
 
-    # 7. Footer & Safe Auto-Cut Spacing
+    # 7. Compact Footer & Auto-Cut
     buf.extend(CMD_ALIGN_CENTER)
     buf.extend(b"------------------------------------------\n")
-    if footer_text:
-        buf.extend(f"{footer_text}\n".encode('latin-1', 'replace'))
+    buf.extend(f"{clean_footer}\n".encode('ascii', 'replace'))
     buf.extend(b"*** THANK YOU & COME AGAIN ***\n")
 
+    # 4 blank lines for tear margin then cutter
     buf.extend(CMD_FEED_AND_CUT)
 
     return bytes(buf)
@@ -171,37 +185,35 @@ def build_kitchen_ticket_bytes(
     print_prices: bool = True
 ) -> bytes:
     """
-    Builds the binary ESC/POS stream for a Kitchen Order Ticket (KOT).
-    Includes prominent ORDER #, variant names, item prices, and round total.
+    Builds a compact binary ESC/POS stream for a Kitchen Order Ticket (KOT).
+    Strictly English text with compact typography.
     """
     buf = bytearray()
     time_str = datetime.now().strftime("%H:%M:%S")
+    clean_station = strip_non_ascii(station_name) or "MAIN PREP"
+    clean_table = strip_non_ascii(table_name) or "TABLE"
+    clean_server = strip_non_ascii(server_name) or "Staff"
 
     buf.extend(CMD_INIT)
+    buf.extend(CMD_TEXT_NORMAL)
     buf.extend(CMD_ALIGN_CENTER)
     buf.extend(CMD_BOLD_ON)
-    buf.extend(CMD_TEXT_DOUBLE_HW)
-    buf.extend(f"*** {station_name.upper()} ***\n".encode('latin-1', 'replace'))
-    buf.extend(CMD_TEXT_NORMAL)
+    buf.extend(f"*** {clean_station.upper()} (KOT) ***\n".encode('ascii', 'replace'))
     buf.extend(CMD_BOLD_OFF)
-    buf.extend(b"KITCHEN ORDER TICKET (KOT)\n")
     buf.extend(b"------------------------------------------\n")
 
-    # Large Table Identifier
+    # Table & Order header
     buf.extend(CMD_BOLD_ON)
-    buf.extend(CMD_TEXT_DOUBLE_HW)
-    buf.extend(f"{table_name.upper()}\n".encode('latin-1', 'replace'))
-    
-    # Prominent Order # for all prep stations
-    order_num_str = f"ORDER #{order_id}" if order_id else "ORDER"
-    buf.extend(f"{order_num_str}\n".encode('latin-1', 'replace'))
+    buf.extend(CMD_TEXT_DOUBLE_H)
+    order_num_str = f"#{order_id}" if order_id else ""
+    buf.extend(f"{clean_table.upper()}   {order_num_str}\n".encode('ascii', 'replace'))
     buf.extend(CMD_TEXT_NORMAL)
     buf.extend(CMD_BOLD_OFF)
 
-    buf.extend(f"Server: @{server_name} | Time: {time_str}\n".encode('latin-1', 'replace'))
+    buf.extend(f"Server: @{clean_server} | Time: {time_str}\n".encode('ascii', 'replace'))
     buf.extend(b"==========================================\n")
 
-    # Prep items with portion variant and prices
+    # Prep items
     buf.extend(CMD_ALIGN_LEFT)
     round_total = 0.0
 
@@ -210,27 +222,20 @@ def build_kitchen_ticket_bytes(
         price = float(item.get('price', item.get('unit_price', 0)))
         line_total = qty * price
         round_total += line_total
-        name = format_item_display_name(item)
+        name = format_item_english_display_name(item)
 
         buf.extend(CMD_BOLD_ON)
-        buf.extend(CMD_TEXT_DOUBLE_H)
         if print_prices and price > 0:
-            buf.extend(format_row(f"[ {qty:g} ] {name}", f"{line_total:.2f} Nfk").encode('latin-1', 'replace') + b"\n")
-            buf.extend(CMD_TEXT_NORMAL)
-            buf.extend(CMD_BOLD_OFF)
-            buf.extend(f"  @ {price:.2f} Nfk each\n".encode('latin-1', 'replace'))
+            buf.extend(format_row(f"[ {qty:g} ] {name}", f"{line_total:.2f} Nfk").encode('ascii', 'replace') + b"\n")
         else:
-            buf.extend(f"[ {qty:g} ] {name}\n".encode('latin-1', 'replace'))
-            buf.extend(CMD_TEXT_NORMAL)
-            buf.extend(CMD_BOLD_OFF)
+            buf.extend(f"[ {qty:g} ] {name}\n".encode('ascii', 'replace'))
+        buf.extend(CMD_BOLD_OFF)
 
     buf.extend(b"------------------------------------------\n")
 
     if print_prices and round_total > 0:
         buf.extend(CMD_BOLD_ON)
-        buf.extend(CMD_TEXT_DOUBLE_H)
-        buf.extend(format_row("ROUND TOTAL:", f"{round_total:.2f} Nfk").encode('latin-1', 'replace') + b"\n")
-        buf.extend(CMD_TEXT_NORMAL)
+        buf.extend(format_row("ROUND TOTAL:", f"{round_total:.2f} Nfk").encode('ascii', 'replace') + b"\n")
         buf.extend(CMD_BOLD_OFF)
         buf.extend(b"------------------------------------------\n")
 
@@ -250,31 +255,31 @@ def build_server_cashout_bytes(
     total_sales: float,
     items_sold: list = None
 ) -> bytes:
-    """Builds the binary ESC/POS stream for a Server End-of-Shift Cash-Out Slip."""
+    """Builds a compact binary ESC/POS stream for a Server Cash-Out Slip."""
     buf = bytearray()
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    clean_venue = strip_non_ascii(venue_name) or "ZEMEN POS"
+    clean_server = strip_non_ascii(server_name) or "Staff"
+    clean_shift = strip_non_ascii(shift_name) or "Shift"
 
     buf.extend(CMD_INIT)
+    buf.extend(CMD_TEXT_NORMAL)
     buf.extend(CMD_ALIGN_CENTER)
     buf.extend(CMD_BOLD_ON)
-    buf.extend(CMD_TEXT_DOUBLE_HW)
-    buf.extend(f"{venue_name.upper()}\n".encode('latin-1', 'replace'))
-    buf.extend(CMD_TEXT_NORMAL)
-    buf.extend(CMD_BOLD_OFF)
+    buf.extend(f"{clean_venue.upper()}\n".encode('ascii', 'replace'))
     buf.extend(b"SERVER CASH-OUT REPORT\n")
+    buf.extend(CMD_BOLD_OFF)
     buf.extend(b"------------------------------------------\n")
 
     buf.extend(CMD_ALIGN_LEFT)
-    buf.extend(f"Server:     @{server_name} ({server_role.upper()})\n".encode('latin-1', 'replace'))
-    buf.extend(f"Shift:      #{shift_id} ({shift_name})\n".encode('latin-1', 'replace'))
-    buf.extend(f"Printed:    {now_str}\n".encode('latin-1', 'replace'))
+    buf.extend(f"Server:  @{clean_server} ({server_role.upper()})\n".encode('ascii', 'replace'))
+    buf.extend(f"Shift:   #{shift_id} ({clean_shift})\n".encode('ascii', 'replace'))
+    buf.extend(f"Printed: {now_str}\n".encode('ascii', 'replace'))
     buf.extend(b"------------------------------------------\n")
 
     buf.extend(CMD_BOLD_ON)
-    buf.extend(format_row("TOTAL ORDERS:", str(order_count)).encode('latin-1', 'replace') + b"\n")
-    buf.extend(CMD_TEXT_DOUBLE_H)
-    buf.extend(format_row("TOTAL REVENUE:", f"{total_sales:.2f} Nfk").encode('latin-1', 'replace') + b"\n")
-    buf.extend(CMD_TEXT_NORMAL)
+    buf.extend(format_row("TOTAL ORDERS:", str(order_count)).encode('ascii', 'replace') + b"\n")
+    buf.extend(format_row("TOTAL REVENUE:", f"{total_sales:.2f} Nfk").encode('ascii', 'replace') + b"\n")
     buf.extend(CMD_BOLD_OFF)
     buf.extend(b"==========================================\n")
 
@@ -284,14 +289,13 @@ def build_server_cashout_bytes(
         buf.extend(CMD_ALIGN_LEFT)
         for it in items_sold:
             qty = it.get('quantity', it.get('qty', 1))
-            name = format_item_display_name(it)
+            name = format_item_english_display_name(it)
             price = float(it.get('total_price', it.get('subtotal', 0)))
-            buf.extend(format_row(f"{qty:g}x {name}", f"{price:.2f} Nfk").encode('latin-1', 'replace') + b"\n")
+            buf.extend(format_row(f"{qty:g}x {name}", f"{price:.2f} Nfk").encode('ascii', 'replace') + b"\n")
         buf.extend(b"------------------------------------------\n")
 
     buf.extend(CMD_ALIGN_CENTER)
     buf.extend(b"*** SERVER RECONCILIATION SLIP ***\n")
-    buf.extend(b"Please hand to Cashier or Manager\n")
     buf.extend(CMD_FEED_AND_CUT)
 
     return bytes(buf)
@@ -303,23 +307,24 @@ def build_cashier_summary_bytes(
     totals: dict,
     employees: list = None
 ) -> bytes:
-    """Builds the binary ESC/POS stream for a Cashier Shift Drawer Audit Sheet."""
+    """Builds a compact binary ESC/POS stream for a Cashier Shift Drawer Audit Sheet."""
     buf = bytearray()
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    clean_venue = strip_non_ascii(venue_name) or "ZEMEN POS"
+    clean_shift = strip_non_ascii(shift_name) or "Shift"
 
     buf.extend(CMD_INIT)
+    buf.extend(CMD_TEXT_NORMAL)
     buf.extend(CMD_ALIGN_CENTER)
     buf.extend(CMD_BOLD_ON)
-    buf.extend(CMD_TEXT_DOUBLE_HW)
-    buf.extend(f"{venue_name.upper()}\n".encode('latin-1', 'replace'))
-    buf.extend(CMD_TEXT_NORMAL)
-    buf.extend(CMD_BOLD_OFF)
+    buf.extend(f"{clean_venue.upper()}\n".encode('ascii', 'replace'))
     buf.extend(b"CASHIER SHIFT DRAWER AUDIT\n")
+    buf.extend(CMD_BOLD_OFF)
     buf.extend(b"------------------------------------------\n")
 
     buf.extend(CMD_ALIGN_LEFT)
-    buf.extend(f"Shift:      #{shift_id} ({shift_name})\n".encode('latin-1', 'replace'))
-    buf.extend(f"Printed:    {now_str}\n".encode('latin-1', 'replace'))
+    buf.extend(f"Shift:   #{shift_id} ({clean_shift})\n".encode('ascii', 'replace'))
+    buf.extend(f"Printed: {now_str}\n".encode('ascii', 'replace'))
     buf.extend(b"==========================================\n")
 
     total_cash = float(totals.get('total_cash', 0))
@@ -328,14 +333,12 @@ def build_cashier_summary_bytes(
     order_count = totals.get('orders_count', 0)
 
     buf.extend(CMD_BOLD_ON)
-    buf.extend(CMD_TEXT_DOUBLE_H)
-    buf.extend(format_row("TOTAL CASH:", f"{total_cash:.2f} Nfk").encode('latin-1', 'replace') + b"\n")
-    buf.extend(CMD_TEXT_NORMAL)
+    buf.extend(format_row("TOTAL CASH:", f"{total_cash:.2f} Nfk").encode('ascii', 'replace') + b"\n")
     buf.extend(CMD_BOLD_OFF)
     buf.extend(b"------------------------------------------\n")
-    buf.extend(format_row("Card Payments:", f"{total_card:.2f} Nfk").encode('latin-1', 'replace') + b"\n")
-    buf.extend(format_row("Mobile Transfer:", f"{total_trans:.2f} Nfk").encode('latin-1', 'replace') + b"\n")
-    buf.extend(format_row("Total Orders:", str(order_count)).encode('latin-1', 'replace') + b"\n")
+    buf.extend(format_row("Card Payments:", f"{total_card:.2f} Nfk").encode('ascii', 'replace') + b"\n")
+    buf.extend(format_row("Mobile Transfer:", f"{total_trans:.2f} Nfk").encode('ascii', 'replace') + b"\n")
+    buf.extend(format_row("Total Orders:", str(order_count)).encode('ascii', 'replace') + b"\n")
     buf.extend(b"==========================================\n")
 
     if employees:
@@ -343,10 +346,10 @@ def build_cashier_summary_bytes(
         buf.extend(b"-- STAFF CASH BREAKDOWN --\n")
         buf.extend(CMD_ALIGN_LEFT)
         for emp in employees:
-            uname = emp.get('username', 'staff')
+            uname = strip_non_ascii(emp.get('username', 'staff'))
             orders = emp.get('orders_count', 0)
             cash = float(emp.get('cash_total', 0))
-            buf.extend(format_row(f"@{uname} ({orders} ord)", f"{cash:.2f} Nfk").encode('latin-1', 'replace') + b"\n")
+            buf.extend(format_row(f"@{uname} ({orders} ord)", f"{cash:.2f} Nfk").encode('ascii', 'replace') + b"\n")
         buf.extend(b"------------------------------------------\n")
 
     buf.extend(CMD_ALIGN_CENTER)
@@ -356,27 +359,26 @@ def build_cashier_summary_bytes(
     return bytes(buf)
 
 def build_test_slip_bytes(venue_name: str, target: str) -> bytes:
-    """Builds a diagnostic test slip with safe auto-cut."""
+    """Builds a diagnostic test slip with compact typography."""
     buf = bytearray()
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    clean_venue = strip_non_ascii(venue_name) or "ZEMEN POS"
 
     buf.extend(CMD_INIT)
+    buf.extend(CMD_TEXT_NORMAL)
     buf.extend(CMD_ALIGN_CENTER)
     buf.extend(CMD_BOLD_ON)
-    buf.extend(CMD_TEXT_DOUBLE_HW)
     buf.extend(b"TEST PRINT OK\n")
-    buf.extend(CMD_TEXT_NORMAL)
+    buf.extend(f"{clean_venue.upper()}\n".encode('ascii', 'replace'))
     buf.extend(CMD_BOLD_OFF)
-    buf.extend(f"{venue_name.upper()}\n".encode('latin-1', 'replace'))
     buf.extend(b"Nigachi NC-TP300 Thermal Printer\n")
     buf.extend(b"------------------------------------------\n")
     buf.extend(CMD_ALIGN_LEFT)
-    buf.extend(f"Timestamp:  {now_str}\n".encode('latin-1', 'replace'))
-    buf.extend(f"Target:     {target}\n".encode('latin-1', 'replace'))
-    buf.extend(f"Platform:   {sys.platform}\n".encode('latin-1', 'replace'))
-    buf.extend(b"Column:     42 Columns (80mm Paper Roll)\n")
+    buf.extend(f"Timestamp:  {now_str}\n".encode('ascii', 'replace'))
+    buf.extend(f"Target:     {target}\n".encode('ascii', 'replace'))
+    buf.extend(f"Platform:   {sys.platform}\n".encode('ascii', 'replace'))
+    buf.extend(b"Typography: Compact Font A\n")
     buf.extend(b"Auto-Cut:   Enabled (GS V 0)\n")
-    buf.extend(b"Drawer:     Manual (No Kick Command)\n")
     buf.extend(b"------------------------------------------\n")
     buf.extend(CMD_ALIGN_CENTER)
     buf.extend(b"*** ZEMEN POS HARDWARE LINK OK ***\n")

@@ -15,7 +15,21 @@ class ReportDashboardView(APIView):
         end_date_str = request.query_params.get('end_date')
         start_date_str = request.query_params.get('start_date')
         
-        end_date = parse_date(end_date_str) if end_date_str else timezone.now().date()
+        # Determine local date boundaries for today's sales calculation
+        local_now = timezone.localtime(timezone.now())
+        today_date = local_now.date()
+        today_start = timezone.make_aware(datetime_combine(today_date, 0, 0, 0), timezone.get_current_timezone())
+        today_end = today_start + timedelta(days=1)
+
+        today_completed_sales = Sale.objects.filter(
+            created_at__gte=today_start,
+            created_at__lt=today_end,
+            is_void=False,
+            is_paid=True
+        )
+        todays_sales_revenue = today_completed_sales.aggregate(val=Sum('paid_amount'))['val'] or 0
+
+        end_date = parse_date(end_date_str) if end_date_str else today_date
         start_date = parse_date(start_date_str) if start_date_str else end_date - timedelta(days=30)
         end_date_inclusive = end_date + timedelta(days=1)
 
@@ -52,11 +66,20 @@ class ReportDashboardView(APIView):
         hours = [{"hour": f"{e['hour']}:00", "orders": e['orders']} for e in hourly_data]
 
         return Response({
-            "summary": {"revenue": float(total_revenue), "orders": total_orders, "voided": float(total_voided)},
+            "summary": {
+                "revenue": float(total_revenue),
+                "orders": total_orders,
+                "voided": float(total_voided),
+                "todays_sales": float(todays_sales_revenue)
+            },
             "trend": trend_data,
             "top_products": product_data,
             "hourly": hours
         })
+
+def datetime_combine(date_obj, hour=0, minute=0, second=0):
+    import datetime
+    return datetime.datetime.combine(date_obj, datetime.time(hour, minute, second))
 
 class ZReportView(APIView):
     permission_classes = [IsAdminUserRole]
@@ -134,7 +157,6 @@ class ZReportView(APIView):
         )
         cat_breakdown = [{"name": c['cat_name'] or "Services/Other", "revenue": float(c['revenue'])} for c in categories]
 
-        # Itemized Voided Orders list for Auditor Inspection
         voided_sales_qs = sales.filter(is_void=True).select_related('user', 'table', 'voided_by').order_by('-created_at')
         voided_orders_list = [
             {

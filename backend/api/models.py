@@ -24,9 +24,10 @@ class Setting(models.Model):
     footer_text = models.TextField(default="Thank you for dining with us!")
     is_setup_completed = models.BooleanField(default=False)
     
-    # DRM & Licensing Fields
+    # DRM & Licensing Fields (Hardware-Bound Anti-Cloning)
     is_activated = models.BooleanField(default=False)
     license_key = models.CharField(max_length=64, blank=True, null=True)
+    device_signature = models.CharField(max_length=128, blank=True, null=True)
     activation_nonce = models.CharField(max_length=32, blank=True, null=True)
     activated_at = models.DateTimeField(blank=True, null=True)
 

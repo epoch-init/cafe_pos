@@ -45,27 +45,8 @@ export default function KitchenOrderPreviewModal({
 
   if (!isOpen) return null;
 
-  const handlePrintStationDirect = async (station) => {
-    setPrintingDirect(true);
-    try {
-      const res = await api.post('printers/print-kot/', {
-        stationName: station.kitchen_name,
-        tableName,
-        serverName,
-        order_id: orderId,
-        items: station.items,
-        kitchen_id: station.kitchen_id,
-        target: station.printer_target || defaultPrinterTarget
-      });
-      toast.success(res.data.message || `${station.kitchen_name} ${t('print_station_ticket')}`);
-    } catch (err) {
-      toast.error(err.response?.data?.error || `Failed to print to ${station.kitchen_name}`);
-    } finally {
-      setPrintingDirect(false);
-    }
-  };
-
-  const handlePrintAllStationsDirect = async () => {
+  // Single unified print-and-dispatch handler: saves the sale and prints all stations
+  const handlePrintAllStationsAndDispatch = async () => {
     setPrintingDirect(true);
     try {
       for (const station of stationGroups) {
@@ -79,7 +60,7 @@ export default function KitchenOrderPreviewModal({
           target: station.printer_target || defaultPrinterTarget
         });
       }
-      toast.success('All station tickets sent to thermal printer!');
+      toast.success(t('print_all_stations_dispatch') + ' OK!');
       onConfirmSend({ skipPrinter: true });
     } catch (err) {
       toast.error('Failed to print station tickets. Please check printer.');
@@ -128,7 +109,7 @@ export default function KitchenOrderPreviewModal({
           </div>
         )}
 
-        {/* Active Station Ticket Preview */}
+        {/* Active Station Ticket Preview (Purely visual inspection) */}
         <div className="flex-1 overflow-y-auto py-2">
           {currentStation && (
             <div className="w-full bg-white text-black p-4 rounded-2xl shadow-md border border-stone-300 mx-auto max-w-[340px]">
@@ -143,18 +124,6 @@ export default function KitchenOrderPreviewModal({
                   printPrices: printPriceOnKot
                 })
               }} />
-
-              {/* Station-specific quick direct print button */}
-              <div className="pt-3 border-t border-dashed border-stone-400 mt-3">
-                <button
-                  type="button"
-                  onClick={() => handlePrintStationDirect(currentStation)}
-                  disabled={printingDirect}
-                  className="w-full py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors shadow-sm disabled:opacity-50"
-                >
-                  <Printer size={14} /> {t('print_station_ticket', { station: currentStation.kitchen_name })}
-                </button>
-              </div>
             </div>
           )}
         </div>
@@ -163,7 +132,7 @@ export default function KitchenOrderPreviewModal({
         <div className="flex flex-col gap-2 pt-3 border-t border-border-light shrink-0">
           <button
             type="button"
-            onClick={handlePrintAllStationsDirect}
+            onClick={handlePrintAllStationsAndDispatch}
             disabled={loading || printingDirect}
             className="w-full py-3.5 bg-brand-orange text-white rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 hover:bg-brand-orange-hover active:scale-95 transition-all shadow-md shadow-brand-orange/20 disabled:opacity-50"
           >

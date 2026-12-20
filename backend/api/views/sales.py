@@ -9,6 +9,7 @@ from api.models import Sale, SaleItem, Product, ProductVariant, Table, TableOrde
 from api.serializers.sales import SaleSerializer, CheckoutInputSerializer, BilliardsCheckoutSerializer
 from api.permissions import IsCashierOrAdmin, IsAdminUserRole
 from api.services.shift_service import get_current_active_shift
+from api.services.drm_service import is_system_activated, get_allowed_trial_product_ids, TRIAL_MAX_PRODUCTS
 from api.services.printer_service import (
     build_kitchen_ticket_bytes,
     build_customer_receipt_bytes,
@@ -21,10 +22,6 @@ class SaleViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsCashierOrAdmin]
 
 class NextOrderIdView(views.APIView):
-    """
-    Returns the upcoming order number (Sale ID) so that waitstaff can inspect
-    the exact Order # directly on KOT previews before confirming the order.
-    """
     permission_classes = [IsCashierOrAdmin]
 
     def get(self, request):
@@ -50,6 +47,19 @@ class CheckoutAPIView(views.APIView):
         active_day = get_current_active_shift(auto_rotate=True)
         if not active_day:
             return Response({"error": "No active accounting day. Admin must open a shift or enable automatic shifts."}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Anti-Cloning & Preloaded Catalog DRM Check
+        if not is_system_activated():
+            allowed_ids = get_allowed_trial_product_ids()
+            for item in data['items']:
+                if item['product_id'] not in allowed_ids:
+                    return Response(
+                        {
+                            "error": "license_required",
+                            "message": f"Trial mode is limited to the first {TRIAL_MAX_PRODUCTS} products. Please activate this machine to unlock all menu items."
+                        },
+                        status=status.HTTP_403_FORBIDDEN
+                    )
 
         setting = Setting.objects.first()
         is_auto_settle = bool(setting and setting.auto_settle_orders)
@@ -106,7 +116,6 @@ class CheckoutAPIView(views.APIView):
                 except ProductVariant.DoesNotExist:
                     pass
             
-            # Guarantee variant name is included in product_name
             p_name = item.get('receipt_name') or product.name
             if variant and f"({variant.variant_name})" not in p_name:
                 p_name = f"{product.name} ({variant.variant_name})"
@@ -185,7 +194,6 @@ class CheckoutAPIView(views.APIView):
                 "subtotal": float(item.subtotal)
             })
 
-        # Automatic Background Kitchen Printing
         venue_name = setting.venue_name if setting else "Zemen POS"
         dest_name = f"Table {table.name}" if is_table_order else "Walk-in"
 

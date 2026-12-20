@@ -32,7 +32,7 @@ def admin_user():
 class TestPrinterSuite:
 
     def test_customer_receipt_bytes_generation(self):
-        """Verifies customer receipt ESC/POS stream excludes Hospitality Terminal, includes variants, feeds extra lines and auto-cuts."""
+        """Verifies customer receipt ESC/POS stream excludes Hospitality Terminal, prints English ASCII, and auto-cuts."""
         items = [
             {'name': 'Asmara Gin', 'variant': 'Single Shot', 'qty': 2, 'price': 50.0},
             {'name': 'Burger', 'qty': 1, 'price': 150.0}
@@ -55,11 +55,11 @@ class TestPrinterSuite:
         assert b"250.00 Nfk" in raw
         assert b"Change Due:" in raw
         assert b"HOSPITALITY TERMINAL" not in raw
-        assert raw.endswith(b"\n\n\n\n\n\n\x1dV\x00")
+        assert raw.endswith(b"\n\n\n\n\x1dV\x00")
         assert b"\x1bp" not in raw
 
     def test_kitchen_ticket_bytes_generation_with_prominent_order_id_and_prices(self):
-        """Verifies KOT ticket stream formats prominent ORDER #, items with prices, and round total."""
+        """Verifies KOT ticket stream formats prominent ORDER #, items with prices, and round total in English."""
         items = [{'name': 'Asmara Gin', 'variant': 'Single Shot', 'qty': 2, 'price': 50.0}]
         raw = build_kitchen_ticket_bytes(
             venue_name="Zemen Lounge",
@@ -73,11 +73,11 @@ class TestPrinterSuite:
 
         assert b"MAIN KITCHEN" in raw
         assert b"TABLE 7" in raw
-        assert b"ORDER #104" in raw
+        assert b"#104" in raw
         assert b"Asmara Gin (Single Shot)" in raw
         assert b"100.00 Nfk" in raw
         assert b"ROUND TOTAL:" in raw
-        assert raw.endswith(b"\n\n\n\n\n\n\x1dV\x00")
+        assert raw.endswith(b"\n\n\n\n\x1dV\x00")
 
     def test_server_cashout_bytes_generation(self):
         raw = build_server_cashout_bytes(
@@ -93,7 +93,7 @@ class TestPrinterSuite:
         assert b"SERVER CASH-OUT REPORT" in raw
         assert b"@waiter_sam" in raw
         assert b"1250.00 Nfk" in raw
-        assert raw.endswith(b"\n\n\n\n\n\n\x1dV\x00")
+        assert raw.endswith(b"\n\n\n\n\x1dV\x00")
 
     def test_cashier_summary_bytes_generation(self):
         raw = build_cashier_summary_bytes(
@@ -105,14 +105,14 @@ class TestPrinterSuite:
         )
         assert b"CASHIER SHIFT DRAWER AUDIT" in raw
         assert b"3200.00 Nfk" in raw
-        assert raw.endswith(b"\n\n\n\n\n\n\x1dV\x00")
+        assert raw.endswith(b"\n\n\n\n\x1dV\x00")
 
     def test_test_slip_bytes_generation(self):
         raw = build_test_slip_bytes("Zemen Lounge", "POS-80")
         assert b"TEST PRINT OK" in raw
         assert b"POS-80" in raw
         assert b"Auto-Cut:   Enabled (GS V 0)" in raw
-        assert raw.endswith(b"\n\n\n\n\n\n\x1dV\x00")
+        assert raw.endswith(b"\n\n\n\n\x1dV\x00")
 
     def test_send_raw_rejects_empty_target(self):
         success, msg = send_raw_to_printer("", b"Test data")

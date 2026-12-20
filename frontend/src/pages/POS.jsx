@@ -294,13 +294,15 @@ export default function POS() {
         </div>
       </div>
 
+      {/* Floating mobile cart button positioned safely above the 64px bottom navbar */}
       <button
         onClick={() => setIsMobileCartOpen(true)}
-        className="lg:hidden fixed bottom-6 right-6 z-30 bg-brand-orange text-white p-4 rounded-full shadow-2xl shadow-brand-orange/40 flex items-center justify-center hover:bg-brand-orange-hover active:scale-95 transition-all"
+        className="lg:hidden fixed bottom-20 right-5 z-40 bg-brand-orange text-white p-4 rounded-full shadow-2xl shadow-brand-orange/50 flex items-center justify-center hover:bg-brand-orange-hover active:scale-90 transition-all border-2 border-white/20"
+        aria-label="Open Cart"
       >
         <ShoppingCart size={24} />
         {cartItemCount > 0 && (
-          <span className="absolute -top-2 -right-2 bg-red-500 text-white text-xs font-bold w-6 h-6 rounded-full flex items-center justify-center border-2 border-surface">
+          <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-xs font-bold w-6 h-6 rounded-full flex items-center justify-center border-2 border-surface shadow-md">
             {cartItemCount}
           </span>
         )}
