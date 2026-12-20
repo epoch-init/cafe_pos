@@ -12,24 +12,33 @@ export default function Dashboard() {
   const [stats, setStats] = useState({
     products: 0,
     categories: 0,
-    activeShift: null
+    activeShift: null,
+    todaysSales: 0.0,
+    activePersonnel: 0
   });
 
   useEffect(() => {
     const fetchStats = async () => {
       try {
-        const [prodRes, catRes, shiftRes] = await Promise.all([
+        const [prodRes, catRes, shiftRes, reportRes, usersRes] = await Promise.all([
           api.get('products/'),
           api.get('categories/'),
-          api.get('accounting-days/current_shift/').catch(() => ({ data: { active_shift: null } }))
+          api.get('accounting-days/current_shift/').catch(() => ({ data: { active_shift: null } })),
+          api.get('reports/dashboard/').catch(() => ({ data: { summary: { todays_sales: 0 } } })),
+          api.get('auth/public-users/').catch(() => ({ data: [] }))
         ]);
+
+        const todaySales = reportRes.data?.summary?.todays_sales ?? reportRes.data?.summary?.revenue ?? 0.0;
+
         setStats({
           products: prodRes.data.length,
           categories: catRes.data.length,
-          activeShift: shiftRes.data.active_shift
+          activeShift: shiftRes.data.active_shift,
+          todaysSales: Number(todaySales),
+          activePersonnel: usersRes.data.length || 0
         });
       } catch (error) {
-        console.error("Error fetching stats", error);
+        console.error("Error fetching dashboard statistics", error);
       }
     };
     fetchStats();
@@ -60,7 +69,7 @@ export default function Dashboard() {
         <StatCard
           icon={TrendingUp}
           title={t('todays_sales')}
-          value="0.00 Nfk"
+          value={`${stats.todaysSales.toFixed(2)} Nfk`}
           colorClass="bg-brand-orange"
         />
         <StatCard
@@ -72,7 +81,7 @@ export default function Dashboard() {
         <StatCard
           icon={Users}
           title={t('active_employees')}
-          value="—"
+          value={stats.activePersonnel > 0 ? stats.activePersonnel : '—'}
           colorClass="bg-green-500"
         />
         <StatCard
