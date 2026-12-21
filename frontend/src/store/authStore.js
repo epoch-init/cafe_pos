@@ -21,10 +21,39 @@ const extractUserData = (decoded) => {
   };
 };
 
+// Synchronously restore user state on initial page load / refresh
+const getInitialAuthState = () => {
+  const token = getInitialToken();
+  if (!token) {
+    return { token: null, user: null, isInitialized: true };
+  }
+
+  try {
+    const decoded = jwtDecode(token);
+    // If expired, clear and return null
+    if (decoded.exp && decoded.exp * 1000 < Date.now()) {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('refresh_token');
+      }
+      return { token: null, user: null, isInitialized: true };
+    }
+    return { token, user: extractUserData(decoded), isInitialized: true };
+  } catch (e) {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('refresh_token');
+    }
+    return { token: null, user: null, isInitialized: true };
+  }
+};
+
+const initialAuth = getInitialAuthState();
+
 const useAuthStore = create((set) => ({
-  user: null,
-  token: getInitialToken(),
-  isInitialized: false,
+  user: initialAuth.user,
+  token: initialAuth.token,
+  isInitialized: initialAuth.isInitialized,
 
   login: (token) => {
     if (typeof localStorage !== 'undefined') {
@@ -57,9 +86,10 @@ const useAuthStore = create((set) => ({
     if (token) {
       try {
         const decoded = jwtDecode(token);
-        if (decoded.exp * 1000 < Date.now()) {
+        if (decoded.exp && decoded.exp * 1000 < Date.now()) {
           if (typeof localStorage !== 'undefined') {
             localStorage.removeItem('access_token');
+            localStorage.removeItem('refresh_token');
           }
           set({ user: null, token: null, isInitialized: true });
         } else {
@@ -70,10 +100,14 @@ const useAuthStore = create((set) => ({
           });
         }
       } catch (e) {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.removeItem('access_token');
+          localStorage.removeItem('refresh_token');
+        }
         set({ user: null, token: null, isInitialized: true });
       }
     } else {
-      set({ isInitialized: true });
+      set({ user: null, token: null, isInitialized: true });
     }
   }
 }));

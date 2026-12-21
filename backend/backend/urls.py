@@ -2,7 +2,7 @@
 URL configuration for backend project.
 
 Prepared for standalone Nuitka packaging, embedded React SPA serving,
-and persistent media/static asset delivery.
+and persistent media/static asset delivery (including Django Admin CSS/JS).
 """
 
 import os
@@ -40,11 +40,18 @@ urlpatterns = [
     # Django Admin Center
     path('admin/', admin.site.urls),
 
-    # All API Endpoints (Auth, POS, Shifts, Tables, Sales, Reports, DRM)
+    # All API Endpoints (Auth, POS, Shifts, Tables, Sales, Reports, DRM, Printers)
     path('api/', include('api.urls')),
 ]
 
-# Serve Media files persistently (Product photos, setting logos)
+# Serve Django Admin and system static files persistently in standalone production
+urlpatterns += [
+    re_path(r'^static/(?P<path>.*)$', serve, {
+        'document_root': settings.STATIC_ROOT
+    }),
+]
+
+# Serve Media files persistently (Product photos, setting logos, login wallpaper)
 # Works in both DEBUG and standalone Nuitka executable runs
 urlpatterns += [
     re_path(r'^media/(?P<path>.*)$', serve, {

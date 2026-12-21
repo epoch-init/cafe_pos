@@ -29,6 +29,9 @@ MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 (MEDIA_DIR / 'products').mkdir(parents=True, exist_ok=True)
 (MEDIA_DIR / 'settings').mkdir(parents=True, exist_ok=True)
 
+STATIC_DIR = APP_DIR / 'staticfiles'
+STATIC_DIR.mkdir(parents=True, exist_ok=True)
+
 def launch_browser(url):
     """Waits for the local server to bind, then launches the browser."""
     time.sleep(1.8)
@@ -42,6 +45,7 @@ def main():
     django.setup()
 
     from django.core.management import call_command
+    from django.conf import settings
 
     print("==================================================")
     print("      🍸 ZEMEN POS — STANDALONE DESKTOP RUNNER    ")
@@ -49,24 +53,36 @@ def main():
     print(f"[*] Executable Location: {APP_DIR}")
     print(f"[*] Persistent Database: {APP_DIR / 'db.sqlite3'}")
     print(f"[*] Persistent Media:    {MEDIA_DIR}")
+    print(f"[*] Static Assets:       {STATIC_DIR}")
 
     # 1. Automatically apply database migrations on launch
-    print("[1/3] Verifying and migrating database...")
+    print("[1/4] Verifying and migrating database...")
     try:
         call_command('migrate', interactive=False)
     except Exception as e:
         print(f"Database migration notice: {e}")
 
-    # 2. Configure network port
+    # 2. Automatically collect static files if admin css is missing
+    admin_css_marker = Path(settings.STATIC_ROOT) / 'admin' / 'css' / 'base.css'
+    if not admin_css_marker.exists():
+        print("[2/4] Collecting static assets for Admin Center...")
+        try:
+            call_command('collectstatic', interactive=False, clear=False)
+        except Exception as e:
+            print(f"Static assets collection notice: {e}")
+    else:
+        print("[2/4] Static assets verified.")
+
+    # 3. Configure network port
     port = int(os.environ.get('PORT', 8000))
     url = f"http://127.0.0.1:{port}/"
 
-    # 3. Open browser on launch
-    print(f"[2/3] Launching web terminal on {url}...")
+    # 4. Open browser on launch
+    print(f"[3/4] Launching web terminal on {url}...")
     threading.Thread(target=launch_browser, args=(url,), daemon=True).start()
 
-    # 4. Serve the application
-    print(f"[3/3] Serving on 0.0.0.0:{port} (accessible across local network).")
+    # 5. Serve the application
+    print(f"[4/4] Serving on 0.0.0.0:{port} (accessible across local network).")
     print("      Keep this window open while using the POS. Press Ctrl+C to stop.\n")
 
     try:
@@ -77,7 +93,6 @@ def main():
         call_command('runserver', f'0.0.0.0:{port}', use_reloader=False)
 
 if __name__ == '__main__':
-    # If invoked with subcommands (e.g. zemen-pos.exe createsuperuser), execute CLI
     if len(sys.argv) > 1 and sys.argv[1] not in ('run', 'start'):
         from django.core.management import execute_from_command_line
         execute_from_command_line(sys.argv)
