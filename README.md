@@ -276,4 +276,3 @@ pytest api/tests/test_pos_inventory.py -v# Portions & stock deduction
 
 ## 📄 License
 Proprietary software. Developed for offline hospitality operations. All rights reserved.
-```
