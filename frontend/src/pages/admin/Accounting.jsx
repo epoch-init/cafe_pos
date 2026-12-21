@@ -1,6 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CalendarDays, PlayCircle, StopCircle, Clock, Plus, Trash2, X, Sparkles, ShieldCheck } from 'lucide-react';
+import {
+  CalendarDays, PlayCircle, StopCircle, Clock, Plus, Trash2, X,
+  Sparkles, AlertTriangle, Layers, CheckCircle2
+} from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../lib/axios';
 import useAuthStore from '../../store/authStore';
@@ -16,11 +19,12 @@ export default function Accounting() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [scheduleName, setScheduleName] = useState('');
-  const [startTime, setStartTime] = useState('20:00');
-  const [endTime, setEndTime] = useState('04:00');
-  const [endDayOffset, setEndDayOffset] = useState(1); // Default to Next Day for evening shifts
+  const [startTime, setStartTime] = useState('08:00');
+  const [endTime, setEndTime] = useState('16:00');
+  const [endDayOffset, setEndDayOffset] = useState(0);
 
   const isSuperAdmin = user?.role === 'superadmin' || user?.is_superuser;
+  const currentHour = new Date().getHours();
 
   useEffect(() => {
     fetchInitialData();
@@ -60,21 +64,43 @@ export default function Accounting() {
     e.preventDefault();
     if (!scheduleName.trim()) return toast.error('Shift name is required.');
 
+    const startH = parseInt(startTime.split(':')[0]);
+    const startM = parseInt(startTime.split(':')[1]);
+    const endH = parseInt(endTime.split(':')[0]);
+    const endM = parseInt(endTime.split(':')[1]);
+    const offset = parseInt(endDayOffset) || 0;
+
+    const startTotalMin = startH * 60 + startM;
+    const endTotalMin = endH * 60 + endM;
+
+    // Strict validation check: Same day shift cannot end before or at start time
+    if (offset === 0 && startTotalMin >= endTotalMin) {
+      toast.error(
+        `Invalid Shift Hours: A same-day shift starting at ${startTime} cannot end at ${endTime}. Please select "Next Day (+1 Day)" for overnight shifts.`,
+        { duration: 5500, icon: '⚠️' }
+      );
+      return;
+    }
+
     setLoading(true);
     try {
       await api.post('shift-schedules/', {
         name: scheduleName.trim(),
         start_time: startTime,
         end_time: endTime,
-        end_day_offset: parseInt(endDayOffset) || 0,
+        end_day_offset: offset,
         is_active: true
       });
       toast.success(`Automatic Shift "${scheduleName}" created!`);
       setIsModalOpen(false);
       setScheduleName('');
+      setStartTime('08:00');
+      setEndTime('16:00');
+      setEndDayOffset(0);
       fetchInitialData();
     } catch (error) {
-      toast.error(error.response?.data?.error || 'Failed to create shift schedule.');
+      const errDetail = error.response?.data?.non_field_errors?.[0] || error.response?.data?.error || 'Failed to create shift schedule.';
+      toast.error(errDetail);
     } finally {
       setLoading(false);
     }
@@ -118,8 +144,43 @@ export default function Accounting() {
     }
   };
 
+  // Helper function to check if a specific hour (0-23) falls inside this schedule
+  const isHourInSchedule = (sched, hour) => {
+    const sH = parseInt(sched.start_time.split(':')[0]);
+    const eH = parseInt(sched.end_time.split(':')[0]);
+    const eM = parseInt(sched.end_time.split(':')[1]);
+    const effectiveEndH = eM > 0 ? eH + 1 : eH;
+    const offset = sched.end_day_offset || 0;
+
+    if (offset === 0) {
+      return hour >= sH && hour < effectiveEndH;
+    } else {
+      // Overnight (crossover midnight): Active from start_time until 23:59 AND 00:00 until end_time
+      return hour >= sH || hour < effectiveEndH;
+    }
+  };
+
+  const formatHoursDuration = (sched) => {
+    const sH = parseInt(sched.start_time.split(':')[0]);
+    const sM = parseInt(sched.start_time.split(':')[1]);
+    const eH = parseInt(sched.end_time.split(':')[0]);
+    const eM = parseInt(sched.end_time.split(':')[1]);
+    const offset = sched.end_day_offset || 0;
+
+    let startMinutes = sH * 60 + sM;
+    let endMinutes = offset * 24 * 60 + (eH * 60 + eM);
+    let diffMinutes = endMinutes - startMinutes;
+    if (diffMinutes < 0) diffMinutes += 24 * 60;
+
+    const hours = Math.floor(diffMinutes / 60);
+    const mins = diffMinutes % 60;
+    return mins > 0 ? `${hours}h ${mins}m` : `${hours} hrs`;
+  };
+
+  const hoursArray = useMemo(() => Array.from({ length: 24 }, (_, i) => i), []);
+
   return (
-    <div className="max-w-6xl mx-auto h-full flex flex-col space-y-6">
+    <div className="max-w-7xl mx-auto h-full flex flex-col space-y-6 pb-8">
 
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shrink-0">
         <div>
@@ -141,7 +202,6 @@ export default function Accounting() {
 
       {/* Active Shift Card */}
       <div className="bg-surface rounded-3xl p-6 md:p-8 shadow-sm border border-border-light flex flex-col md:flex-row items-center justify-between gap-6 shrink-0 relative overflow-hidden">
-
         {inGracePeriod && (
           <div className="absolute top-0 inset-x-0 bg-amber-500 text-white text-[11px] font-bold text-center py-1 font-mono tracking-widest uppercase">
             ⚠️ 30-Minute Handover Grace Period Active (Drawer Reconcile)
@@ -200,66 +260,124 @@ export default function Accounting() {
         )}
       </div>
 
-      {/* Automatic Shift Schedules Section */}
-      <div className="bg-surface rounded-3xl p-6 border border-border-light shadow-sm shrink-0">
-        <div className="flex items-center justify-between mb-4">
+      {/* 24-HOUR VISUAL TIMELINE SHIFT SCHEDULE TABLE */}
+      <div className="bg-surface rounded-3xl p-5 sm:p-6 border border-border-light shadow-sm shrink-0 flex flex-col space-y-4">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-border-light pb-3">
           <div className="flex items-center gap-2">
             <Sparkles size={18} className="text-brand-orange" />
             <h3 className="text-base sm:text-lg font-bold text-text-main">{t('configured_shifts')}</h3>
+            <span className="text-xs text-text-muted font-mono">({schedules.length} configured)</span>
           </div>
-          <span className="text-xs text-text-muted font-mono">
-            {schedules.length} SCHEDULES
-          </span>
+
+          <div className="flex items-center gap-4 text-xs font-mono text-text-muted">
+            <div className="flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded bg-brand-orange" />
+              <span>Shift Coverage</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded bg-amber-500 animate-pulse" />
+              <span>Current Hour ({String(currentHour).padStart(2, '0')}:00)</span>
+            </div>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {schedules.map(sched => (
-            <div
-              key={sched.id}
-              className="p-4 rounded-2xl bg-bg-main border border-border-light flex flex-col justify-between hover:border-brand-orange/40 transition-all"
-            >
-              <div>
-                <div className="flex justify-between items-start mb-2">
-                  <div>
-                    <h4 className="font-bold text-text-main text-sm sm:text-base">{sched.name}</h4>
-                    {sched.end_day_offset > 0 && (
-                      <span className="text-[10px] font-mono font-bold text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded-md mt-0.5 inline-block">
-                        Overnight (+{sched.end_day_offset} Day)
+        {/* 24-Hour Timeline Grid Container */}
+        <div className="overflow-x-auto">
+          <div className="min-w-[980px] space-y-2.5 py-1">
+
+            {/* Hour Header Bar (00:00 - 23:00) */}
+            <div className="grid grid-cols-[200px_repeat(24,1fr)_80px] items-center text-[10px] font-mono font-bold text-text-muted pb-1 border-b border-border-light px-2">
+              <span className="uppercase tracking-wider">Shift Name & Hours</span>
+              {hoursArray.map(h => (
+                <span
+                  key={h}
+                  className={`text-center py-1 rounded ${h === currentHour ? 'bg-amber-500/20 text-brand-orange font-black' : ''}`}
+                  title={`${String(h).padStart(2, '0')}:00`}
+                >
+                  {String(h).padStart(2, '0')}
+                </span>
+              ))}
+              <span className="text-right pr-2">Action</span>
+            </div>
+
+            {/* Schedule Rows */}
+            {schedules.map(sched => {
+              const durationStr = formatHoursDuration(sched);
+              const isOvernight = sched.end_day_offset > 0;
+
+              return (
+                <div
+                  key={sched.id}
+                  className="grid grid-cols-[200px_repeat(24,1fr)_80px] items-center p-2 rounded-2xl bg-bg-main border border-border-light hover:border-brand-orange/40 transition-all group"
+                >
+                  {/* Left Column: Title, Times, Badge */}
+                  <div className="pr-3 min-w-0">
+                    <div className="font-bold text-xs sm:text-sm text-text-main truncate leading-tight">
+                      {sched.name}
+                    </div>
+                    <div className="text-[11px] font-mono text-text-muted flex items-center gap-1.5 mt-0.5">
+                      <span className="font-semibold text-brand-orange">
+                        {sched.start_time.substring(0, 5)} → {sched.end_time.substring(0, 5)}
                       </span>
+                      {isOvernight && (
+                        <span className="text-[9px] px-1.5 py-0.2 rounded font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                          +1D
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[10px] text-text-muted font-mono">{durationStr}</div>
+                  </div>
+
+                  {/* 24 Hourly Cells */}
+                  {hoursArray.map(hour => {
+                    const active = isHourInSchedule(sched, hour);
+                    const isNow = hour === currentHour;
+
+                    return (
+                      <div key={hour} className="px-0.5 py-1.5 flex items-center justify-center">
+                        <div
+                          className={`w-full h-7 rounded-md transition-all flex items-center justify-center ${active
+                            ? isNow
+                              ? 'bg-brand-orange text-white shadow-sm ring-2 ring-amber-300 font-mono text-[9px] font-bold'
+                              : 'bg-brand-orange/85 hover:bg-brand-orange'
+                            : isNow
+                              ? 'bg-amber-500/20 border border-amber-500/40'
+                              : 'bg-surface border border-border-light/70'
+                            }`}
+                          title={`${sched.name}: ${String(hour).padStart(2, '0')}:00 - ${active ? 'Active Shift Hour' : 'Off-Duty'}`}
+                        >
+                          {active && (hour === parseInt(sched.start_time.split(':')[0]) || hour === parseInt(sched.end_time.split(':')[0])) ? (
+                            <span className="text-[8px] text-white font-mono font-bold scale-90">
+                              {hour === parseInt(sched.start_time.split(':')[0]) ? '▶' : '■'}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {/* Right Column: Delete Action */}
+                  <div className="flex justify-end pr-1">
+                    {isSuperAdmin && (
+                      <button
+                        onClick={() => handleDeleteSchedule(sched.id, sched.name)}
+                        className="text-text-muted hover:text-red-500 p-2 hover:bg-surface rounded-xl transition-colors"
+                        title="Delete Schedule"
+                      >
+                        <Trash2 size={16} />
+                      </button>
                     )}
                   </div>
-                  {isSuperAdmin && (
-                    <button
-                      onClick={() => handleDeleteSchedule(sched.id, sched.name)}
-                      className="text-text-muted hover:text-red-500 p-1 transition-colors"
-                      title="Delete Schedule"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  )}
                 </div>
+              );
+            })}
 
-                <div className="flex items-center gap-2 text-brand-orange font-mono font-bold text-xs sm:text-sm mb-2">
-                  <Clock size={15} />
-                  <span>
-                    {sched.start_time.substring(0, 5)} → {sched.end_time.substring(0, 5)}
-                    {sched.end_day_offset > 0 && ` (+${sched.end_day_offset}D)`}
-                  </span>
-                </div>
+            {schedules.length === 0 && (
+              <div className="py-8 text-center text-text-muted text-xs sm:text-sm font-mono border border-dashed border-border-light rounded-2xl">
+                No automatic shift schedules added. Click &quot;Add Automatic Shift&quot; to configure your timeline.
               </div>
-
-              <div className="pt-2 border-t border-border-light flex justify-between items-center text-[11px] text-text-muted">
-                <span>Handover Grace:</span>
-                <span className="font-bold text-emerald-600 dark:text-emerald-400">30 min buffer</span>
-              </div>
-            </div>
-          ))}
-
-          {schedules.length === 0 && (
-            <div className="col-span-full py-8 text-center text-text-muted text-xs sm:text-sm font-mono border border-dashed border-border-light rounded-2xl">
-              No automatic shift schedules added.
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
 
@@ -302,7 +420,7 @@ export default function Accounting() {
         </div>
       </div>
 
-      {/* HIK-Style Multi-Day Shift Schedule Modal */}
+      {/* HIK-Style Multi-Day Shift Schedule Modal with Logical Checks */}
       {isSuperAdmin && isModalOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-surface p-6 sm:p-8 rounded-[2rem] w-full max-w-md shadow-2xl border border-border-light scale-in-center relative">
@@ -318,7 +436,7 @@ export default function Accounting() {
                 <Clock size={28} />
               </div>
               <h2 className="text-xl font-bold text-text-main">{t('add_automatic_shift')}</h2>
-              <p className="text-xs text-text-muted mt-0.5">Supports same-day, overnight, and multi-day shifts with 30-min buffer.</p>
+              <p className="text-xs text-text-muted mt-0.5">Configure 24-hour shift schedule with automated handover buffer.</p>
             </div>
 
             <form onSubmit={handleCreateSchedule} className="space-y-4">
@@ -376,9 +494,16 @@ export default function Accounting() {
                   <option value={1}>{t('next_day_offset')}</option>
                   <option value={2}>{t('two_days_offset')}</option>
                 </select>
-                <p className="text-[11px] text-text-muted mt-1 leading-relaxed">
-                  Select <strong>Next Day (+1 Day)</strong> for overnight shifts that start in the evening (e.g. 20:00) and finish the next morning (e.g. 04:00).
-                </p>
+
+                {/* Real-time warning alert if user selects logically invalid same-day hours */}
+                {parseInt(endDayOffset) === 0 && startTime >= endTime && (
+                  <div className="mt-2 p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 text-xs flex items-start gap-1.5">
+                    <AlertTriangle size={15} className="shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Logical Mismatch:</strong> Shift ends ({endTime}) before or at start time ({startTime}). Choose <strong>Next Day (+1 Day)</strong> for overnight shifts.
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="flex gap-2 pt-2">
@@ -392,7 +517,7 @@ export default function Accounting() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="flex-[2] py-3 bg-brand-orange text-white rounded-xl font-bold text-xs hover:bg-brand-orange-hover shadow-md shadow-brand-orange/25 transition-all active:scale-95"
+                  className="flex-[2] py-3 bg-brand-orange text-white rounded-xl font-bold text-xs hover:bg-brand-orange-hover shadow-md shadow-brand-orange/25 transition-all active:scale-95 disabled:opacity-50"
                 >
                   {loading ? 'Saving...' : t('save')}
                 </button>
