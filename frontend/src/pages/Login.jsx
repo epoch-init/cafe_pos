@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, memo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Delete,
@@ -22,13 +22,33 @@ import useAuthStore from '../store/authStore';
 import useThemeStore from '../store/themeStore';
 import useVenueStore from '../store/venueStore';
 
+// Isolated Clock component: updates its own state every second without re-rendering the 50+ staff cards
+const ClockHUD = memo(function ClockHUD({ isDark }) {
+  const [time, setTime] = useState(() => new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => setTime(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  return (
+    <div className={`px-3 sm:px-4 py-1.5 rounded-full text-xs font-mono flex items-center gap-2 border ${isDark ? 'bg-stone-900/90 border-white/10 text-stone-300' : 'bg-white/90 border-slate-200 text-stone-700 shadow-sm'}`}>
+      <Clock size={13} className="text-brand-orange" />
+      <span className="hidden sm:inline">{time.toLocaleDateString([], { month: 'short', day: 'numeric', weekday: 'short' })}</span>
+      <span className="hidden sm:inline opacity-40">|</span>
+      <span className="font-bold tracking-widest tabular-nums text-brand-orange">
+        {time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+      </span>
+    </div>
+  );
+});
+
 export default function Login() {
   const [users, setUsers] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRole, setSelectedRole] = useState('all');
   const [selectedUser, setSelectedUser] = useState(null);
   const [pin, setPin] = useState('');
-  const [currentTime, setCurrentTime] = useState(new Date());
 
   const [isSuperAdminModalOpen, setIsSuperAdminModalOpen] = useState(false);
   const [superUsername, setSuperUsername] = useState('');
@@ -44,11 +64,6 @@ export default function Login() {
   useEffect(() => {
     initTheme();
   }, [initTheme]);
-
-  useEffect(() => {
-    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
 
   useEffect(() => {
     api.get('auth/public-users/')
@@ -112,7 +127,6 @@ export default function Login() {
       localStorage.setItem('refresh_token', response.data.refresh);
       toast.success(`Welcome back, ${selectedUser.username}!`);
 
-      // Cashiers land directly on their Cashier Console
       if (selectedUser.role === 'cashier') {
         navigate('/cashier');
       } else {
@@ -231,14 +245,8 @@ export default function Login() {
             {isDark ? <Sun size={16} /> : <Moon size={16} />}
           </button>
 
-          <div className={`px-3 sm:px-4 py-1.5 rounded-full text-xs font-mono flex items-center gap-2 border ${isDark ? 'bg-stone-900/90 border-white/10 text-stone-300' : 'bg-white/90 border-slate-200 text-stone-700 shadow-sm'}`}>
-            <Clock size={13} className="text-brand-orange" />
-            <span className="hidden sm:inline">{currentTime.toLocaleDateString([], { month: 'short', day: 'numeric', weekday: 'short' })}</span>
-            <span className="hidden sm:inline opacity-40">|</span>
-            <span className="font-bold tracking-widest tabular-nums text-brand-orange">
-              {currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-            </span>
-          </div>
+          {/* Isolated Clock: Zero root re-renders */}
+          <ClockHUD isDark={isDark} />
         </div>
       </header>
 

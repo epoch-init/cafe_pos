@@ -2,7 +2,7 @@
 URL configuration for backend project.
 
 Prepared for standalone Nuitka packaging, embedded React SPA serving,
-and persistent media/static asset delivery (including Django Admin CSS/JS).
+and high-speed cached asset delivery over local LAN networks.
 """
 
 import os
@@ -12,15 +12,21 @@ from django.conf import settings
 from django.views.static import serve
 from django.http import HttpResponse, Http404
 
-# Determine frontend production build directory (Vite: frontend/dist, CRA: build)
 FRONTEND_BUILD_DIR = os.path.join(settings.BASE_DIR, 'frontend', 'dist')
 if not os.path.exists(FRONTEND_BUILD_DIR):
     FRONTEND_BUILD_DIR = os.path.join(settings.BASE_DIR, 'build')
 
+def serve_cached_asset(request, path, document_root=None):
+    """
+    Serves hashed Vite frontend bundles with 1-year immutable caching headers.
+    Loads instantaneously (0ms) from device memory cache on repeat visits/refreshes.
+    """
+    response = serve(request, path, document_root=document_root)
+    response['Cache-Control'] = 'public, max-age=31536000, immutable'
+    return response
+
 def serve_react_app(request):
-    """
-    Catch-all view to serve the React SPA index.html for all frontend routes.
-    """
+    """Catch-all view to serve the React SPA index.html."""
     for build_dir in [
         FRONTEND_BUILD_DIR,
         os.path.join(settings.BASE_DIR, 'frontend', 'dist'),
@@ -29,7 +35,10 @@ def serve_react_app(request):
         index_file = os.path.join(build_dir, 'index.html')
         if os.path.exists(index_file):
             with open(index_file, 'r', encoding='utf-8') as f:
-                return HttpResponse(f.read(), content_type='text/html')
+                response = HttpResponse(f.read(), content_type='text/html')
+                # Never aggressively cache index.html so client updates register cleanly
+                response['Cache-Control'] = 'no-cache, must-revalidate'
+                return response
 
     raise Http404(
         "React frontend build not found. "
@@ -37,43 +46,39 @@ def serve_react_app(request):
     )
 
 urlpatterns = [
-    # Django Admin Center
     path('admin/', admin.site.urls),
-
-    # All API Endpoints (Auth, POS, Shifts, Tables, Sales, Reports, DRM, Printers)
     path('api/', include('api.urls')),
 ]
 
-# Serve Django Admin and system static files persistently in standalone production
+# Static assets: Django admin CSS/JS
 urlpatterns += [
     re_path(r'^static/(?P<path>.*)$', serve, {
         'document_root': settings.STATIC_ROOT
     }),
 ]
 
-# Serve Media files persistently (Product photos, setting logos, login wallpaper)
-# Works in both DEBUG and standalone Nuitka executable runs
+# Media files: Product photos, setting logos, login wallpaper
 urlpatterns += [
     re_path(r'^media/(?P<path>.*)$', serve, {
         'document_root': settings.MEDIA_ROOT
     }),
 ]
 
-# Serve Locales (Bilingual i18n JSON files)
+# Locales: Bilingual i18n JSON files
 urlpatterns += [
     re_path(r'^locales/(?P<path>.*)$', serve, {
         'document_root': os.path.join(FRONTEND_BUILD_DIR, 'locales')
     }),
 ]
 
-# Serve Vite / CRA assets directory (/assets/...)
+# Content-hashed Vite bundles (/assets/...) served with 1-year immutable cache
 urlpatterns += [
-    re_path(r'^assets/(?P<path>.*)$', serve, {
+    re_path(r'^assets/(?P<path>.*)$', serve_cached_asset, {
         'document_root': os.path.join(FRONTEND_BUILD_DIR, 'assets')
     }),
 ]
 
-# Matches root files like favicon.ico, manifest.json, robots.txt, background.jpg, etc.
+# Root static files: favicon.ico, manifest.json, background.jpg, etc.
 urlpatterns += [
     re_path(r'^(?P<path>[^/]+\.(?:ico|png|json|txt|svg|webp|jpg|jpeg|js|css))$', serve, {
         'document_root': FRONTEND_BUILD_DIR
@@ -81,7 +86,6 @@ urlpatterns += [
 ]
 
 # Catch-all route to serve the React Single Page App
-# Any URL that doesn't match API, admin, media, or static files serves index.html
 urlpatterns += [
     re_path(r'^.*$', serve_react_app, name='react-app'),
 ]

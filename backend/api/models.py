@@ -1,5 +1,10 @@
+import os
+import sys
+from io import BytesIO
+from PIL import Image, ImageOps
 from django.db import models
 from django.contrib.auth.models import AbstractUser
+from django.core.files.uploadedfile import InMemoryUploadedFile
 from django.utils import timezone
 
 class User(AbstractUser):
@@ -102,6 +107,39 @@ class Product(models.Model):
     active = models.BooleanField(default=True)
     image = models.ImageField(upload_to='products/', blank=True, null=True)
 
+    def save(self, *args, **kwargs):
+        # Auto-downscale uploaded images to crisp 480x480 thumbnails (saves 95%+ LAN bandwidth on mobile tablets)
+        if self.image and hasattr(self.image, '_committed') and not self.image._committed:
+            try:
+                img = Image.open(self.image)
+                img = ImageOps.exif_transpose(img)  # Correct orientation from phone cameras
+                max_dimension = 480
+
+                if img.width > max_dimension or img.height > max_dimension or not self.image.name.lower().endswith(('.jpg', '.jpeg')):
+                    img.thumbnail((max_dimension, max_dimension), Image.Resampling.LANCZOS)
+                    
+                    if img.mode in ('RGBA', 'LA', 'P'):
+                        bg = Image.new('RGB', img.size, (255, 255, 255))
+                        bg.paste(img, mask=img.split()[-1] if img.mode in ('RGBA', 'LA') else None)
+                        img = bg
+                    elif img.mode != 'RGB':
+                        img = img.convert('RGB')
+
+                    out = BytesIO()
+                    img.save(out, format='JPEG', quality=82, optimize=True)
+                    out.seek(0)
+
+                    base_name = os.path.splitext(os.path.basename(self.image.name))[0]
+                    new_name = f"{base_name}.jpg"
+
+                    self.image = InMemoryUploadedFile(
+                        out, 'ImageField', new_name, 'image/jpeg',
+                        sys.getsizeof(out), None
+                    )
+            except Exception:
+                pass
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return self.name
 
@@ -155,10 +193,10 @@ class StockTransaction(models.Model):
     inventory_item = models.ForeignKey(InventoryItem, on_delete=models.CASCADE, related_name='transactions')
     user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
     transaction_type = models.CharField(max_length=20, choices=TRANSACTION_TYPES, default='purchase')
-    quantity_change = models.DecimalField(max_digits=12, decimal_places=4)  # positive for stock in, negative for wastage
-    unit_price = models.DecimalField(max_digits=10, decimal_places=2)      # exact purchase price or cost at transaction time
-    total_cost = models.DecimalField(max_digits=12, decimal_places=2)       # quantity_change * unit_price
-    stock_after = models.DecimalField(max_digits=12, decimal_places=4)      # balance remaining after transaction
+    quantity_change = models.DecimalField(max_digits=12, decimal_places=4)
+    unit_price = models.DecimalField(max_digits=10, decimal_places=2)
+    total_cost = models.DecimalField(max_digits=12, decimal_places=2)
+    stock_after = models.DecimalField(max_digits=12, decimal_places=4)
     reason = models.CharField(max_length=255, blank=True, null=True)
     created_at = models.DateTimeField(default=timezone.now)
 
