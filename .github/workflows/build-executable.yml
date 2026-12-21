@@ -48,7 +48,6 @@ jobs:
             --standalone `
             --onefile `
             --include-data-dir=frontend/dist=frontend/dist `
-            --include-data-dir=activator=activator `
             --include-package=django `
             --include-package-data=django `
             --include-package=rest_framework `
