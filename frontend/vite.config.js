@@ -1,20 +1,27 @@
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
-import tailwindcss from '@tailwindcss/vite'
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
 
 export default defineConfig({
-  plugins: [
-    react(),
-    tailwindcss(),
-  ],
-  test: {
-    globals: true,
-    environment: 'node', // Bypasses jsdom for pure logic tests
-    setupFiles: './src/setupTests.js',
-    coverage: {
-      provider: 'v8',
-      reporter: ['text', 'html'],
-      include: ['src/lib/**', 'src/store/**', 'src/components/**', 'src/pages/**'],
+  plugins: [react()],
+  server: {
+    port: 5173,
+    host: '0.0.0.0',
+  },
+  build: {
+    outDir: 'dist',
+    target: 'es2020',
+    cssMinify: true,
+    minify: 'esbuild',
+    chunkSizeWarningLimit: 600,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom', 'react-router-dom', 'zustand'],
+          'vendor-icons': ['lucide-react'],
+          'vendor-i18n': ['i18next', 'react-i18next'],
+          'vendor-charts': ['recharts'],
+        },
+      },
     },
   },
-})
+});

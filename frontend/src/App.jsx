@@ -1,141 +1,136 @@
-import { useEffect } from 'react';
+import { useEffect, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
-
 import useAuthStore from './store/authStore';
 import useVenueStore from './store/venueStore';
-
 import Layout from './components/Layout';
-import POS from './pages/POS';
-import Tables from './pages/Tables';
-import MySales from './pages/MySales';
-import CashierSummary from './pages/CashierSummary';
+
+// Core screens needed immediately on startup
 import Login from './pages/Login';
-import Onboarding from './pages/Onboarding';
-import Settings from './pages/Settings';
+import POS from './pages/POS';
 
-import AdminLayout from './pages/admin/AdminLayout';
-import Dashboard from './pages/admin/Dashboard';
-import Products from './pages/admin/Products';
-import ProductDetailReport from './pages/admin/ProductDetailReport';
-import Categories from './pages/admin/Categories';
-import Kitchens from './pages/admin/Kitchens';
-import ManageTables from './pages/admin/ManageTables';
-import Inventory from './pages/admin/Inventory';
-import HR from './pages/admin/HR';
-import Accounting from './pages/admin/Accounting';
-import Expenses from './pages/admin/Expenses';
-import Reports from './pages/admin/Reports';
+// Code-split heavy routes to load on-demand
+const Tables = lazy(() => import('./pages/Tables'));
+const MySales = lazy(() => import('./pages/MySales'));
+const CashierSummary = lazy(() => import('./pages/CashierSummary'));
+const Settings = lazy(() => import('./pages/Settings'));
+const Onboarding = lazy(() => import('./pages/Onboarding'));
 
-function ProtectedRoute({ children }) {
-  const { token, isInitialized } = useAuthStore();
-  const { isSetupCompleted } = useVenueStore();
-  if (!isInitialized) return null;
-  if (!isSetupCompleted) return <Navigate to="/onboarding" replace />;
-  if (!token) return <Navigate to="/login" replace />;
-  return children;
+// Admin pages bundled separately
+const AdminLayout = lazy(() => import('./pages/admin/AdminLayout'));
+const Dashboard = lazy(() => import('./pages/admin/Dashboard'));
+const Products = lazy(() => import('./pages/admin/Products'));
+const ProductDetailReport = lazy(() => import('./pages/admin/ProductDetailReport'));
+const Categories = lazy(() => import('./pages/admin/Categories'));
+const Kitchens = lazy(() => import('./pages/admin/Kitchens'));
+const ManageTables = lazy(() => import('./pages/admin/ManageTables'));
+const Inventory = lazy(() => import('./pages/admin/Inventory'));
+const HR = lazy(() => import('./pages/admin/HR'));
+const Accounting = lazy(() => import('./pages/admin/Accounting'));
+const Expenses = lazy(() => import('./pages/admin/Expenses'));
+const Reports = lazy(() => import('./pages/admin/Reports'));
+
+function LoadingFallback() {
+  return (
+    <div className="flex-1 h-full w-full flex items-center justify-center bg-bg-main text-brand-orange">
+      <div className="flex flex-col items-center gap-2">
+        <div className="w-8 h-8 border-3 border-brand-orange border-t-transparent rounded-full animate-spin" />
+        <span className="text-xs font-mono font-bold tracking-wider">LOADING...</span>
+      </div>
+    </div>
+  );
 }
 
-// Redirect cashier directly to /cashier if they try to access POS selling terminal
-function RoleBasedTerminalRoute() {
-  const { user } = useAuthStore();
-  if (user?.role === 'cashier') {
-    return <Navigate to="/cashier" replace />;
-  }
-  return <POS />;
-}
+function ProtectedRoute({ children, allowedRoles }) {
+  const { user, isInitialized } = useAuthStore();
+  const { isSetupCompleted, isCheckingSetup } = useVenueStore();
 
-function AdminRoute({ children }) {
-  const { user, token, isInitialized } = useAuthStore();
-  const { isSetupCompleted } = useVenueStore();
-  if (!isInitialized) return null;
-  if (!isSetupCompleted) return <Navigate to="/onboarding" replace />;
-  if (!token) return <Navigate to="/login" replace />;
-
-  const canAccessAdmin = user?.role === 'superadmin' || user?.role === 'admin' || user?.role === 'manager' || user?.is_superuser === true;
-  if (!canAccessAdmin) {
-    return <Navigate to="/" replace />;
+  if (isCheckingSetup || !isInitialized) {
+    return <LoadingFallback />;
   }
+
+  if (!isSetupCompleted) {
+    return <Navigate to="/setup" replace />;
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (allowedRoles) {
+    const isSuper = user.is_superuser || user.role === 'superadmin';
+    const hasRole = allowedRoles.includes(user.role);
+    if (!isSuper && !hasRole) {
+      return <Navigate to="/" replace />;
+    }
+  }
+
   return children;
 }
 
 export default function App() {
   const { initializeAuth } = useAuthStore();
-  const { isSetupCompleted, isCheckingSetup, fetchSetupStatus } = useVenueStore();
+  const { fetchSetupStatus } = useVenueStore();
 
   useEffect(() => {
     initializeAuth();
     fetchSetupStatus();
   }, [initializeAuth, fetchSetupStatus]);
 
-  if (isCheckingSetup) {
-    return (
-      <div className="h-screen w-screen bg-[#090807] flex items-center justify-center text-brand-orange font-mono text-sm">
-        INITIALIZING TERMINAL...
-      </div>
-    );
-  }
-
-  if (!isSetupCompleted) {
-    return (
-      <BrowserRouter>
-        <Toaster position="top-right" />
-        <Routes>
-          <Route path="/onboarding" element={<Onboarding />} />
-          <Route path="*" element={<Navigate to="/onboarding" replace />} />
-        </Routes>
-      </BrowserRouter>
-    );
-  }
-
   return (
     <BrowserRouter>
-      <Toaster position="top-right" />
-      <Routes>
-        <Route path="/onboarding" element={<Navigate to="/login" replace />} />
-        <Route path="/login" element={<Login />} />
+      <Toaster position="top-right" toastOptions={{ duration: 3000 }} />
+      <Suspense fallback={<LoadingFallback />}>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="/setup" element={<Onboarding />} />
 
-        {/* Authenticated App Shell */}
-        <Route
-          path="/"
-          element={
-            <ProtectedRoute>
-              <Layout />
-            </ProtectedRoute>
-          }
-        >
-          {/* Main index routes cashier to /cashier and waitstaff to POS terminal */}
-          <Route index element={<RoleBasedTerminalRoute />} />
-          <Route path="tables" element={<Tables />} />
-          <Route path="my-sales" element={<MySales />} />
-          <Route path="cashier" element={<CashierSummary />} />
-          <Route path="settings" element={<Settings />} />
-
-          {/* Admin Back-Office */}
           <Route
-            path="admin"
+            path="/"
             element={
-              <AdminRoute>
-                <AdminLayout />
-              </AdminRoute>
+              <ProtectedRoute>
+                <Layout />
+              </ProtectedRoute>
             }
           >
-            <Route index element={<Dashboard />} />
-            <Route path="products" element={<Products />} />
-            <Route path="products/:id" element={<ProductDetailReport />} />
-            <Route path="categories" element={<Categories />} />
-            <Route path="kitchens" element={<Kitchens />} />
-            <Route path="floor" element={<ManageTables />} />
-            <Route path="inventory" element={<Inventory />} />
-            <Route path="hr" element={<HR />} />
-            <Route path="accounting" element={<Accounting />} />
-            <Route path="expenses" element={<Expenses />} />
-            <Route path="reports" element={<Reports />} />
-          </Route>
-        </Route>
+            <Route index element={<POS />} />
+            <Route path="tables" element={<Tables />} />
+            <Route path="my-sales" element={<MySales />} />
+            <Route
+              path="cashier"
+              element={
+                <ProtectedRoute allowedRoles={['cashier', 'admin', 'manager', 'superadmin']}>
+                  <CashierSummary />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="settings" element={<Settings />} />
 
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+            <Route
+              path="admin"
+              element={
+                <ProtectedRoute allowedRoles={['superadmin', 'admin', 'manager']}>
+                  <AdminLayout />
+                </ProtectedRoute>
+              }
+            >
+              <Route index element={<Dashboard />} />
+              <Route path="products" element={<Products />} />
+              <Route path="products/:id" element={<ProductDetailReport />} />
+              <Route path="categories" element={<Categories />} />
+              <Route path="kitchens" element={<Kitchens />} />
+              <Route path="floor" element={<ManageTables />} />
+              <Route path="inventory" element={<Inventory />} />
+              <Route path="hr" element={<HR />} />
+              <Route path="accounting" element={<Accounting />} />
+              <Route path="expenses" element={<Expenses />} />
+              <Route path="reports" element={<Reports />} />
+            </Route>
+          </Route>
+
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

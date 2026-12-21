@@ -17,29 +17,24 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # NUITKA_ONEFILE_BINARY to the actual persistent .exe location. We anchor storage
 # in the folder containing the executable so db.sqlite3 and media/ are never lost on exit.
 def get_persistent_dir():
-    # 1. Environment variable override
     env_dir = os.environ.get('ZEMEN_POS_BASE_DIR') or os.environ.get('LODI_POS_BASE_DIR') or os.environ.get('INVENTOR_IO_BASE_DIR')
     if env_dir:
         return Path(env_dir).resolve()
 
-    # 2. Nuitka onefile executable path
     nuitka_binary = os.environ.get('NUITKA_ONEFILE_BINARY')
     if nuitka_binary:
         return Path(nuitka_binary).resolve().parent
 
-    # 3. Invoked binary argument on Windows
     if sys.argv and sys.argv[0]:
         argv_p = Path(sys.argv[0]).resolve()
         if argv_p.is_file() and argv_p.suffix.lower() in ('.exe', '.bin'):
             return argv_p.parent
 
-    # 4. Standard frozen executable
     if getattr(sys, 'frozen', False):
         exe_p = Path(sys.executable).resolve()
         if 'temp' not in str(exe_p).lower() and 'tmp' not in str(exe_p).lower():
             return exe_p.parent
 
-    # 5. Fallback in development
     return BASE_DIR
 
 PERSISTENT_DIR = get_persistent_dir()
@@ -57,14 +52,12 @@ MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 MEDIA_URL = '/media/'
 MEDIA_ROOT = str(MEDIA_DIR)
 
-# SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.environ.get(
     'DJANGO_SECRET_KEY',
     'django-insecure-zemen-pos-offline-standalone-production-secret-2026'
 )
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get('DJANGO_DEBUG', 'True').lower() in ('true', '1', 'yes')
+DEBUG = os.environ.get('DJANGO_DEBUG', 'False').lower() in ('true', '1', 'yes')
 
 ALLOWED_HOSTS = ['*']
 
@@ -86,7 +79,8 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
-    'corsheaders.middleware.CorsMiddleware',  # MUST be at the top
+    'django.middleware.gzip.GZipMiddleware',  # High-speed compression for LAN clients
+    'corsheaders.middleware.CorsMiddleware',  # MUST be near top
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -98,7 +92,6 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = 'backend.urls'
 
-# Dynamic template directories for built frontend bundles
 TEMPLATE_DIRS = [
     d for d in [
         os.path.join(BASE_DIR, 'frontend', 'dist'),
@@ -125,15 +118,16 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'backend.wsgi.application'
 
-# Database: Persisted in PERSISTENT_DIR next to executable
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
         'NAME': DATABASE_FILE,
+        'OPTIONS': {
+            'timeout': 20,  # Prevents database locked errors under multi-device LAN usage
+        }
     }
 }
 
-# Custom User Model
 AUTH_USER_MODEL = 'api.User'
 
 AUTH_PASSWORD_VALIDATORS = [
@@ -143,7 +137,6 @@ AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',},
 ]
 
-# Internationalization & Robust Timezone Fallback for Nuitka on Windows
 LANGUAGE_CODE = 'en-us'
 
 try:
@@ -161,7 +154,6 @@ except Exception:
 USE_I18N = True
 USE_TZ = True
 
-# Static files (CSS, JavaScript, Images)
 STATIC_URL = '/static/'
 STATIC_ROOT = os.path.join(PERSISTENT_DIR, 'staticfiles')
 
@@ -177,10 +169,8 @@ STATICFILES_DIRS = [
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-# CORS Configuration (Allow LAN POS devices and touch terminals)
 CORS_ALLOW_ALL_ORIGINS = True
 
-# REST Framework Configuration
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
@@ -191,7 +181,6 @@ REST_FRAMEWORK = {
     )
 }
 
-# JWT Token Configuration (Extended lifetimes suitable for offline LAN bar shifts)
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(days=7),
     'REFRESH_TOKEN_LIFETIME': timedelta(days=14),
