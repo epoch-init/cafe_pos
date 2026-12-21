@@ -94,13 +94,15 @@ class DirectKotPrintView(APIView):
 
     def post(self, request):
         setting, _ = Setting.objects.get_or_create(id=1)
-        station_name = request.data.get('stationName') or 'Main Kitchen'
+        raw_station = request.data.get('stationName')
         printer_target = request.data.get('target')
 
         if not printer_target and request.data.get('kitchen_id'):
             kitchen = Kitchen.objects.filter(id=request.data.get('kitchen_id')).first()
             if kitchen and kitchen.printer_target:
                 printer_target = kitchen.printer_target
+            if kitchen and not raw_station:
+                raw_station = kitchen.name
 
         if not printer_target:
             printer_target = setting.printer_target
@@ -111,7 +113,7 @@ class DirectKotPrintView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        table_name = request.data.get('tableName') or 'Table'
+        station_name = raw_station or setting.venue_name
         server_name = request.data.get('serverName') or request.user.username
         items = request.data.get('items') or []
         order_id = request.data.get('order_id')
@@ -120,9 +122,9 @@ class DirectKotPrintView(APIView):
         raw_bytes = build_kitchen_ticket_bytes(
             venue_name=setting.venue_name,
             station_name=station_name,
-            table_name=table_name,
             server_name=server_name,
             items=items,
+            table_name="",
             order_id=order_id,
             print_prices=print_prices
         )

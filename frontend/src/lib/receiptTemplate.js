@@ -2,6 +2,7 @@
  * Universal Template Generator:
  * All prices are tax-inclusive; tax line removed as requested.
  * 'Hospitality Terminal' header removed as requested.
+ * KOT header removes table/walk-in names and defaults General Prep to the business venue name.
  * 1. Customer Receipts (Walk-in & Table Settlement): 72mm compact with left/right padding and safe margin.
  * 2. Kitchen KOT Tickets: 72mm compact with prominent ORDER #, variants, prices, and round total.
  * 3. Z-Reports & Product Audits: Full-page executive A4 layout with auditor void checklists.
@@ -128,7 +129,7 @@ export function generateCustomerReceiptHtml({
 export function generateKitchenTicketHtml({
   venueName = 'ZEMEN POS',
   stationName = 'MAIN KITCHEN',
-  tableName = 'Table',
+  tableName = '',
   serverName = 'Staff',
   orderId = null,
   items = [],
@@ -136,6 +137,12 @@ export function generateKitchenTicketHtml({
 }) {
   const now = new Date();
   const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+  // Default 'General Prep' to the business venue name
+  let cleanStation = (stationName || '').trim();
+  if (!cleanStation || cleanStation.toLowerCase().includes('general prep')) {
+    cleanStation = venueName;
+  }
 
   let roundTotal = 0.0;
   const itemsHtml = items.map(item => {
@@ -174,18 +181,15 @@ export function generateKitchenTicketHtml({
   return `
     <div style="width: 72mm; max-width: 72mm; margin: 0 auto; padding: 2mm 4mm 10mm 4mm; box-sizing: border-box; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; color: #000; line-height: 1.35;">
       
-      <!-- Station Header -->
+      <!-- Station Header (Defaults to Business Name if General Prep) -->
       <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 6px;">
-        <h1 style="font-size: 16px; font-weight: 900; margin: 0; letter-spacing: 1px;">*** ${stationName.toUpperCase()} ***</h1>
+        <h1 style="font-size: 16px; font-weight: 900; margin: 0; letter-spacing: 1px;">*** ${cleanStation.toUpperCase()} ***</h1>
         <p style="font-size: 9px; margin: 2px 0 0 0; text-transform: uppercase;">KITCHEN ORDER TICKET (KOT)</p>
       </div>
 
-      <!-- Prominent Table & Order # Banner -->
+      <!-- Order # Banner (Table / Walk-in explicitly removed) -->
       <div style="border-bottom: 2px solid #000; padding: 6px 0; margin-bottom: 4px; text-align: center;">
-        <div style="font-size: 20px; font-weight: 900; letter-spacing: 1.5px; text-transform: uppercase;">
-          ${tableName}
-        </div>
-        <div style="font-size: 16px; font-weight: 900; color: #000; margin: 3px 0; letter-spacing: 1px;">
+        <div style="font-size: 18px; font-weight: 900; color: #000; margin: 3px 0; letter-spacing: 1px;">
           ORDER #${orderId || '—'}
         </div>
         <div style="font-size: 10px; margin-top: 2px;">

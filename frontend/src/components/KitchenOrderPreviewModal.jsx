@@ -11,7 +11,7 @@ export default function KitchenOrderPreviewModal({
   onClose,
   onConfirmSend,
   items = [],
-  tableName = 'Table',
+  tableName = '',
   serverName = 'Staff',
   orderId = null,
   total = 0,
@@ -26,7 +26,11 @@ export default function KitchenOrderPreviewModal({
     const groups = {};
     items.forEach(item => {
       const kId = item.kitchen_id || 0;
-      const kName = item.kitchen_name || 'General Prep';
+      let kName = item.kitchen_name || venueName;
+      if (!kName || kName.toLowerCase().includes('general prep')) {
+        kName = venueName;
+      }
+
       if (!groups[kId]) {
         groups[kId] = {
           kitchen_id: kId,
@@ -38,21 +42,19 @@ export default function KitchenOrderPreviewModal({
       groups[kId].items.push(item);
     });
     return Object.values(groups);
-  }, [items]);
+  }, [items, venueName]);
 
   const [activeTab, setActiveTab] = useState(0);
   const [printingDirect, setPrintingDirect] = useState(false);
 
   if (!isOpen) return null;
 
-  // Single unified print-and-dispatch handler: saves the sale and prints all stations
   const handlePrintAllStationsAndDispatch = async () => {
     setPrintingDirect(true);
     try {
       for (const station of stationGroups) {
         await api.post('printers/print-kot/', {
           stationName: station.kitchen_name,
-          tableName,
           serverName,
           order_id: orderId,
           items: station.items,
@@ -109,7 +111,7 @@ export default function KitchenOrderPreviewModal({
           </div>
         )}
 
-        {/* Active Station Ticket Preview (Purely visual inspection) */}
+        {/* Active Station Ticket Preview (Table / Walk-In text removed) */}
         <div className="flex-1 overflow-y-auto py-2">
           {currentStation && (
             <div className="w-full bg-white text-black p-4 rounded-2xl shadow-md border border-stone-300 mx-auto max-w-[340px]">
@@ -117,7 +119,6 @@ export default function KitchenOrderPreviewModal({
                 __html: generateKitchenTicketHtml({
                   venueName,
                   stationName: currentStation.kitchen_name,
-                  tableName,
                   serverName,
                   orderId,
                   items: currentStation.items,

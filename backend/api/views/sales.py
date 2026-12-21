@@ -1,7 +1,7 @@
 from rest_framework import views, viewsets, status
 from rest_framework.response import Response
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Sum, F
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from decimal import Decimal
@@ -22,6 +22,10 @@ class SaleViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsCashierOrAdmin]
 
 class NextOrderIdView(views.APIView):
+    """
+    Returns the upcoming order number (Sale ID) so that waitstaff can inspect
+    the exact Order # directly on KOT previews before confirming the order.
+    """
     permission_classes = [IsCashierOrAdmin]
 
     def get(self, request):
@@ -124,7 +128,9 @@ class CheckoutAPIView(views.APIView):
             deduct_qty = shots_used / product.shots_per_unit if product.shots_per_unit > Decimal('0.00') else shots_used
             
             product.stock_quantity -= deduct_qty
-            product.save()
+            # Increment order_count without requiring runtime table counting
+            product.order_count = F('order_count') + 1
+            product.save(update_fields=['stock_quantity', 'order_count'])
 
             sale_items_to_create.append(SaleItem(
                 sale=sale,
@@ -172,7 +178,7 @@ class CheckoutAPIView(views.APIView):
         kitchen_groups = {}
         for item in sale_items_to_create:
             k_id = item.kitchen.id if item.kitchen else 0
-            k_name = item.kitchen.name if item.kitchen else "General Prep"
+            k_name = item.kitchen.name if item.kitchen else (setting.venue_name if setting else "Zemen Lounge")
             k_printer = item.kitchen.printer_target if item.kitchen else ""
 
             if k_id not in kitchen_groups:
@@ -195,7 +201,6 @@ class CheckoutAPIView(views.APIView):
             })
 
         venue_name = setting.venue_name if setting else "Zemen POS"
-        dest_name = f"Table {table.name}" if is_table_order else "Walk-in"
 
         if not skip_printer:
             for k_group in kitchen_groups.values():
@@ -204,9 +209,9 @@ class CheckoutAPIView(views.APIView):
                     kot_bytes = build_kitchen_ticket_bytes(
                         venue_name=venue_name,
                         station_name=k_group['kitchen_name'],
-                        table_name=dest_name,
                         server_name=request.user.username,
                         items=k_group['items'],
+                        table_name="",
                         order_id=sale.id,
                         print_prices=print_kot_prices
                     )

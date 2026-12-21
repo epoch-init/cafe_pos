@@ -14,6 +14,7 @@ Design constraints:
 - Feeds 4 empty lines past the printhead and triggers the auto-cutter blade (GS V 0).
 - NO cash drawer kick command is emitted.
 - NO 'Hospitality Terminal' header text.
+- Table / Walk-In identifiers removed from KOT receipts.
 """
 
 import sys
@@ -52,9 +53,7 @@ def strip_non_ascii(text: str) -> str:
     """Strips non-ASCII (e.g. Ge'ez/Tigrinya) characters for hardware receipt output."""
     if not text:
         return ""
-    # Remove Ge'ez and non-ascii characters that confuse thermal character ROMs
     cleaned = re.sub(r'[\u1200-\u137F]', '', str(text))
-    # Clean up empty parentheses left after stripping Tigrinya translations
     cleaned = re.sub(r'\(\s*\)', '', cleaned)
     cleaned = re.sub(r'\s+', ' ', cleaned).strip()
     return cleaned
@@ -75,7 +74,6 @@ def format_item_english_display_name(item: dict) -> str:
     E.g. 'Asmara Gin (Single Shot)' even if the user interface is in Tigrinya.
     """
     raw_name = item.get('name') or item.get('product_name') or item.get('receipt_name') or "Item"
-    # Ensure English name is prioritized
     clean_name = strip_non_ascii(raw_name) or "Item"
     
     variant = item.get('variant_name') or item.get('variant') or item.get('portion_name')
@@ -146,7 +144,6 @@ def build_customer_receipt_bytes(
         line_total = qty * price
         name = format_item_english_display_name(item)
 
-        # Single compact row per item
         buf.extend(format_row(f"{qty:g}x {name}", f"{line_total:.2f} Nfk").encode('ascii', 'replace') + b"\n")
 
     buf.extend(b"==========================================\n")
@@ -170,7 +167,6 @@ def build_customer_receipt_bytes(
     buf.extend(f"{clean_footer}\n".encode('ascii', 'replace'))
     buf.extend(b"*** THANK YOU & COME AGAIN ***\n")
 
-    # 4 blank lines for tear margin then cutter
     buf.extend(CMD_FEED_AND_CUT)
 
     return bytes(buf)
@@ -178,20 +174,27 @@ def build_customer_receipt_bytes(
 def build_kitchen_ticket_bytes(
     venue_name: str,
     station_name: str,
-    table_name: str,
     server_name: str,
     items: list,
+    table_name: str = "",
     order_id: int = None,
     print_prices: bool = True
 ) -> bytes:
     """
     Builds a compact binary ESC/POS stream for a Kitchen Order Ticket (KOT).
-    Strictly English text with compact typography.
+    Station defaults to venue_name if General Prep; Table and Walk-In lines are excluded.
     """
     buf = bytearray()
     time_str = datetime.now().strftime("%H:%M:%S")
-    clean_station = strip_non_ascii(station_name) or "MAIN PREP"
-    clean_table = strip_non_ascii(table_name) or "TABLE"
+    clean_venue = strip_non_ascii(venue_name) or "ZEMEN POS"
+    
+    # If station_name is empty or 'General Prep', default to the venue's name
+    raw_station = (station_name or "").strip()
+    if not raw_station or raw_station.lower() in ("general prep", "general prep station"):
+        clean_station = clean_venue
+    else:
+        clean_station = strip_non_ascii(raw_station) or clean_venue
+
     clean_server = strip_non_ascii(server_name) or "Staff"
 
     buf.extend(CMD_INIT)
@@ -202,13 +205,13 @@ def build_kitchen_ticket_bytes(
     buf.extend(CMD_BOLD_OFF)
     buf.extend(b"------------------------------------------\n")
 
-    # Table & Order header
-    buf.extend(CMD_BOLD_ON)
-    buf.extend(CMD_TEXT_DOUBLE_H)
-    order_num_str = f"#{order_id}" if order_id else ""
-    buf.extend(f"{clean_table.upper()}   {order_num_str}\n".encode('ascii', 'replace'))
-    buf.extend(CMD_TEXT_NORMAL)
-    buf.extend(CMD_BOLD_OFF)
+    # Order Number Header (Table / Walk-In removed)
+    if order_id:
+        buf.extend(CMD_BOLD_ON)
+        buf.extend(CMD_TEXT_DOUBLE_H)
+        buf.extend(f"ORDER #{order_id}\n".encode('ascii', 'replace'))
+        buf.extend(CMD_TEXT_NORMAL)
+        buf.extend(CMD_BOLD_OFF)
 
     buf.extend(f"Server: @{clean_server} | Time: {time_str}\n".encode('ascii', 'replace'))
     buf.extend(b"==========================================\n")

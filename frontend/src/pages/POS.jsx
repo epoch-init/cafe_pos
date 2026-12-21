@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -96,13 +96,21 @@ export default function POS() {
     return (isTigrinya && cat.name_ti) ? cat.name_ti : cat.name;
   };
 
-  const filteredProducts = products.filter(p => {
-    const matchesCat = activeCategory === 0 || p.category === activeCategory;
-    const searchLower = searchQuery.toLowerCase();
-    const matchesEn = p.name.toLowerCase().includes(searchLower);
-    const matchesTi = p.name_ti ? p.name_ti.toLowerCase().includes(searchLower) : false;
-    return matchesCat && (matchesEn || matchesTi);
-  });
+  // Sorts products strictly by indexed order_count descending when in 'Most Ordered' (activeCategory === 0)
+  const filteredProducts = useMemo(() => {
+    let list = products.filter(p => {
+      const matchesCat = activeCategory === 0 || p.category === activeCategory;
+      const searchLower = searchQuery.toLowerCase();
+      const matchesEn = p.name.toLowerCase().includes(searchLower);
+      const matchesTi = p.name_ti ? p.name_ti.toLowerCase().includes(searchLower) : false;
+      return matchesCat && (matchesEn || matchesTi);
+    });
+
+    if (activeCategory === 0) {
+      return [...list].sort((a, b) => (b.order_count || 0) - (a.order_count || 0));
+    }
+    return list;
+  }, [products, activeCategory, searchQuery]);
 
   const handleProductClick = (product) => {
     if (product.variants && product.variants.length > 0) {
@@ -148,6 +156,15 @@ export default function POS() {
 
     try {
       const res = await api.post('pos/checkout/', payload);
+
+      // Increment local order_count for purchased items to update "Most Ordered" without re-fetching
+      const purchasedProductIds = new Set(items.map(i => i.product_id));
+      setProducts(prev => prev.map(p => {
+        if (purchasedProductIds.has(p.id)) {
+          return { ...p, order_count: (p.order_count || 0) + 1 };
+        }
+        return p;
+      }));
 
       if (isWalkin) {
         if (autoSettleOrders) {
@@ -294,7 +311,6 @@ export default function POS() {
         </div>
       </div>
 
-      {/* Floating mobile cart button positioned safely above the 64px bottom navbar */}
       <button
         onClick={() => setIsMobileCartOpen(true)}
         className="lg:hidden fixed bottom-20 right-5 z-40 bg-brand-orange text-white p-4 rounded-full shadow-2xl shadow-brand-orange/50 flex items-center justify-center hover:bg-brand-orange-hover active:scale-90 transition-all border-2 border-white/20"
@@ -323,7 +339,6 @@ export default function POS() {
           </button>
         </div>
 
-        {/* Order Destination Selector */}
         <div className="px-4 md:px-6 py-2 border-b border-border-light shrink-0">
           <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">
             {t('order_destination')}
@@ -418,7 +433,6 @@ export default function POS() {
         </div>
       </aside>
 
-      {/* Serving Portion Selection Modal */}
       {selectedProductForVariant && (
         <VariantModal
           product={selectedProductForVariant}
@@ -443,7 +457,6 @@ export default function POS() {
         />
       )}
 
-      {/* KOT Dispatch Modal with prominent Order # and Prices */}
       <KitchenOrderPreviewModal
         isOpen={isKitchenOrderModalOpen}
         onClose={() => setIsKitchenOrderModalOpen(false)}

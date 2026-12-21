@@ -96,6 +96,7 @@ class Product(models.Model):
     stock_quantity = models.DecimalField(max_digits=12, decimal_places=4, default=0.0000)
     shots_per_unit = models.DecimalField(max_digits=10, decimal_places=2, default=1.00)
     low_stock_threshold = models.DecimalField(max_digits=10, decimal_places=2, default=5.00)
+    order_count = models.PositiveIntegerField(default=0, db_index=True)
     active = models.BooleanField(default=True)
     image = models.ImageField(upload_to='products/', blank=True, null=True)
 

@@ -58,26 +58,41 @@ class TestPrinterSuite:
         assert raw.endswith(b"\n\n\n\n\x1dV\x00")
         assert b"\x1bp" not in raw
 
-    def test_kitchen_ticket_bytes_generation_with_prominent_order_id_and_prices(self):
-        """Verifies KOT ticket stream formats prominent ORDER #, items with prices, and round total in English."""
+    def test_kitchen_ticket_bytes_omits_table_and_walkin_names(self):
+        """Verifies KOT ticket stream formats prominent ORDER #, items with prices, and omits table/walkin text."""
         items = [{'name': 'Asmara Gin', 'variant': 'Single Shot', 'qty': 2, 'price': 50.0}]
         raw = build_kitchen_ticket_bytes(
             venue_name="Zemen Lounge",
             station_name="Main Kitchen",
-            table_name="Table 7",
             server_name="waiter_bob",
             items=items,
+            table_name="Table 7",
             order_id=104,
             print_prices=True
         )
 
         assert b"MAIN KITCHEN" in raw
-        assert b"TABLE 7" in raw
         assert b"#104" in raw
+        # Table name and Walk-In must be omitted from KOT header
+        assert b"TABLE 7" not in raw
+        assert b"WALK-IN" not in raw
         assert b"Asmara Gin (Single Shot)" in raw
         assert b"100.00 Nfk" in raw
         assert b"ROUND TOTAL:" in raw
         assert raw.endswith(b"\n\n\n\n\x1dV\x00")
+
+    def test_kitchen_ticket_defaults_general_prep_to_venue_name(self):
+        """Verifies that 'General Prep' defaults to the venue name."""
+        items = [{'name': 'Beer', 'qty': 1, 'price': 50.0}]
+        raw = build_kitchen_ticket_bytes(
+            venue_name="Massawa Lounge",
+            station_name="General Prep",
+            server_name="waiter_sam",
+            items=items,
+            order_id=12
+        )
+        assert b"MASSAWA LOUNGE (KOT)" in raw
+        assert b"GENERAL PREP" not in raw
 
     def test_server_cashout_bytes_generation(self):
         raw = build_server_cashout_bytes(
@@ -156,7 +171,6 @@ class TestPrinterSuite:
         client.force_authenticate(user=admin_user)
         payload = {
             'stationName': 'Bar',
-            'tableName': 'Table 1',
             'serverName': 'admin',
             'order_id': 55,
             'items': [{'name': 'Beer', 'qty': 2, 'price': 50.0}]
