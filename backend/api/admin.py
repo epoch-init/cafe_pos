@@ -19,7 +19,7 @@ class ProductVariantInline(admin.TabularInline):
 class InventoryMappingInline(admin.TabularInline):
     model = InventoryMapping
     extra = 1
-    fields = ('inventory_item', 'consumption_rate')
+    fields = ('inventory_item', 'variant', 'consumption_rate')
     autocomplete_fields = ('inventory_item',)
 
 class SaleItemInline(admin.TabularInline):
@@ -175,13 +175,33 @@ class ProductAdmin(admin.ModelAdmin):
 
 @admin.register(InventoryItem)
 class InventoryItemAdmin(admin.ModelAdmin):
-    list_display = ('item_name', 'category', 'stock_quantity', 'unit_cost_display')
-    search_fields = ('item_name', 'category')
-    list_filter = ('category',)
+    list_display = ('item_name', 'category', 'stock_display', 'unit_cost_display', 'alert_threshold_display')
+    search_fields = ('item_name', 'item_name_ti', 'category')
+    list_filter = ('category', 'unit')
+
+    @admin.display(description="Current Stock")
+    def stock_display(self, obj):
+        if obj.stock_quantity <= obj.alert_threshold:
+            return format_html('<span style="color:#dc2626;font-weight:bold;">⚠️ {} {}</span>', f"{obj.stock_quantity:g}", obj.unit)
+        return format_html('<span style="color:#15803d;font-weight:bold;">{} {}</span>', f"{obj.stock_quantity:g}", obj.unit)
 
     @admin.display(description="Unit Cost")
     def unit_cost_display(self, obj):
         return f"{obj.unit_cost:.2f} Nfk"
+
+    @admin.display(description="Alert Threshold")
+    def alert_threshold_display(self, obj):
+        return f"{obj.alert_threshold:g} {obj.unit}"
+
+@admin.register(InventoryMapping)
+class InventoryMappingAdmin(admin.ModelAdmin):
+    list_display = ('product', 'variant', 'inventory_item', 'consumption_rate_display')
+    autocomplete_fields = ('product', 'inventory_item')
+    list_filter = ('product__category',)
+
+    @admin.display(description="Consumption Rate")
+    def consumption_rate_display(self, obj):
+        return f"{obj.consumption_rate:g} {obj.inventory_item.unit}"
 
 @admin.register(Table)
 class TableAdmin(admin.ModelAdmin):

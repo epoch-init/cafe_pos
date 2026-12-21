@@ -10,6 +10,7 @@ from api.serializers.sales import SaleSerializer, CheckoutInputSerializer, Billi
 from api.permissions import IsCashierOrAdmin, IsAdminUserRole
 from api.services.shift_service import get_current_active_shift
 from api.services.drm_service import is_system_activated, get_allowed_trial_product_ids, TRIAL_MAX_PRODUCTS
+from api.services.inventory_service import deduct_inventory_for_sale_item, restore_inventory_for_sale_item
 from api.services.printer_service import (
     build_kitchen_ticket_bytes,
     build_customer_receipt_bytes,
@@ -22,10 +23,6 @@ class SaleViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsCashierOrAdmin]
 
 class NextOrderIdView(views.APIView):
-    """
-    Returns the upcoming order number (Sale ID) so that waitstaff can inspect
-    the exact Order # directly on KOT previews before confirming the order.
-    """
     permission_classes = [IsCashierOrAdmin]
 
     def get(self, request):
@@ -112,11 +109,9 @@ class CheckoutAPIView(views.APIView):
             total_cost += (qty * product.cost_price)
 
             variant = None
-            variant_shots = Decimal('0.00')
             if item.get('variant_id'):
                 try:
                     variant = ProductVariant.objects.get(id=item['variant_id'])
-                    variant_shots = variant.shots_per_variant
                 except ProductVariant.DoesNotExist:
                     pass
             
@@ -124,13 +119,12 @@ class CheckoutAPIView(views.APIView):
             if variant and f"({variant.variant_name})" not in p_name:
                 p_name = f"{product.name} ({variant.variant_name})"
 
-            shots_used = qty * variant_shots if variant_shots > Decimal('0.00') else qty * product.shots_per_unit
-            deduct_qty = shots_used / product.shots_per_unit if product.shots_per_unit > Decimal('0.00') else shots_used
-            
-            product.stock_quantity -= deduct_qty
-            # Increment order_count without requiring runtime table counting
+            # Unified Inventory & BOM Recipe Deduction
+            deduct_qty = deduct_inventory_for_sale_item(product, variant, qty)
+
+            # Increment order_count without runtime table loops
             product.order_count = F('order_count') + 1
-            product.save(update_fields=['stock_quantity', 'order_count'])
+            product.save(update_fields=['order_count'])
 
             sale_items_to_create.append(SaleItem(
                 sale=sale,
@@ -396,11 +390,9 @@ class VoidSaleAPIView(views.APIView):
         if sale.is_void:
             return Response({"error": "Order has already been voided."}, status=status.HTTP_400_BAD_REQUEST)
 
+        # Restore raw inventory / stock
         for item in sale.items.all():
-            if item.product:
-                product = Product.objects.select_for_update().get(id=item.product.id)
-                product.stock_quantity += item.stock_deducted
-                product.save()
+            restore_inventory_for_sale_item(item)
 
         table_cleared = False
         if sale.table:

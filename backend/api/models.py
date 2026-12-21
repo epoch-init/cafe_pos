@@ -46,7 +46,6 @@ class ShiftSchedule(models.Model):
     name = models.CharField(max_length=100)
     start_time = models.TimeField()
     end_time = models.TimeField()
-    # HIK-Style Multi-Day offset: 0 = Current Day, 1 = Next Day (+1 Day), etc.
     end_day_offset = models.PositiveSmallIntegerField(default=0)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(default=timezone.now)
@@ -117,18 +116,43 @@ class ProductVariant(models.Model):
         return f"{self.product.name} - {self.variant_name}"
 
 class InventoryItem(models.Model):
+    """
+    Physical items stored in storerooms/fridges (meat, buns, cheese, whole bottles, coffee beans).
+    """
+    UNIT_CHOICES = (
+        ('bottle', 'Bottle'),
+        ('can', 'Can'),
+        ('kg', 'Kilogram (kg)'),
+        ('g', 'Gram (g)'),
+        ('liter', 'Liter (L)'),
+        ('ml', 'Milliliter (ml)'),
+        ('pcs', 'Pieces (pcs)'),
+        ('box', 'Box/Crate'),
+    )
     item_name = models.CharField(max_length=255)
+    item_name_ti = models.CharField(max_length=255, blank=True, null=True)
     category = models.CharField(max_length=255, blank=True, null=True)
-    stock_quantity = models.DecimalField(max_digits=12, decimal_places=4, default=0)
-    unit_cost = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    unit = models.CharField(max_length=20, choices=UNIT_CHOICES, default='pcs')
+    stock_quantity = models.DecimalField(max_digits=12, decimal_places=4, default=0.0000)
+    alert_threshold = models.DecimalField(max_digits=12, decimal_places=4, default=5.0000)
+    unit_cost = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
 
     def __str__(self):
-        return self.item_name
+        return f"{self.item_name} ({self.stock_quantity:g} {self.unit})"
 
 class InventoryMapping(models.Model):
+    """
+    Recipe / Bill of Materials (BOM) linking a sales product (or specific portion variant)
+    to one or more raw inventory items.
+    """
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='inventory_mappings')
-    inventory_item = models.ForeignKey(InventoryItem, on_delete=models.CASCADE)
+    variant = models.ForeignKey(ProductVariant, on_delete=models.CASCADE, null=True, blank=True, related_name='inventory_mappings')
+    inventory_item = models.ForeignKey(InventoryItem, on_delete=models.CASCADE, related_name='mappings')
     consumption_rate = models.DecimalField(max_digits=10, decimal_places=4)
+
+    def __str__(self):
+        target = f"{self.product.name}" + (f" ({self.variant.variant_name})" if self.variant else "")
+        return f"{target} -> {self.consumption_rate:g} {self.inventory_item.unit} of {self.inventory_item.item_name}"
 
 class Table(models.Model):
     STATUS_CHOICES = (

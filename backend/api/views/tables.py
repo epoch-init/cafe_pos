@@ -9,6 +9,7 @@ from decimal import Decimal
 from api.models import Table, TableOrder, Sale, SaleItem, Product, Log, Setting
 from api.serializers.tables import TableSerializer
 from api.permissions import IsCashierOrAdmin, IsSuperAdminUser
+from api.services.inventory_service import restore_inventory_for_sale_item
 from api.services.printer_service import (
     build_customer_receipt_bytes,
     dispatch_print_in_background
@@ -50,7 +51,6 @@ class TableViewSet(viewsets.ModelViewSet):
         open_orders = table.orders.filter(is_open=True)
         sale_ids = [order.sale_id for order in open_orders if order.sale_id]
         
-        # Include both active round sales and open tab sales for this table
         open_sales = Sale.objects.filter(
             Q(id__in=sale_ids) | Q(table=table, is_paid=False),
             is_void=False
@@ -58,10 +58,7 @@ class TableViewSet(viewsets.ModelViewSet):
 
         for sale in open_sales:
             for item in sale.items.all():
-                if item.product:
-                    product = Product.objects.select_for_update().get(id=item.product.id)
-                    product.stock_quantity += item.stock_deducted
-                    product.save()
+                restore_inventory_for_sale_item(item)
 
             sale.is_void = True
             sale.void_reason = reason
@@ -134,11 +131,6 @@ class TableViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     @transaction.atomic
     def free_table(self, request, pk=None):
-        """
-        Clears and frees an occupied table when guests leave.
-        Optionally prints a consolidated customer receipt of all rounds served during this seating.
-        Updates payment method and marks rounds settled.
-        """
         table = self.get_object()
         user = request.user
 
@@ -184,7 +176,6 @@ class TableViewSet(viewsets.ModelViewSet):
         total_amount = float(table.running_total)
         opener_name = table.opener_user.username if table.opener_user else user.username
 
-        # Mark all rounds closed and update payment method
         for order in open_orders:
             if order.sale:
                 order.sale.is_paid = True

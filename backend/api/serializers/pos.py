@@ -21,8 +21,25 @@ class ProductVariantSerializer(serializers.ModelSerializer):
         model = ProductVariant
         fields = ['id', 'variant_name', 'variant_name_ti', 'variant_price', 'shots_per_variant']
 
+class InventoryItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = InventoryItem
+        fields = '__all__'
+
+class InventoryMappingSerializer(serializers.ModelSerializer):
+    product_name = serializers.ReadOnlyField(source='product.name')
+    variant_name = serializers.ReadOnlyField(source='variant.variant_name')
+    inventory_item_name = serializers.ReadOnlyField(source='inventory_item.item_name')
+    inventory_item_unit = serializers.ReadOnlyField(source='inventory_item.unit')
+    inventory_item_cost = serializers.ReadOnlyField(source='inventory_item.unit_cost')
+
+    class Meta:
+        model = InventoryMapping
+        fields = '__all__'
+
 class ProductSerializer(serializers.ModelSerializer):
     variants = ProductVariantSerializer(many=True, required=False)
+    inventory_mappings = InventoryMappingSerializer(many=True, read_only=True)
     category_name = serializers.ReadOnlyField(source='category.name')
     kitchen_name = serializers.ReadOnlyField(source='kitchen.name')
 
@@ -43,7 +60,6 @@ class ProductSerializer(serializers.ModelSerializer):
         return super().to_internal_value(data)
 
     def validate_variants(self, value):
-        # DRM Trial Check: Max 2 variants per product if unlicensed
         if not is_system_activated() and len(value) > TRIAL_MAX_VARIANTS_PER_PRODUCT:
             raise serializers.ValidationError(
                 f"Trial version is limited to {TRIAL_MAX_VARIANTS_PER_PRODUCT} portions per product. Please activate the software."
@@ -90,16 +106,3 @@ class ProductSerializer(serializers.ModelSerializer):
                     old_obj.delete()
 
         return instance
-
-class InventoryItemSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = InventoryItem
-        fields = '__all__'
-
-class InventoryMappingSerializer(serializers.ModelSerializer):
-    product_name = serializers.ReadOnlyField(source='product.name')
-    inventory_item_name = serializers.ReadOnlyField(source='inventory_item.item_name')
-
-    class Meta:
-        model = InventoryMapping
-        fields = '__all__'

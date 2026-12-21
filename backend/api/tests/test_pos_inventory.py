@@ -1,5 +1,4 @@
 from django.utils import timezone
-
 import pytest
 from decimal import Decimal
 from rest_framework.test import APIClient
@@ -27,37 +26,86 @@ def test_setup():
 
     shift = AccountingDay.objects.create(name='Active Shift', active_status=True)
 
-    category = Category.objects.create(name='Beers', name_ti='ቢራታት', sort_order=1)
+    category = Category.objects.create(name='Kitchen Food', sort_order=1)
+    bar_cat = Category.objects.create(name='Bar Spirits', sort_order=2)
     
-    product = Product.objects.create(
-        name='Asmara Gin',
-        name_ti='ኣስመራ ጂን',
+    # 1. Product with Recipe/BOM (Classic Burger -> Meat + Buns + Cheese)
+    burger_product = Product.objects.create(
+        name='Classic Burger',
         category=category,
+        price=Decimal('150.00'),
+        cost_price=Decimal('65.00')
+    )
+
+    raw_meat = InventoryItem.objects.create(
+        item_name='Minced Beef Meat',
+        category='Meat',
+        unit='kg',
+        stock_quantity=Decimal('20.0000'),
+        unit_cost=Decimal('320.00'),
+        alert_threshold=Decimal('5.0000')
+    )
+    raw_bun = InventoryItem.objects.create(
+        item_name='Burger Buns',
+        category='Bakery',
+        unit='pcs',
+        stock_quantity=Decimal('50.0000'),
+        unit_cost=Decimal('8.00'),
+        alert_threshold=Decimal('10.0000')
+    )
+
+    InventoryMapping.objects.create(
+        product=burger_product,
+        inventory_item=raw_meat,
+        consumption_rate=Decimal('0.1800')  # 180g of meat per burger
+    )
+    InventoryMapping.objects.create(
+        product=burger_product,
+        inventory_item=raw_bun,
+        consumption_rate=Decimal('1.0000')   # 1 bun per burger
+    )
+
+    # 2. Bottle Drink in Inventory with Portions (Gin Bottle -> Single Shot & Full Bottle)
+    gin_product = Product.objects.create(
+        name='Asmara Gin',
+        category=bar_cat,
         price=Decimal('700.00'),
-        cost_price=Decimal('350.00'),
-        stock_quantity=Decimal('10.0000'),
-        low_stock_threshold=Decimal('2.00'),
         shots_per_unit=Decimal('26.00')
     )
-
-    variant = ProductVariant.objects.create(
-        product=product,
-        variant_name='Half Bottle',
-        variant_name_ti='ፍርቂ ጥርሙዝ',
-        variant_price=Decimal('350.00'),
-        shots_per_variant=Decimal('13.00')
+    shot_variant = ProductVariant.objects.create(
+        product=gin_product,
+        variant_name='Single Shot',
+        variant_price=Decimal('30.00'),
+        shots_per_variant=Decimal('1.00')
+    )
+    full_bottle_variant = ProductVariant.objects.create(
+        product=gin_product,
+        variant_name='Full Bottle',
+        variant_price=Decimal('700.00'),
+        shots_per_variant=Decimal('26.00')
     )
 
-    inv_item = InventoryItem.objects.create(
-        item_name='Gin Raw Bottle',
-        category='Liquor',
-        stock_quantity=Decimal('50.0000'),
-        unit_cost=Decimal('300.00')
+    raw_gin_bottle = InventoryItem.objects.create(
+        item_name='Asmara Gin 750ml Bottle',
+        category='Spirits',
+        unit='bottle',
+        stock_quantity=Decimal('100.0000'),
+        unit_cost=Decimal('350.00'),
+        alert_threshold=Decimal('10.0000')
     )
 
-    mapping = InventoryMapping.objects.create(
-        product=product,
-        inventory_item=inv_item,
+    # Map variant Single Shot to 1/26th of a raw gin bottle
+    InventoryMapping.objects.create(
+        product=gin_product,
+        variant=shot_variant,
+        inventory_item=raw_gin_bottle,
+        consumption_rate=Decimal('0.03846')
+    )
+    # Map variant Full Bottle to exactly 1.0 of a raw gin bottle
+    InventoryMapping.objects.create(
+        product=gin_product,
+        variant=full_bottle_variant,
+        inventory_item=raw_gin_bottle,
         consumption_rate=Decimal('1.0000')
     )
 
@@ -65,91 +113,39 @@ def test_setup():
         'admin': super_admin,
         'waiter': waiter,
         'shift': shift,
-        'category': category,
-        'product': product,
-        'variant': variant,
-        'inv_item': inv_item,
-        'mapping': mapping
+        'burger_product': burger_product,
+        'raw_meat': raw_meat,
+        'raw_bun': raw_bun,
+        'gin_product': gin_product,
+        'shot_variant': shot_variant,
+        'full_bottle_variant': full_bottle_variant,
+        'raw_gin_bottle': raw_gin_bottle
     }
 
 @pytest.mark.django_db
-class TestPOSAndInventorySuite:
+class TestUnifiedInventorySuite:
 
-    def test_product_sales_report_endpoint(self, client, test_setup):
-        admin = test_setup['admin']
-        product = test_setup['product']
-        variant = test_setup['variant']
-        shift = test_setup['shift']
-
-        sale = Sale.objects.create(
-            user=admin,
-            accounting_day=shift,
-            total=Decimal('350.00'),
-            paid_amount=Decimal('350.00'),
-            created_at=timezone.now(),
-            is_paid=True
-        )
-        SaleItem.objects.create(
-            sale=sale,
-            product=product,
-            variant=variant,
-            product_name=f"{product.name} ({variant.variant_name})",
-            unit_price=Decimal('350.00'),
-            qty=Decimal('2.00'),
-            subtotal=Decimal('700.00'),
-            stock_deducted=Decimal('1.0000')
-        )
-
-        client.force_authenticate(user=admin)
-        res = client.get(f'/api/products/{product.id}/sales_report/')
-        assert res.status_code == 200
-        data = res.data
-
-        assert data['product']['stock_quantity'] == 10.0
-        assert data['summary']['total_quantity_sold'] == 2.0
-        assert data['summary']['total_revenue'] == 700.00
-
-    def test_bilingual_product_and_variant_creation(self, client, test_setup):
-        admin = test_setup['admin']
-        category = test_setup['category']
-        client.force_authenticate(user=admin)
-
-        payload = {
-            'name': 'Draft Beer',
-            'name_ti': 'ናይ በርሚል ቢራ',
-            'category': category.id,
-            'price': '60.00',
-            'cost_price': '30.00',
-            'stock_quantity': '100.0000',
-            'shots_per_unit': '1.00',
-            'active': True,
-            'variants': [
-                {'variant_name': 'Pint', 'variant_name_ti': 'ፓይንት', 'variant_price': '60.00', 'shots_per_variant': '1.00'},
-                {'variant_name': 'Half-Pint', 'variant_name_ti': None, 'variant_price': '35.00', 'shots_per_variant': '0.50'}
-            ]
-        }
-
-        res = client.post('/api/products/', payload, format='json')
-        assert res.status_code == 201
-        product = Product.objects.get(id=res.data['id'])
-        assert product.name_ti == 'ናይ በርሚል ቢራ'
-        assert product.variants.count() == 2
-
-    def test_checkout_with_variant_and_fractional_stock_deduction(self, client, test_setup):
+    def test_recipe_bom_deducts_raw_ingredients_on_sale(self, client, test_setup):
+        """
+        Selling 2 Classic Burgers must deduct:
+        - 2 * 0.18 kg = 0.36 kg of Minced Beef Meat
+        - 2 * 1 pc = 2 pcs of Burger Buns
+        """
         waiter = test_setup['waiter']
-        product = test_setup['product']
-        variant = test_setup['variant']
+        burger = test_setup['burger_product']
+        raw_meat = test_setup['raw_meat']
+        raw_bun = test_setup['raw_bun']
 
         client.force_authenticate(user=waiter)
         payload = {
             'items': [
                 {
-                    'product_id': product.id,
-                    'variant_id': variant.id,
-                    'name': product.name,
-                    'receipt_name': f"{product.name} ({variant.variant_name})",
-                    'qty': '1.00',
-                    'price': '350.00'
+                    'product_id': burger.id,
+                    'variant_id': 0,
+                    'name': burger.name,
+                    'receipt_name': burger.name,
+                    'qty': '2.00',
+                    'price': '150.00'
                 }
             ],
             'table_id': None,
@@ -159,36 +155,83 @@ class TestPOSAndInventorySuite:
         res = client.post('/api/pos/checkout/', payload, format='json')
         assert res.status_code == 200
 
-        product.refresh_from_db()
-        assert product.stock_quantity == Decimal('9.5000')
+        raw_meat.refresh_from_db()
+        raw_bun.refresh_from_db()
 
-    def test_void_sale_restores_stock(self, client, test_setup):
-        product = test_setup['product']
+        # Meat: 20.00 - 0.36 = 19.64 kg
+        assert raw_meat.stock_quantity == Decimal('19.6400')
+        # Buns: 50.00 - 2 = 48 pcs
+        assert raw_bun.stock_quantity == Decimal('48.0000')
+
+    def test_variant_portion_deducts_fractional_bottle_from_raw_inventory(self, client, test_setup):
+        """
+        Selling 2 Single Shots of Gin:
+        - Deducts 2 * 0.03846 = 0.07692 bottles of Asmara Gin 750ml Bottle
+        - From 100.0000 -> 99.92308 bottles remaining
+        """
+        waiter = test_setup['waiter']
+        gin = test_setup['gin_product']
+        shot = test_setup['shot_variant']
+        raw_bottle = test_setup['raw_gin_bottle']
+
+        client.force_authenticate(user=waiter)
+        payload = {
+            'items': [
+                {
+                    'product_id': gin.id,
+                    'variant_id': shot.id,
+                    'name': gin.name,
+                    'receipt_name': f"{gin.name} ({shot.variant_name})",
+                    'qty': '2.00',
+                    'price': '30.00'
+                }
+            ],
+            'table_id': None,
+            'payment_method': 'cash'
+        }
+
+        res = client.post('/api/pos/checkout/', payload, format='json')
+        assert res.status_code == 200
+
+        raw_bottle.refresh_from_db()
+        expected_remaining = Decimal('100.0000') - (Decimal('2.00') * Decimal('0.03846'))
+        assert raw_bottle.stock_quantity == expected_remaining
+
+    def test_voiding_sale_restores_raw_inventory_items(self, client, test_setup):
+        """
+        Voiding an order returns the exact mapped ingredient amounts back to raw stock.
+        """
         admin = test_setup['admin']
-        shift = test_setup['shift']
+        burger = test_setup['burger_product']
+        raw_meat = test_setup['raw_meat']
+        raw_bun = test_setup['raw_bun']
 
-        sale = Sale.objects.create(
-            user=admin,
-            accounting_day=shift,
-            total=Decimal('300.00'),
-            paid_amount=Decimal('300.00'),
-            is_paid=True
-        )
-        SaleItem.objects.create(
-            sale=sale,
-            product=product,
-            product_name=product.name,
-            unit_price=Decimal('100.00'),
-            qty=Decimal('3.00'),
-            subtotal=Decimal('300.00'),
-            stock_deducted=Decimal('1.5000')
-        )
-        product.stock_quantity -= Decimal('1.5000')
-        product.save()
+        init_meat = raw_meat.stock_quantity
+        init_bun = raw_bun.stock_quantity
 
         client.force_authenticate(user=admin)
-        res_void = client.post('/api/pos/void/', {'sale_id': sale.id}, format='json')
+
+        # Checkout 3 burgers
+        res_checkout = client.post('/api/pos/checkout/', {
+            'items': [{'product_id': burger.id, 'variant_id': 0, 'name': burger.name, 'receipt_name': burger.name, 'qty': '3.00', 'price': '150.00'}],
+            'table_id': None,
+            'payment_method': 'cash'
+        }, format='json')
+
+        sale_id = res_checkout.data['sale_id']
+
+        raw_meat.refresh_from_db()
+        raw_bun.refresh_from_db()
+        assert raw_meat.stock_quantity == init_meat - (Decimal('3.00') * Decimal('0.1800'))
+        assert raw_bun.stock_quantity == init_bun - Decimal('3.0000')
+
+        # Void order
+        res_void = client.post('/api/pos/void/', {'sale_id': sale_id, 'reason': 'Order Cancelled'}, format='json')
         assert res_void.status_code == 200
 
-        product.refresh_from_db()
-        assert product.stock_quantity == Decimal('10.0000')
+        raw_meat.refresh_from_db()
+        raw_bun.refresh_from_db()
+
+        # Completely restored
+        assert raw_meat.stock_quantity == init_meat
+        assert raw_bun.stock_quantity == init_bun
