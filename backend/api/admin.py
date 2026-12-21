@@ -89,9 +89,17 @@ class CustomUserAdmin(UserAdmin):
 
 @admin.register(ShiftSchedule)
 class ShiftScheduleAdmin(admin.ModelAdmin):
-    list_display = ('name', 'start_time', 'end_time', 'is_active', 'created_at')
-    list_filter = ('is_active',)
+    list_display = ('name', 'start_time', 'end_time', 'end_day_tag', 'is_active', 'created_at')
+    list_filter = ('is_active', 'end_day_offset')
     search_fields = ('name',)
+
+    @admin.display(description="Spans Days")
+    def end_day_tag(self, obj):
+        if obj.end_day_offset == 0:
+            return "Current Day"
+        elif obj.end_day_offset == 1:
+            return format_html('<span style="color:#ea580c;font-weight:bold;">Next Day (+1 Day)</span>')
+        return format_html('<span style="color:#7c3aed;font-weight:bold;">+{} Days</span>', obj.end_day_offset)
 
 @admin.register(Category)
 class CategoryAdmin(admin.ModelAdmin):
@@ -121,7 +129,7 @@ class KitchenAdmin(admin.ModelAdmin):
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
     inlines = [ProductVariantInline, InventoryMappingInline]
-    list_display = ('name', 'name_ti', 'category', 'kitchen', 'price_display', 'cost_display', 'stock_badge', 'shots_per_unit', 'active_badge')
+    list_display = ('name', 'name_ti', 'category', 'kitchen', 'price_display', 'cost_display', 'order_count', 'stock_badge', 'shots_per_unit', 'active_badge')
     list_filter = ('category', 'kitchen', 'active')
     search_fields = ('name', 'name_ti')
     autocomplete_fields = ('category', 'kitchen')
@@ -323,5 +331,4 @@ class LogAdmin(admin.ModelAdmin):
 
 @admin.register(Setting)
 class SettingAdmin(admin.ModelAdmin):
-    list_display = ('venue_name', 'printer_target', 'auto_print_receipt', 'is_setup_completed', 'footer_text')
-    fields = ('venue_name', 'logo', 'login_background', 'footer_text', 'printer_target', 'auto_print_receipt', 'is_setup_completed')
+    list_display = ('venue_name', 'printer_target', 'auto_print_receipt', 'auto_settle_orders', 'print_price_on_kot', 'is_setup_completed')

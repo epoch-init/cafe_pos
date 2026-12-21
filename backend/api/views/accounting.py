@@ -30,7 +30,6 @@ class AccountingDayViewSet(viewsets.ModelViewSet):
     serializer_class = AccountingDaySerializer
 
     def get_permissions(self):
-        # Administrative shift ledger is accessible to Admin, Manager, and Super-Admin
         if self.action in ['list', 'retrieve', 'current_shift', 'check_shift']:
             return [IsAdminUserRole()]
         return [IsSuperAdminUser()]
@@ -39,7 +38,7 @@ class AccountingDayViewSet(viewsets.ModelViewSet):
     def current_shift(self, request):
         current = get_current_active_shift(auto_rotate=True)
         local_now = timezone.localtime(timezone.now())
-        sched, in_grace, _, _ = determine_active_schedule(local_now)
+        sched, in_grace, _, _, _ = determine_active_schedule(local_now)
 
         if not current:
             return Response({'active_shift': None, 'in_grace_period': False, 'is_automated': False})
@@ -55,7 +54,7 @@ class AccountingDayViewSet(viewsets.ModelViewSet):
     def check_shift(self, request):
         current = get_current_active_shift(auto_rotate=True)
         local_now = timezone.localtime(timezone.now())
-        sched, in_grace, _, _ = determine_active_schedule(local_now)
+        sched, in_grace, _, _, _ = determine_active_schedule(local_now)
 
         serializer = self.get_serializer(current) if current else None
         return Response({

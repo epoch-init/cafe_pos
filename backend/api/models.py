@@ -46,11 +46,14 @@ class ShiftSchedule(models.Model):
     name = models.CharField(max_length=100)
     start_time = models.TimeField()
     end_time = models.TimeField()
+    # HIK-Style Multi-Day offset: 0 = Current Day, 1 = Next Day (+1 Day), etc.
+    end_day_offset = models.PositiveSmallIntegerField(default=0)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(default=timezone.now)
 
     def __str__(self):
-        return f"{self.name} ({self.start_time.strftime('%H:%M')} - {self.end_time.strftime('%H:%M')})"
+        offset_tag = f" (+{self.end_day_offset} Day)" if self.end_day_offset > 0 else ""
+        return f"{self.name} ({self.start_time.strftime('%H:%M')} - {self.end_time.strftime('%H:%M')}{offset_tag})"
 
 class AccountingDay(models.Model):
     SHIFT_TYPE_CHOICES = (

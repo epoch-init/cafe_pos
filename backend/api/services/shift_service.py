@@ -5,94 +5,68 @@ from api.models import AccountingDay, ShiftSchedule
 
 GRACE_PERIOD_MINUTES = 30
 
-def has_direct_following_shift(schedule, active_schedules):
+def has_direct_following_shift(schedule, active_schedules, base_date):
     """
-    Checks if another active shift begins directly at or within 1 minute of this shift's end_time.
+    Checks if another active shift begins directly at or within 1 minute of this schedule occurrence's end_time.
     If so, no 30-min handover grace period is required because the next shift takes over immediately.
     """
-    target = schedule.end_time
+    target_time = schedule.end_time
+    target_date = base_date + datetime.timedelta(days=schedule.end_day_offset)
+
     for other in active_schedules:
         if other.id == schedule.id:
             continue
-        if other.start_time.hour == target.hour and other.start_time.minute == target.minute:
+        # Compare if other shift's start time coincides with this schedule's end time
+        if other.start_time.hour == target_time.hour and other.start_time.minute == target_time.minute:
             return True
     return False
 
-def get_effective_end_time(schedule, active_schedules):
+def get_effective_end_dt(schedule, base_date, active_schedules, tz):
     """
-    Returns (effective_end_time, has_grace_period).
+    Computes (scheduled_end_dt, effective_end_dt, has_grace).
+    Uses schedule.end_day_offset (0 = Current Day, 1 = Next Day, etc.).
     """
-    if has_direct_following_shift(schedule, active_schedules):
-        return schedule.end_time, False
+    end_date = base_date + datetime.timedelta(days=schedule.end_day_offset)
+    scheduled_end = timezone.make_aware(datetime.datetime.combine(end_date, schedule.end_time), tz)
 
-    dummy_date = datetime.date(2000, 1, 1)
-    combined = datetime.datetime.combine(dummy_date, schedule.end_time)
-    grace_extended = (combined + datetime.timedelta(minutes=GRACE_PERIOD_MINUTES)).time()
-    return grace_extended, True
+    if has_direct_following_shift(schedule, active_schedules, base_date):
+        return scheduled_end, scheduled_end, False
+
+    effective_end = scheduled_end + datetime.timedelta(minutes=GRACE_PERIOD_MINUTES)
+    return scheduled_end, effective_end, True
 
 def get_schedule_window_for_dt(schedule, dt, active_schedules):
     """
     Given an aware datetime `dt` (in local timezone) and a `ShiftSchedule`, determine if `dt`
     falls within an active occurrence window of this schedule.
-    Returns: (is_inside, window_start_dt, window_end_dt, in_grace_period)
+    Supports single-day shifts, midnight crossovers, and HIK-style multi-day offsets (end_day_offset >= 1).
+    Returns: (is_inside, window_start_dt, window_end_dt, in_grace_period, cycle_date)
     """
-    effective_end_time, has_grace = get_effective_end_time(schedule, active_schedules)
-    current_time = dt.time()
     tz = timezone.get_current_timezone()
     base_date = dt.date()
+    max_days_back = max(1, schedule.end_day_offset + 1)
 
-    if schedule.start_time < schedule.end_time:
-        # Standard same-day shift (e.g. 08:00 to 14:00)
-        window_start = timezone.make_aware(datetime.datetime.combine(base_date, schedule.start_time), tz)
+    # Search window occurrences anchored from today back to (today - max_days_back)
+    for days_back in range(max_days_back + 1):
+        candidate_start_date = base_date - datetime.timedelta(days=days_back)
+        window_start = timezone.make_aware(datetime.datetime.combine(candidate_start_date, schedule.start_time), tz)
+        scheduled_end, effective_end, has_grace = get_effective_end_dt(schedule, candidate_start_date, active_schedules, tz)
 
-        # Check if grace period wraps past midnight
-        if effective_end_time < schedule.start_time:
-            window_end = timezone.make_aware(datetime.datetime.combine(base_date + datetime.timedelta(days=1), effective_end_time), tz)
-            scheduled_end = timezone.make_aware(datetime.datetime.combine(base_date, schedule.end_time), tz)
-        else:
-            window_end = timezone.make_aware(datetime.datetime.combine(base_date, effective_end_time), tz)
-            scheduled_end = timezone.make_aware(datetime.datetime.combine(base_date, schedule.end_time), tz)
+        # Make sure the end window strictly occurs after start window
+        if effective_end <= window_start:
+            effective_end += datetime.timedelta(days=1)
+            scheduled_end += datetime.timedelta(days=1)
 
-        if window_start <= dt < window_end:
+        if window_start <= dt < effective_end:
             in_grace = dt >= scheduled_end if has_grace else False
-            return True, window_start, window_end, in_grace
+            return True, window_start, effective_end, in_grace, candidate_start_date
 
-        # Early morning right after midnight check if yesterday's grace extends into today
-        if effective_end_time < schedule.start_time:
-            prev_date = base_date - datetime.timedelta(days=1)
-            prev_start = timezone.make_aware(datetime.datetime.combine(prev_date, schedule.start_time), tz)
-            prev_end = timezone.make_aware(datetime.datetime.combine(base_date, effective_end_time), tz)
-            prev_sched_end = timezone.make_aware(datetime.datetime.combine(prev_date, schedule.end_time), tz)
-            if prev_start <= dt < prev_end:
-                in_grace = dt >= prev_sched_end if has_grace else False
-                return True, prev_start, prev_end, in_grace
-
-        return False, None, None, False
-
-    else:
-        # Midnight-crossing shift (e.g. 18:00 to 02:00)
-        if current_time >= schedule.start_time:
-            window_start = timezone.make_aware(datetime.datetime.combine(base_date, schedule.start_time), tz)
-            window_end = timezone.make_aware(datetime.datetime.combine(base_date + datetime.timedelta(days=1), effective_end_time), tz)
-            scheduled_end = timezone.make_aware(datetime.datetime.combine(base_date + datetime.timedelta(days=1), schedule.end_time), tz)
-            if window_start <= dt < window_end:
-                in_grace = dt >= scheduled_end if has_grace else False
-                return True, window_start, window_end, in_grace
-        else:
-            prev_date = base_date - datetime.timedelta(days=1)
-            window_start = timezone.make_aware(datetime.datetime.combine(prev_date, schedule.start_time), tz)
-            window_end = timezone.make_aware(datetime.datetime.combine(base_date, effective_end_time), tz)
-            scheduled_end = timezone.make_aware(datetime.datetime.combine(base_date, schedule.end_time), tz)
-            if window_start <= dt < window_end:
-                in_grace = dt >= scheduled_end if has_grace else False
-                return True, window_start, window_end, in_grace
-
-        return False, None, None, False
+    return False, None, None, False, None
 
 def determine_active_schedule(now_dt=None):
     """
     Evaluates active ShiftSchedules against local time.
-    Returns (matching_schedule, in_grace, window_start, window_end).
+    Returns (matching_schedule, in_grace, window_start, window_end, cycle_date).
     """
     if now_dt is None:
         now_dt = timezone.localtime(timezone.now())
@@ -100,15 +74,15 @@ def determine_active_schedule(now_dt=None):
     active_schedules = list(ShiftSchedule.objects.filter(is_active=True))
 
     for schedule in active_schedules:
-        is_inside, win_start, win_end, in_grace = get_schedule_window_for_dt(schedule, now_dt, active_schedules)
+        is_inside, win_start, win_end, in_grace, cycle_date = get_schedule_window_for_dt(schedule, now_dt, active_schedules)
         if is_inside:
-            return schedule, in_grace, win_start, win_end
+            return schedule, in_grace, win_start, win_end, cycle_date
 
-    return None, False, None, None
+    return None, False, None, None, None
 
 def close_expired_shifts(local_now=None):
     """
-    Finds any active AccountingDay whose scheduled window or calendar cycle has passed,
+    Finds any active AccountingDay whose scheduled occurrence window has ended,
     and marks them closed with proper datetime_closed timestamps.
     """
     if local_now is None:
@@ -123,16 +97,14 @@ def close_expired_shifts(local_now=None):
         closing_time = local_now
 
         if shift.shift_type == 'automatic' and shift.schedule:
-            # Check the schedule occurrence window that opened this shift
-            is_inside, win_start, win_end, _ = get_schedule_window_for_dt(shift.schedule, opened_local, active_schedules)
+            is_inside, win_start, win_end, _, _ = get_schedule_window_for_dt(shift.schedule, opened_local, active_schedules)
             if win_end and local_now >= win_end:
                 should_close = True
                 closing_time = min(win_end, local_now)
             elif not is_inside:
                 should_close = True
         elif shift.shift_type == 'default':
-            # Default shift closes if an automatic schedule is now active OR calendar date has passed
-            matching_sched, _, _, _ = determine_active_schedule(local_now)
+            matching_sched, _, _, _, _ = determine_active_schedule(local_now)
             if matching_sched:
                 should_close = True
             elif opened_local.date() < local_now.date():
@@ -165,11 +137,11 @@ def get_current_active_shift(auto_rotate=True, now_dt=None):
     if not auto_rotate:
         return AccountingDay.objects.filter(active_status=True).last()
 
-    # Step 1: Close any active shift whose window or date cycle has ended
+    # Step 1: Close any active shift whose window cycle has ended
     close_expired_shifts(local_now)
 
     # Step 2: Determine if current time falls within an automatic schedule window
-    matching_sched, in_grace, win_start, win_end = determine_active_schedule(local_now)
+    matching_sched, in_grace, win_start, win_end, cycle_date = determine_active_schedule(local_now)
 
     active_shift = AccountingDay.objects.select_for_update().filter(active_status=True).last()
 
@@ -188,10 +160,11 @@ def get_current_active_shift(auto_rotate=True, now_dt=None):
             active_shift.datetime_closed = now
             active_shift.save()
 
-        # Open brand new automatic shift for today's occurrence
-        date_str = local_now.strftime('%d/%m')
+        # Open brand new automatic shift for this cycle
+        date_str = (cycle_date or local_now.date()).strftime('%d/%m')
+        multi_day_tag = f" (+{matching_sched.end_day_offset}D)" if matching_sched.end_day_offset > 0 else ""
         new_shift = AccountingDay.objects.create(
-            name=f"{matching_sched.name} ({date_str})",
+            name=f"{matching_sched.name}{multi_day_tag} ({date_str})",
             shift_type='automatic',
             schedule=matching_sched,
             datetime_opened=now,

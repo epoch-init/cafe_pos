@@ -16,8 +16,9 @@ export default function Accounting() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [scheduleName, setScheduleName] = useState('');
-  const [startTime, setStartTime] = useState('08:00');
-  const [endTime, setEndTime] = useState('16:00');
+  const [startTime, setStartTime] = useState('20:00');
+  const [endTime, setEndTime] = useState('04:00');
+  const [endDayOffset, setEndDayOffset] = useState(1); // Default to Next Day for evening shifts
 
   const isSuperAdmin = user?.role === 'superadmin' || user?.is_superuser;
 
@@ -65,6 +66,7 @@ export default function Accounting() {
         name: scheduleName.trim(),
         start_time: startTime,
         end_time: endTime,
+        end_day_offset: parseInt(endDayOffset) || 0,
         is_active: true
       });
       toast.success(`Automatic Shift "${scheduleName}" created!`);
@@ -218,7 +220,14 @@ export default function Accounting() {
             >
               <div>
                 <div className="flex justify-between items-start mb-2">
-                  <h4 className="font-bold text-text-main text-sm sm:text-base">{sched.name}</h4>
+                  <div>
+                    <h4 className="font-bold text-text-main text-sm sm:text-base">{sched.name}</h4>
+                    {sched.end_day_offset > 0 && (
+                      <span className="text-[10px] font-mono font-bold text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded-md mt-0.5 inline-block">
+                        Overnight (+{sched.end_day_offset} Day)
+                      </span>
+                    )}
+                  </div>
                   {isSuperAdmin && (
                     <button
                       onClick={() => handleDeleteSchedule(sched.id, sched.name)}
@@ -232,7 +241,10 @@ export default function Accounting() {
 
                 <div className="flex items-center gap-2 text-brand-orange font-mono font-bold text-xs sm:text-sm mb-2">
                   <Clock size={15} />
-                  <span>{sched.start_time.substring(0, 5)} → {sched.end_time.substring(0, 5)}</span>
+                  <span>
+                    {sched.start_time.substring(0, 5)} → {sched.end_time.substring(0, 5)}
+                    {sched.end_day_offset > 0 && ` (+${sched.end_day_offset}D)`}
+                  </span>
                 </div>
               </div>
 
@@ -290,6 +302,7 @@ export default function Accounting() {
         </div>
       </div>
 
+      {/* HIK-Style Multi-Day Shift Schedule Modal */}
       {isSuperAdmin && isModalOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-surface p-6 sm:p-8 rounded-[2rem] w-full max-w-md shadow-2xl border border-border-light scale-in-center relative">
@@ -305,7 +318,7 @@ export default function Accounting() {
                 <Clock size={28} />
               </div>
               <h2 className="text-xl font-bold text-text-main">{t('add_automatic_shift')}</h2>
-              <p className="text-xs text-text-muted mt-0.5">Automates shift opening and closing with zero RAM overhead.</p>
+              <p className="text-xs text-text-muted mt-0.5">Supports same-day, overnight, and multi-day shifts with 30-min buffer.</p>
             </div>
 
             <form onSubmit={handleCreateSchedule} className="space-y-4">
@@ -314,7 +327,7 @@ export default function Accounting() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Morning Shift, Evening Shift, Night Bar"
+                  placeholder={t('shift_name_placeholder')}
                   value={scheduleName}
                   onChange={(e) => setScheduleName(e.target.value)}
                   className="w-full p-3 bg-bg-main border border-border-light rounded-xl outline-none focus:border-brand-orange text-sm font-bold text-text-main"
@@ -323,7 +336,9 @@ export default function Accounting() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">Starts At *</label>
+                  <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">
+                    {t('starts_at')}
+                  </label>
                   <input
                     type="time"
                     required
@@ -332,8 +347,11 @@ export default function Accounting() {
                     className="w-full p-3 bg-bg-main border border-border-light rounded-xl outline-none focus:border-brand-orange text-sm font-mono font-bold text-text-main"
                   />
                 </div>
+
                 <div>
-                  <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">Ends At *</label>
+                  <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">
+                    {t('ends_at')}
+                  </label>
                   <input
                     type="time"
                     required
@@ -342,6 +360,25 @@ export default function Accounting() {
                     className="w-full p-3 bg-bg-main border border-border-light rounded-xl outline-none focus:border-brand-orange text-sm font-mono font-bold text-text-main"
                   />
                 </div>
+              </div>
+
+              {/* HIK-Style Multi-Day Shift Span Selector */}
+              <div>
+                <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">
+                  {t('end_day_type')}
+                </label>
+                <select
+                  value={endDayOffset}
+                  onChange={(e) => setEndDayOffset(parseInt(e.target.value) || 0)}
+                  className="w-full p-3 bg-bg-main border border-border-light rounded-xl outline-none focus:border-brand-orange text-sm font-bold text-text-main cursor-pointer"
+                >
+                  <option value={0}>{t('current_day')}</option>
+                  <option value={1}>{t('next_day_offset')}</option>
+                  <option value={2}>{t('two_days_offset')}</option>
+                </select>
+                <p className="text-[11px] text-text-muted mt-1 leading-relaxed">
+                  Select <strong>Next Day (+1 Day)</strong> for overnight shifts that start in the evening (e.g. 20:00) and finish the next morning (e.g. 04:00).
+                </p>
               </div>
 
               <div className="flex gap-2 pt-2">
