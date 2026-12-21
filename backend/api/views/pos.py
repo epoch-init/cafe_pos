@@ -8,11 +8,11 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 from django.utils.dateparse import parse_date
-from api.models import Category, Product, ProductVariant, InventoryItem, InventoryMapping, Kitchen, SaleItem
+from api.models import Category, Product, ProductVariant, InventoryItem, InventoryMapping, Kitchen, SaleItem, StockTransaction
 from api.serializers.pos import (
     CategorySerializer, ProductSerializer, 
     ProductVariantSerializer, InventoryItemSerializer, 
-    InventoryMappingSerializer, KitchenSerializer
+    InventoryMappingSerializer, KitchenSerializer, StockTransactionSerializer
 )
 from api.permissions import IsCashierOrAdmin, IsSuperAdminUser, IsSuperAdminOrReadOnly, IsAdminUserRole
 from api.services.drm_service import is_system_activated, TRIAL_MAX_PRODUCTS
@@ -39,19 +39,12 @@ class ProductViewSet(viewsets.ModelViewSet):
     serializer_class = ProductSerializer
 
     def get_queryset(self):
-        """
-        Anti-Cloning Protection:
-        If the software is unactivated (or running a copied database on an unlicensed machine),
-        waitstaff and cashiers are strictly capped at the first TRIAL_MAX_PRODUCTS (5).
-        Super-admins in the back-office can see the entire catalog to activate or manage.
-        """
         user = self.request.user if hasattr(self.request, 'user') else None
         is_admin = bool(user and (user.is_superuser or user.role in ['superadmin', 'admin', 'manager']))
 
-        base_qs = Product.objects.all().select_related('category', 'kitchen').prefetch_related('variants').order_by('id')
+        base_qs = Product.objects.all().select_related('category', 'kitchen').prefetch_related('variants', 'inventory_mappings').order_by('id')
 
         if not is_system_activated() and not is_admin:
-            # Strictly return only the first 5 products for the POS screen
             allowed_ids = list(base_qs.values_list('id', flat=True)[:TRIAL_MAX_PRODUCTS])
             return base_qs.filter(id__in=allowed_ids)
 
@@ -65,7 +58,6 @@ class ProductViewSet(viewsets.ModelViewSet):
         return [IsSuperAdminUser()]
 
     def create(self, request, *args, **kwargs):
-        # DRM Trial Check: Cap at 5 products if unlicensed on this machine
         if not is_system_activated():
             if Product.objects.count() >= TRIAL_MAX_PRODUCTS:
                 return Response(
@@ -189,11 +181,133 @@ class ProductVariantViewSet(viewsets.ModelViewSet):
     permission_classes = [IsSuperAdminOrReadOnly]
 
 class InventoryItemViewSet(viewsets.ModelViewSet):
-    queryset = InventoryItem.objects.all()
+    queryset = InventoryItem.objects.all().order_by('category', 'item_name')
     serializer_class = InventoryItemSerializer
     permission_classes = [IsSuperAdminOrReadOnly]
 
+    @action(detail=True, methods=['post'])
+    @transaction.atomic
+    def receive_stock(self, request, pk=None):
+        """
+        Receives an incoming batch of stock at a specific purchase price.
+        Calculates and updates the Moving Weighted Average Cost (AVCO) so total
+        inventory valuation remains mathematically accurate.
+        """
+        item = self.get_object()
+        user = request.user
+
+        try:
+            incoming_qty = Decimal(str(request.data.get('quantity', '0')))
+            purchase_price = Decimal(str(request.data.get('purchase_price', item.unit_cost)))
+        except (ValueError, TypeError):
+            return Response({"error": "Invalid quantity or purchase price."}, status=status.HTTP_400_BAD_REQUEST)
+
+        if incoming_qty <= Decimal('0.0000'):
+            return Response({"error": "Received quantity must be greater than zero."}, status=status.HTTP_400_BAD_REQUEST)
+
+        current_qty = item.stock_quantity
+        current_cost = item.unit_cost
+
+        # Weighted Average Cost Calculation (AVCO)
+        if current_qty > Decimal('0.0000'):
+            total_current_val = current_qty * current_cost
+            total_incoming_val = incoming_qty * purchase_price
+            new_qty = current_qty + incoming_qty
+            new_unit_cost = (total_current_val + total_incoming_val) / new_qty
+        else:
+            # If current stock is 0 (or negative), new unit cost simply becomes this purchase price
+            new_qty = incoming_qty
+            new_unit_cost = purchase_price
+
+        # Update InventoryItem
+        item.stock_quantity = new_qty
+        item.unit_cost = round(new_unit_cost, 2)
+        item.save()
+
+        # Create audit transaction record
+        note = request.data.get('note', '').strip() or "Stock Delivery / Purchase"
+        transaction_record = StockTransaction.objects.create(
+            inventory_item=item,
+            user=user,
+            transaction_type='purchase',
+            quantity_change=incoming_qty,
+            unit_price=purchase_price,
+            total_cost=round(incoming_qty * purchase_price, 2),
+            stock_after=new_qty,
+            reason=note
+        )
+
+        return Response({
+            "status": "success",
+            "message": f"Successfully received {incoming_qty:g} {item.unit} of {item.item_name}.",
+            "new_stock": float(new_qty),
+            "new_unit_cost": float(item.unit_cost),
+            "total_value": float(new_qty * item.unit_cost),
+            "transaction_id": transaction_record.id
+        })
+
+    @action(detail=True, methods=['post'])
+    @transaction.atomic
+    def adjust_stock(self, request, pk=None):
+        """
+        Logs a physical inventory adjustment or spillage/breakage count.
+        Creates an auditable StockTransaction log and adjusts current stock.
+        """
+        item = self.get_object()
+        user = request.user
+        adj_type = request.data.get('type', 'adjustment')  # 'adjustment' | 'spillage'
+
+        try:
+            quantity_change = Decimal(str(request.data.get('quantity_change', '0')))
+        except (ValueError, TypeError):
+            return Response({"error": "Invalid quantity change value."}, status=status.HTTP_400_BAD_REQUEST)
+
+        if quantity_change == Decimal('0.0000'):
+            return Response({"error": "Quantity change cannot be zero."}, status=status.HTTP_400_BAD_REQUEST)
+
+        reason = request.data.get('reason', '').strip() or ("Inventory Count Adjustment" if adj_type == 'adjustment' else "Spillage / Breakage")
+
+        # Spillage/Wastage is always a deduction
+        if adj_type == 'spillage' and quantity_change > Decimal('0.0000'):
+            quantity_change = -quantity_change
+
+        new_stock = item.stock_quantity + quantity_change
+        item.stock_quantity = new_stock
+        item.save()
+
+        transaction_record = StockTransaction.objects.create(
+            inventory_item=item,
+            user=user,
+            transaction_type=adj_type,
+            quantity_change=quantity_change,
+            unit_price=item.unit_cost,
+            total_cost=round(abs(quantity_change) * item.unit_cost, 2),
+            stock_after=new_stock,
+            reason=reason
+        )
+
+        return Response({
+            "status": "success",
+            "message": f"Adjusted {item.item_name} by {quantity_change:g} {item.unit}.",
+            "new_stock": float(new_stock),
+            "transaction_id": transaction_record.id
+        })
+
+    @action(detail=True, methods=['get'])
+    def transactions(self, request, pk=None):
+        """Returns the full chronological audit history for a specific inventory item."""
+        item = self.get_object()
+        qs = item.transactions.all().order_by('-created_at')
+        serializer = StockTransactionSerializer(qs, many=True)
+        return Response(serializer.data)
+
+class StockTransactionViewSet(viewsets.ReadOnlyModelViewSet):
+    """Global stock transaction audit log for managerial reporting."""
+    queryset = StockTransaction.objects.all().select_related('inventory_item', 'user').order_by('-created_at')
+    serializer_class = StockTransactionSerializer
+    permission_classes = [IsSuperAdminOrReadOnly]
+
 class InventoryMappingViewSet(viewsets.ModelViewSet):
-    queryset = InventoryMapping.objects.all().select_related('product', 'inventory_item')
+    queryset = InventoryMapping.objects.all().select_related('product', 'variant', 'inventory_item')
     serializer_class = InventoryMappingSerializer
     permission_classes = [IsSuperAdminOrReadOnly]

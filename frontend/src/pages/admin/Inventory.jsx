@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Search, AlertTriangle, Plus, PackageCheck, Boxes, X, DollarSign, Layers } from 'lucide-react';
+import { Search, AlertTriangle, Plus, PackageCheck, Boxes, X, DollarSign, History, SlidersHorizontal } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../lib/axios';
 import useAuthStore from '../../store/authStore';
@@ -16,8 +16,23 @@ export default function Inventory() {
   const [isReceiveModalOpen, setIsReceiveModalOpen] = useState(false);
   const [selectedItemForReceive, setSelectedItemForReceive] = useState(null);
   const [receiveQuantity, setReceiveQuantity] = useState('');
-  const [receiveUnitCost, setReceiveUnitCost] = useState('');
+  const [purchasePrice, setPurchasePrice] = useState('');
+  const [receiveNote, setReceiveNote] = useState('');
   const [receiveLoading, setReceiveLoading] = useState(false);
+
+  // Stock Adjustment / Spillage Modal
+  const [isAdjustModalOpen, setIsAdjustModalOpen] = useState(false);
+  const [selectedItemForAdjust, setSelectedItemForAdjust] = useState(null);
+  const [adjustType, setAdjustType] = useState('adjustment'); // 'adjustment' | 'spillage'
+  const [adjustQty, setAdjustQty] = useState('');
+  const [adjustReason, setAdjustReason] = useState('');
+  const [adjustLoading, setAdjustLoading] = useState(false);
+
+  // Transaction Audit History Modal
+  const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
+  const [selectedItemForHistory, setSelectedItemForHistory] = useState(null);
+  const [transactions, setTransactions] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
 
   // New Raw Inventory Item Modal
   const [isNewItemModalOpen, setIsNewItemModalOpen] = useState(false);
@@ -80,34 +95,86 @@ export default function Inventory() {
   const openReceiveModal = (item) => {
     setSelectedItemForReceive(item);
     setReceiveQuantity('');
-    setReceiveUnitCost(parseFloat(item.unit_cost || 0).toFixed(2));
+    setPurchasePrice(parseFloat(item.unit_cost || 0).toFixed(2));
+    setReceiveNote('');
     setIsReceiveModalOpen(true);
   };
 
-  // Submit Restock / Delivery
+  // Submit Restock (Calculates Moving Weighted Average Cost)
   const handleConfirmReceive = async (e) => {
     e.preventDefault();
     if (!selectedItemForReceive) return;
 
     const addQty = parseFloat(receiveQuantity);
-    const newCost = parseFloat(receiveUnitCost);
+    const cost = parseFloat(purchasePrice);
     if (isNaN(addQty) || addQty <= 0) return toast.error('Enter a valid incoming quantity.');
+    if (isNaN(cost) || cost < 0) return toast.error('Enter a valid purchase price.');
 
     setReceiveLoading(true);
     try {
-      const updatedStock = parseFloat(selectedItemForReceive.stock_quantity) + addQty;
-      await api.patch(`inventory/${selectedItemForReceive.id}/`, {
-        stock_quantity: updatedStock,
-        unit_cost: isNaN(newCost) ? selectedItemForReceive.unit_cost : newCost
+      const res = await api.post(`inventory/${selectedItemForReceive.id}/receive_stock/`, {
+        quantity: addQty,
+        purchase_price: cost,
+        note: receiveNote.trim()
       });
 
-      toast.success(`Received ${addQty} ${selectedItemForReceive.unit} of ${selectedItemForReceive.item_name}!`);
+      toast.success(res.data.message || 'Stock received and Weighted Average Cost updated!');
       setIsReceiveModalOpen(false);
       fetchInventory();
     } catch (err) {
-      toast.error('Failed to update inventory stock.');
+      toast.error(err.response?.data?.error || 'Failed to update stock.');
     } finally {
       setReceiveLoading(false);
+    }
+  };
+
+  // Open Adjust Modal
+  const openAdjustModal = (item) => {
+    setSelectedItemForAdjust(item);
+    setAdjustType('adjustment');
+    setAdjustQty('');
+    setAdjustReason('');
+    setIsAdjustModalOpen(true);
+  };
+
+  // Submit Adjustment / Spillage
+  const handleConfirmAdjust = async (e) => {
+    e.preventDefault();
+    if (!selectedItemForAdjust) return;
+
+    const qty = parseFloat(adjustQty);
+    if (isNaN(qty) || qty === 0) return toast.error('Enter a non-zero quantity change.');
+
+    setAdjustLoading(true);
+    try {
+      const res = await api.post(`inventory/${selectedItemForAdjust.id}/adjust_stock/`, {
+        type: adjustType,
+        quantity_change: qty,
+        reason: adjustReason.trim()
+      });
+
+      toast.success(res.data.message || 'Stock adjustment logged successfully.');
+      setIsAdjustModalOpen(false);
+      fetchInventory();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to adjust stock.');
+    } finally {
+      setAdjustLoading(false);
+    }
+  };
+
+  // Open History Audit Modal
+  const openHistoryModal = async (item) => {
+    setSelectedItemForHistory(item);
+    setIsHistoryModalOpen(true);
+    setHistoryLoading(true);
+    try {
+      const res = await api.get(`inventory/${item.id}/transactions/`);
+      setTransactions(res.data || []);
+    } catch (err) {
+      toast.error('Failed to load transaction history.');
+    } finally {
+      setHistoryLoading(false);
     }
   };
 
@@ -158,7 +225,7 @@ export default function Inventory() {
             {t('inventory_management') || 'Raw Storeroom Inventory'}
           </h1>
           <p className="text-text-muted text-xs md:text-sm mt-0.5">
-            {t('inventory_desc') || 'Manage raw goods (Meat, Buns, Whole Bottles, Coffee) deducted automatically via recipes.'}
+            {t('inventory_desc') || 'Manage stock, track purchase price variations via weighted average costing, and log adjustments.'}
           </p>
         </div>
 
@@ -258,16 +325,16 @@ export default function Inventory() {
       {/* Inventory Items Table */}
       <div className="bg-surface border border-border-light rounded-3xl shadow-sm overflow-hidden flex-1 flex flex-col">
         <div className="overflow-x-auto flex-1">
-          <table className="w-full text-left border-collapse min-w-[750px] text-xs">
+          <table className="w-full text-left border-collapse min-w-[850px] text-xs">
             <thead>
               <tr className="bg-bg-main border-b border-border-light text-text-muted uppercase font-mono tracking-wider">
                 <th className="p-4 font-semibold">Status</th>
                 <th className="p-4 font-semibold">Raw Item Description</th>
                 <th className="p-4 font-semibold">Category</th>
                 <th className="p-4 font-semibold">Current Stock</th>
-                <th className="p-4 font-semibold">Unit Cost</th>
+                <th className="p-4 font-semibold">Weighted Avg Cost</th>
                 <th className="p-4 font-semibold">Total Value</th>
-                {isSuperAdmin && <th className="p-4 font-semibold text-right">Receive Goods</th>}
+                <th className="p-4 font-semibold text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border-light font-mono">
@@ -305,27 +372,52 @@ export default function Inventory() {
                     <td className={`p-4 font-bold text-sm ${isLow ? 'text-rose-600 dark:text-rose-400' : 'text-text-main'}`}>
                       {stock.toFixed(2)} <span className="text-xs font-normal text-text-muted font-sans">{item.unit}</span>
                     </td>
-                    <td className="p-4 text-text-muted font-sans">{cost.toFixed(2)} Nfk</td>
+                    <td className="p-4 text-text-muted font-sans">
+                      {cost.toFixed(2)} Nfk
+                      <span className="text-[10px] text-text-muted block font-mono">AVCO</span>
+                    </td>
                     <td className="p-4 font-bold text-brand-orange">{lineVal.toFixed(2)} Nfk</td>
-                    {isSuperAdmin && (
-                      <td className="p-4 text-right">
+                    <td className="p-4 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
                         <button
                           type="button"
-                          onClick={() => openReceiveModal(item)}
-                          className="px-3 py-1.5 bg-brand-orange-light text-brand-orange hover:bg-brand-orange hover:text-white rounded-xl text-xs font-bold transition-all shadow-sm active:scale-95 inline-flex items-center gap-1"
-                          title="Log incoming shipment or purchase"
+                          onClick={() => openHistoryModal(item)}
+                          className="p-1.5 text-text-muted hover:text-brand-orange hover:bg-brand-orange-light rounded-xl transition-all"
+                          title="View Audit History & Purchase Batches"
                         >
-                          <Plus size={14} /> + Receive Stock
+                          <History size={16} />
                         </button>
-                      </td>
-                    )}
+
+                        {isSuperAdmin && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openAdjustModal(item)}
+                              className="px-2.5 py-1.5 bg-surface border border-border-light text-text-main hover:bg-gray-100 dark:hover:bg-stone-800 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-1"
+                              title="Count Correction or Spillage / Breakage"
+                            >
+                              <SlidersHorizontal size={13} /> Adjust
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => openReceiveModal(item)}
+                              className="px-3 py-1.5 bg-brand-orange-light text-brand-orange hover:bg-brand-orange hover:text-white rounded-xl text-xs font-bold transition-all shadow-sm active:scale-95 flex items-center gap-1"
+                              title="Receive stock at supplier purchase price"
+                            >
+                              <Plus size={14} /> Receive
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 );
               })}
 
               {filteredItems.length === 0 && (
                 <tr>
-                  <td colSpan={isSuperAdmin ? "7" : "6"} className="p-12 text-center text-text-muted font-sans text-sm">
+                  <td colSpan="7" className="p-12 text-center text-text-muted font-sans text-sm">
                     No raw inventory items found. Click &quot;Register Storeroom Item&quot; to add raw ingredients.
                   </td>
                 </tr>
@@ -335,7 +427,7 @@ export default function Inventory() {
         </div>
       </div>
 
-      {/* MODAL 1: RECEIVE STOCK / INCOMING DELIVERY */}
+      {/* MODAL 1: RECEIVE STOCK / INCOMING DELIVERY (Weighted Average Costing) */}
       {isReceiveModalOpen && selectedItemForReceive && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-surface p-6 sm:p-8 rounded-[2.5rem] w-full max-w-md shadow-2xl border border-border-light scale-in-center relative">
@@ -352,7 +444,7 @@ export default function Inventory() {
               </div>
               <h2 className="text-xl font-bold text-text-main">Receive Stock / Delivery</h2>
               <p className="text-xs text-text-muted mt-0.5">
-                {selectedItemForReceive.item_name} (Current: {parseFloat(selectedItemForReceive.stock_quantity).toFixed(2)} {selectedItemForReceive.unit})
+                {selectedItemForReceive.item_name} (Current: {parseFloat(selectedItemForReceive.stock_quantity).toFixed(2)} {selectedItemForReceive.unit} @ {parseFloat(selectedItemForReceive.unit_cost).toFixed(2)} Nfk)
               </p>
             </div>
 
@@ -375,15 +467,31 @@ export default function Inventory() {
 
               <div>
                 <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">
-                  Purchase Unit Cost (Nfk / {selectedItemForReceive.unit})
+                  Purchase Unit Cost (Nfk / {selectedItemForReceive.unit}) *
                 </label>
                 <input
                   type="number"
                   step="0.01"
                   required
-                  value={receiveUnitCost}
-                  onChange={(e) => setReceiveUnitCost(e.target.value)}
+                  value={purchasePrice}
+                  onChange={(e) => setPurchasePrice(e.target.value)}
                   className="w-full p-3 bg-bg-main border border-border-light rounded-xl outline-none focus:border-brand-orange font-bold text-sm text-text-main font-mono"
+                />
+                <p className="text-[10px] text-text-muted mt-1 leading-relaxed">
+                  Moving Weighted Average Cost (AVCO) updates automatically based on this purchase price and your remaining stock.
+                </p>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">
+                  Supplier / Invoice Note (Optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Asmara Brewery Inv #412"
+                  value={receiveNote}
+                  onChange={(e) => setReceiveNote(e.target.value)}
+                  className="w-full p-2.5 bg-bg-main border border-border-light rounded-xl outline-none focus:border-brand-orange text-xs text-text-main"
                 />
               </div>
 
@@ -400,7 +508,7 @@ export default function Inventory() {
                   disabled={receiveLoading}
                   className="flex-[2] py-3 bg-brand-orange text-white rounded-xl font-bold text-xs hover:bg-brand-orange-hover shadow-md shadow-brand-orange/25 transition-all active:scale-95 disabled:opacity-50"
                 >
-                  {receiveLoading ? 'Updating Stock...' : 'Confirm Stock Addition'}
+                  {receiveLoading ? 'Calculating AVCO...' : 'Confirm Stock Addition'}
                 </button>
               </div>
             </form>
@@ -408,7 +516,194 @@ export default function Inventory() {
         </div>
       )}
 
-      {/* MODAL 2: REGISTER NEW RAW INVENTORY ITEM */}
+      {/* MODAL 2: ADJUST STOCK / SPILLAGE LOGGING */}
+      {isAdjustModalOpen && selectedItemForAdjust && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-surface p-6 sm:p-8 rounded-[2.5rem] w-full max-w-md shadow-2xl border border-border-light scale-in-center relative">
+            <button
+              onClick={() => setIsAdjustModalOpen(false)}
+              className="absolute top-4 right-4 p-2 text-text-muted hover:text-text-main bg-gray-100 dark:bg-stone-800 rounded-full"
+            >
+              <X size={18} />
+            </button>
+
+            <div className="text-center mb-6">
+              <div className="w-14 h-14 bg-amber-500/10 text-brand-orange rounded-2xl flex items-center justify-center mx-auto mb-2 border border-brand-orange/30">
+                <SlidersHorizontal size={26} />
+              </div>
+              <h2 className="text-xl font-bold text-text-main">Stock Adjustment</h2>
+              <p className="text-xs text-text-muted mt-0.5">
+                {selectedItemForAdjust.item_name} (Current: {parseFloat(selectedItemForAdjust.stock_quantity).toFixed(2)} {selectedItemForAdjust.unit})
+              </p>
+            </div>
+
+            <form onSubmit={handleConfirmAdjust} className="space-y-4">
+              <div>
+                <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">
+                  Adjustment Type
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAdjustType('adjustment')}
+                    className={`py-2 rounded-xl text-xs font-bold transition-all border ${adjustType === 'adjustment'
+                      ? 'bg-brand-orange text-white border-brand-orange shadow-sm'
+                      : 'bg-bg-main text-text-muted border-border-light'
+                      }`}
+                  >
+                    Count Correction (±)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAdjustType('spillage')}
+                    className={`py-2 rounded-xl text-xs font-bold transition-all border ${adjustType === 'spillage'
+                      ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                      : 'bg-bg-main text-text-muted border-border-light'
+                      }`}
+                  >
+                    Spillage / Breakage (-)
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">
+                  {adjustType === 'spillage' ? `Wastage Amount (${selectedItemForAdjust.unit}) *` : `Quantity Change (${selectedItemForAdjust.unit}) *`}
+                </label>
+                <input
+                  type="number"
+                  step="0.0001"
+                  autoFocus
+                  required
+                  placeholder={adjustType === 'spillage' ? 'e.g. 1.0 (will be subtracted)' : 'e.g. -2.0 or +3.0'}
+                  value={adjustQty}
+                  onChange={(e) => setAdjustQty(e.target.value)}
+                  className="w-full p-3 bg-bg-main border border-border-light rounded-xl outline-none focus:border-brand-orange font-bold text-base text-text-main font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-text-muted uppercase tracking-wider block mb-1">
+                  Reason / Audit Log Note *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Bottle fell behind bar, Weekly physical count variance"
+                  value={adjustReason}
+                  onChange={(e) => setAdjustReason(e.target.value)}
+                  className="w-full p-2.5 bg-bg-main border border-border-light rounded-xl outline-none focus:border-brand-orange text-xs text-text-main"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsAdjustModalOpen(false)}
+                  className="flex-1 py-3 bg-gray-100 dark:bg-stone-800 text-text-muted rounded-xl font-bold text-xs hover:bg-gray-200 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={adjustLoading}
+                  className="flex-[2] py-3 bg-brand-orange text-white rounded-xl font-bold text-xs hover:bg-brand-orange-hover shadow-md shadow-brand-orange/25 transition-all active:scale-95 disabled:opacity-50"
+                >
+                  {adjustLoading ? 'Logging...' : 'Save Adjustment'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 3: AUDIT HISTORY & PURCHASE TRANSACTIONS */}
+      {isHistoryModalOpen && selectedItemForHistory && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-surface p-6 sm:p-8 rounded-[2.5rem] w-full max-w-2xl shadow-2xl border border-border-light scale-in-center flex flex-col max-h-[85vh]">
+            <div className="flex justify-between items-center pb-3 border-b border-border-light shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-brand-orange-light text-brand-orange flex items-center justify-center shrink-0">
+                  <History size={20} />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-text-main">
+                    Stock Audit Log: {selectedItemForHistory.item_name}
+                  </h2>
+                  <p className="text-xs text-text-muted font-mono">
+                    Current: {parseFloat(selectedItemForHistory.stock_quantity).toFixed(2)} {selectedItemForHistory.unit} • AVCO Cost: {parseFloat(selectedItemForHistory.unit_cost).toFixed(2)} Nfk
+                  </p>
+                </div>
+              </div>
+
+              <button
+                onClick={() => setIsHistoryModalOpen(false)}
+                className="p-1.5 text-text-muted hover:text-text-main bg-bg-main rounded-full"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto py-3 divide-y divide-border-light text-xs font-mono">
+              {historyLoading ? (
+                <div className="p-8 text-center text-brand-orange font-bold animate-pulse">Loading transaction history...</div>
+              ) : transactions.length > 0 ? (
+                transactions.map(tx => {
+                  const isPositive = parseFloat(tx.quantity_change) > 0;
+                  const typeLabel = tx.transaction_type === 'purchase' ? 'Stock In (Purchase)' : tx.transaction_type === 'spillage' ? 'Spillage / Breakage' : 'Audit Adjustment';
+
+                  return (
+                    <div key={tx.id} className="py-2.5 flex justify-between items-center">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${tx.transaction_type === 'purchase'
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                            : tx.transaction_type === 'spillage'
+                              ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+                              : 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
+                            }`}>
+                            {typeLabel}
+                          </span>
+                          <span className="text-text-muted text-[11px] font-sans">
+                            {new Date(tx.created_at).toLocaleDateString()} {new Date(tx.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                          {tx.username && <span className="text-text-muted text-[11px]">@{tx.username}</span>}
+                        </div>
+                        {tx.reason && <div className="text-[11px] text-text-main font-sans mt-0.5">{tx.reason}</div>}
+                      </div>
+
+                      <div className="text-right">
+                        <div className={`font-bold text-sm ${isPositive ? 'text-emerald-600' : 'text-rose-500'}`}>
+                          {isPositive ? '+' : ''}{parseFloat(tx.quantity_change).toFixed(2)} {selectedItemForHistory.unit}
+                        </div>
+                        <div className="text-[10px] text-text-muted">
+                          @ {parseFloat(tx.unit_price).toFixed(2)} Nfk (Tot: {parseFloat(tx.total_cost).toFixed(2)} Nfk)
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="p-8 text-center text-text-muted font-sans">
+                  No stock transactions logged yet for this item.
+                </div>
+              )}
+            </div>
+
+            <div className="pt-3 border-t border-border-light shrink-0 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setIsHistoryModalOpen(false)}
+                className="w-full py-2.5 bg-bg-main border border-border-light text-text-main rounded-xl font-bold text-xs"
+              >
+                Close History
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 4: REGISTER NEW RAW INVENTORY ITEM */}
       {isNewItemModalOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-surface p-6 sm:p-8 rounded-[2.5rem] w-full max-w-md shadow-2xl border border-border-light scale-in-center relative">

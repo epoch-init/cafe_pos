@@ -1,5 +1,5 @@
 from .auth import CustomTokenObtainPairView, PublicUserListView, PinLoginView, VerifyManagerPinView, ChangePinView
-from .pos import CategoryViewSet, ProductViewSet, ProductVariantViewSet, InventoryItemViewSet, InventoryMappingViewSet, KitchenViewSet
+from .pos import CategoryViewSet, ProductViewSet, ProductVariantViewSet, InventoryItemViewSet, InventoryMappingViewSet, KitchenViewSet, StockTransactionViewSet
 from .hr import HRUserViewSet, SalaryViewSet, SalaryAdjustmentViewSet
 from .accounting import AccountingDayViewSet, ExpenseViewSet, ShiftScheduleViewSet
 from .tables import TableViewSet

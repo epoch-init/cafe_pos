@@ -5,7 +5,7 @@ from rest_framework.test import APIClient
 from django.contrib.auth import get_user_model
 from api.models import (
     Category, Product, ProductVariant, InventoryItem, 
-    InventoryMapping, AccountingDay, Sale, SaleItem
+    InventoryMapping, AccountingDay, Sale, SaleItem, StockTransaction
 )
 
 User = get_user_model()
@@ -29,7 +29,6 @@ def test_setup():
     category = Category.objects.create(name='Kitchen Food', sort_order=1)
     bar_cat = Category.objects.create(name='Bar Spirits', sort_order=2)
     
-    # 1. Product with Recipe/BOM (Classic Burger -> Meat + Buns)
     burger_product = Product.objects.create(
         name='Classic Burger',
         category=category,
@@ -57,15 +56,14 @@ def test_setup():
     InventoryMapping.objects.create(
         product=burger_product,
         inventory_item=raw_meat,
-        consumption_rate=Decimal('0.1800')  # 180g of meat per burger
+        consumption_rate=Decimal('0.1800')
     )
     InventoryMapping.objects.create(
         product=burger_product,
         inventory_item=raw_bun,
-        consumption_rate=Decimal('1.0000')   # 1 bun per burger
+        consumption_rate=Decimal('1.0000')
     )
 
-    # 2. Bottle Drink in Inventory with Portions (Gin Bottle -> Single Shot & Full Bottle)
     gin_product = Product.objects.create(
         name='Asmara Gin',
         category=bar_cat,
@@ -94,14 +92,12 @@ def test_setup():
         alert_threshold=Decimal('10.0000')
     )
 
-    # Map variant Single Shot to 0.0385 (approx 1/26th) of a raw gin bottle
     InventoryMapping.objects.create(
         product=gin_product,
         variant=shot_variant,
         inventory_item=raw_gin_bottle,
         consumption_rate=Decimal('0.0385')
     )
-    # Map variant Full Bottle to exactly 1.0 of a raw gin bottle
     InventoryMapping.objects.create(
         product=gin_product,
         variant=full_bottle_variant,
@@ -126,11 +122,6 @@ def test_setup():
 class TestUnifiedInventorySuite:
 
     def test_recipe_bom_deducts_raw_ingredients_on_sale(self, client, test_setup):
-        """
-        Selling 2 Classic Burgers must deduct:
-        - 2 * 0.18 kg = 0.36 kg of Minced Beef Meat
-        - 2 * 1 pc = 2 pcs of Burger Buns
-        """
         waiter = test_setup['waiter']
         burger = test_setup['burger_product']
         raw_meat = test_setup['raw_meat']
@@ -158,17 +149,10 @@ class TestUnifiedInventorySuite:
         raw_meat.refresh_from_db()
         raw_bun.refresh_from_db()
 
-        # Meat: 20.0000 - 0.3600 = 19.6400 kg
         assert raw_meat.stock_quantity == Decimal('19.6400')
-        # Buns: 50.0000 - 2.0000 = 48.0000 pcs
         assert raw_bun.stock_quantity == Decimal('48.0000')
 
     def test_variant_portion_deducts_fractional_bottle_from_raw_inventory(self, client, test_setup):
-        """
-        Selling 2 Single Shots of Gin:
-        - Deducts 2 * 0.0385 = 0.0770 bottles of Asmara Gin 750ml Bottle
-        - From 100.0000 -> 99.9230 bottles remaining
-        """
         waiter = test_setup['waiter']
         gin = test_setup['gin_product']
         shot = test_setup['shot_variant']
@@ -198,9 +182,6 @@ class TestUnifiedInventorySuite:
         assert raw_bottle.stock_quantity == expected_remaining
 
     def test_voiding_sale_restores_raw_inventory_items(self, client, test_setup):
-        """
-        Voiding an order returns the exact mapped ingredient amounts back to raw stock.
-        """
         admin = test_setup['admin']
         burger = test_setup['burger_product']
         raw_meat = test_setup['raw_meat']
@@ -211,7 +192,6 @@ class TestUnifiedInventorySuite:
 
         client.force_authenticate(user=admin)
 
-        # Checkout 3 burgers
         res_checkout = client.post('/api/pos/checkout/', {
             'items': [{'product_id': burger.id, 'variant_id': 0, 'name': burger.name, 'receipt_name': burger.name, 'qty': '3.00', 'price': '150.00'}],
             'table_id': None,
@@ -225,13 +205,80 @@ class TestUnifiedInventorySuite:
         assert raw_meat.stock_quantity == init_meat - (Decimal('3.00') * Decimal('0.1800'))
         assert raw_bun.stock_quantity == init_bun - Decimal('3.0000')
 
-        # Void order
         res_void = client.post('/api/pos/void/', {'sale_id': sale_id, 'reason': 'Order Cancelled'}, format='json')
         assert res_void.status_code == 200
 
         raw_meat.refresh_from_db()
         raw_bun.refresh_from_db()
 
-        # Completely restored
         assert raw_meat.stock_quantity == init_meat
         assert raw_bun.stock_quantity == init_bun
+
+    def test_receive_stock_computes_moving_weighted_average_cost_avco(self, client, test_setup):
+        """
+        Tests the user's exact scenario:
+        Initial stock: 10 units @ 20.00 Nfk = 200.00 Nfk
+        Incoming batch: 10 units @ 30.00 Nfk = 300.00 Nfk
+        Total value: 500.00 Nfk across 20 units -> New Unit Cost must be 25.00 Nfk!
+        """
+        admin = test_setup['admin']
+        client.force_authenticate(user=admin)
+
+        beer_item = InventoryItem.objects.create(
+            item_name='Draft Beer Keg',
+            unit='bottle',
+            stock_quantity=Decimal('10.0000'),
+            unit_cost=Decimal('20.00')
+        )
+
+        res = client.post(f'/api/inventory/{beer_item.id}/receive_stock/', {
+            'quantity': '10.0000',
+            'purchase_price': '30.00',
+            'note': 'Second batch bought at higher price'
+        }, format='json')
+
+        assert res.status_code == 200
+        data = res.data
+
+        beer_item.refresh_from_db()
+        assert beer_item.stock_quantity == Decimal('20.0000')
+        # (10 * 20 + 10 * 30) / 20 = 500 / 20 = 25.00 Nfk
+        assert beer_item.unit_cost == Decimal('25.00')
+        assert data['total_value'] == 500.00
+
+        # Verify audit transaction record
+        tx = StockTransaction.objects.get(id=data['transaction_id'])
+        assert tx.transaction_type == 'purchase'
+        assert tx.quantity_change == Decimal('10.0000')
+        assert tx.unit_price == Decimal('30.00')
+        assert tx.stock_after == Decimal('20.0000')
+
+    def test_stock_adjustment_creates_auditable_transaction(self, client, test_setup):
+        """
+        Tests physical count correction and spillage/breakage logging.
+        """
+        admin = test_setup['admin']
+        client.force_authenticate(user=admin)
+        meat = test_setup['raw_meat']
+
+        # 1. Log spillage / breakage of 1.5 kg
+        res_spill = client.post(f'/api/inventory/{meat.id}/adjust_stock/', {
+            'type': 'spillage',
+            'quantity_change': '1.5000',
+            'reason': 'Dropped on kitchen floor during prep'
+        }, format='json')
+
+        assert res_spill.status_code == 200
+        meat.refresh_from_db()
+        assert meat.stock_quantity == Decimal('18.5000')
+
+        tx_spill = StockTransaction.objects.get(id=res_spill.data['transaction_id'])
+        assert tx_spill.transaction_type == 'spillage'
+        assert tx_spill.quantity_change == Decimal('-1.5000')
+        assert tx_spill.reason == 'Dropped on kitchen floor during prep'
+
+        # 2. Query transactions audit history endpoint
+        res_history = client.get(f'/api/inventory/{meat.id}/transactions/')
+        assert res_history.status_code == 200
+        assert len(res_history.data) == 1
+        assert res_history.data[0]['transaction_type'] == 'spillage'

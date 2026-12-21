@@ -1,7 +1,7 @@
 import json
 from rest_framework import serializers
 from django.db import transaction
-from api.models import Category, Product, ProductVariant, InventoryItem, InventoryMapping, Kitchen
+from api.models import Category, Product, ProductVariant, InventoryItem, InventoryMapping, Kitchen, StockTransaction
 from api.services.drm_service import is_system_activated, TRIAL_MAX_VARIANTS_PER_PRODUCT
 
 class KitchenSerializer(serializers.ModelSerializer):
@@ -21,7 +21,18 @@ class ProductVariantSerializer(serializers.ModelSerializer):
         model = ProductVariant
         fields = ['id', 'variant_name', 'variant_name_ti', 'variant_price', 'shots_per_variant']
 
+class StockTransactionSerializer(serializers.ModelSerializer):
+    username = serializers.ReadOnlyField(source='user.username')
+    item_name = serializers.ReadOnlyField(source='inventory_item.item_name')
+    unit = serializers.ReadOnlyField(source='inventory_item.unit')
+
+    class Meta:
+        model = StockTransaction
+        fields = '__all__'
+
 class InventoryItemSerializer(serializers.ModelSerializer):
+    recent_transactions = StockTransactionSerializer(source='transactions', many=True, read_only=True)
+
     class Meta:
         model = InventoryItem
         fields = '__all__'

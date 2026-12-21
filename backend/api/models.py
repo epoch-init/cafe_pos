@@ -118,6 +118,7 @@ class ProductVariant(models.Model):
 class InventoryItem(models.Model):
     """
     Physical items stored in storerooms/fridges (meat, buns, cheese, whole bottles, coffee beans).
+    Maintains a Moving Weighted Average Cost (AVCO) for exact valuation when purchased at different prices.
     """
     UNIT_CHOICES = (
         ('bottle', 'Bottle'),
@@ -140,11 +141,31 @@ class InventoryItem(models.Model):
     def __str__(self):
         return f"{self.item_name} ({self.stock_quantity:g} {self.unit})"
 
+class StockTransaction(models.Model):
+    """
+    Audit log of all stock movements: purchases at varying prices, inventory counts,
+    spillage, wastage, and manual corrections.
+    """
+    TRANSACTION_TYPES = (
+        ('purchase', 'Purchase / Stock In'),
+        ('adjustment', 'Physical Count Adjustment'),
+        ('spillage', 'Spillage / Wastage / Breakage'),
+        ('return', 'Supplier Return'),
+    )
+    inventory_item = models.ForeignKey(InventoryItem, on_delete=models.CASCADE, related_name='transactions')
+    user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+    transaction_type = models.CharField(max_length=20, choices=TRANSACTION_TYPES, default='purchase')
+    quantity_change = models.DecimalField(max_digits=12, decimal_places=4)  # positive for stock in, negative for wastage
+    unit_price = models.DecimalField(max_digits=10, decimal_places=2)      # exact purchase price or cost at transaction time
+    total_cost = models.DecimalField(max_digits=12, decimal_places=2)       # quantity_change * unit_price
+    stock_after = models.DecimalField(max_digits=12, decimal_places=4)      # balance remaining after transaction
+    reason = models.CharField(max_length=255, blank=True, null=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self):
+        return f"{self.transaction_type.upper()} {self.quantity_change:g} {self.inventory_item.unit} @ {self.unit_price} Nfk ({self.inventory_item.item_name})"
+
 class InventoryMapping(models.Model):
-    """
-    Recipe / Bill of Materials (BOM) linking a sales product (or specific portion variant)
-    to one or more raw inventory items.
-    """
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='inventory_mappings')
     variant = models.ForeignKey(ProductVariant, on_delete=models.CASCADE, null=True, blank=True, related_name='inventory_mappings')
     inventory_item = models.ForeignKey(InventoryItem, on_delete=models.CASCADE, related_name='mappings')
