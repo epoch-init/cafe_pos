@@ -277,14 +277,3 @@ pytest api/tests/test_pos_inventory.py -v# Portions & stock deduction
 ## 📄 License
 Proprietary software. Developed for offline hospitality operations. All rights reserved.
 ```
-
----
-
-### Git Commit Message
-```text
-docs(readme): add comprehensive documentation covering architecture, Nuitka build, and DRM
-
-- Document tech stack, repository structure, and development setup
-- Detail offline QR mobile activation workflow and trial limitations
-- Add instructions for automated GitHub Actions and local Windows Nuitka compilation
-- Provide user roles matrix and automated pytest testing commands
