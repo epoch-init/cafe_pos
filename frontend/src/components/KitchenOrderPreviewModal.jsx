@@ -139,8 +139,16 @@ export default function KitchenOrderPreviewModal({
           >
             <Printer size={16} /> {printingDirect ? t('scanning') : t('print_all_stations_dispatch')}
           </button>
-        </div>
 
+          <button 
+            type="button" 
+            onClick={() => onConfirmSend({ skipPrinter: false })}
+            disabled={loading || printingDirect}
+            className="w-full py-2.5 rounded-xl text-text-muted hover:text-text-main font-bold text-xs transition-colors">
+            {t('dispatch_without_printing')}
+          </button>
+
+        </div>
       </div>
     </div>
   );

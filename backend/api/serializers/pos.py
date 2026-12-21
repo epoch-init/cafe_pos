@@ -27,6 +27,7 @@ class InventoryItemSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
 class InventoryMappingSerializer(serializers.ModelSerializer):
+    id = serializers.IntegerField(required=False)
     product_name = serializers.ReadOnlyField(source='product.name')
     variant_name = serializers.ReadOnlyField(source='variant.variant_name')
     inventory_item_name = serializers.ReadOnlyField(source='inventory_item.item_name')
@@ -35,7 +36,8 @@ class InventoryMappingSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = InventoryMapping
-        fields = '__all__'
+        fields = ['id', 'product', 'variant', 'inventory_item', 'consumption_rate',
+                  'product_name', 'variant_name', 'inventory_item_name', 'inventory_item_unit', 'inventory_item_cost']
 
 class ProductSerializer(serializers.ModelSerializer):
     variants = ProductVariantSerializer(many=True, required=False)
@@ -56,6 +58,13 @@ class ProductSerializer(serializers.ModelSerializer):
                     mutable_data['variants'] = json.loads(variants_raw)
                 except Exception:
                     mutable_data['variants'] = []
+
+            mappings_raw = mutable_data.get('recipe_mappings')
+            if isinstance(mappings_raw, str):
+                try:
+                    mutable_data['recipe_mappings'] = json.loads(mappings_raw)
+                except Exception:
+                    mutable_data['recipe_mappings'] = []
             return super().to_internal_value(mutable_data)
         return super().to_internal_value(data)
 
@@ -69,19 +78,56 @@ class ProductSerializer(serializers.ModelSerializer):
     @transaction.atomic
     def create(self, validated_data):
         variants_data = validated_data.pop('variants', [])
+        mappings_data = self.initial_data.get('recipe_mappings', [])
+        if isinstance(mappings_data, str):
+            try:
+                mappings_data = json.loads(mappings_data)
+            except Exception:
+                mappings_data = []
+
         product = Product.objects.create(**validated_data)
+
+        # 1. Create Variants
+        variant_name_to_obj = {}
         for v in variants_data:
             v.pop('id', None)
-            ProductVariant.objects.create(product=product, **v)
+            v_obj = ProductVariant.objects.create(product=product, **v)
+            variant_name_to_obj[v_obj.variant_name] = v_obj
+
+        # 2. Create Recipe/BOM Mappings
+        for m in mappings_data:
+            inv_item_id = m.get('inventory_item') or m.get('inventory_item_id')
+            rate = m.get('consumption_rate')
+            if inv_item_id and rate:
+                v_target = None
+                v_name = m.get('variant_name')
+                if v_name and v_name in variant_name_to_obj:
+                    v_target = variant_name_to_obj[v_name]
+
+                InventoryMapping.objects.create(
+                    product=product,
+                    variant=v_target,
+                    inventory_item_id=inv_item_id,
+                    consumption_rate=rate
+                )
+
         return product
 
     @transaction.atomic
     def update(self, instance, validated_data):
         variants_data = validated_data.pop('variants', None)
+        mappings_data = self.initial_data.get('recipe_mappings', None)
+        if isinstance(mappings_data, str):
+            try:
+                mappings_data = json.loads(mappings_data)
+            except Exception:
+                mappings_data = None
+
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
         instance.save()
 
+        # Update variants
         if variants_data is not None:
             existing_variants = {v.id: v for v in instance.variants.all()}
             keep_ids = set()
@@ -104,5 +150,23 @@ class ProductSerializer(serializers.ModelSerializer):
             for old_id, old_obj in existing_variants.items():
                 if old_id not in keep_ids:
                     old_obj.delete()
+
+        # Update recipe/BOM mappings if supplied
+        if mappings_data is not None:
+            instance.inventory_mappings.all().delete()
+            all_variants = {v.id: v for v in instance.variants.all()}
+            for m in mappings_data:
+                inv_item_id = m.get('inventory_item') or m.get('inventory_item_id')
+                rate = m.get('consumption_rate')
+                if inv_item_id and rate:
+                    v_id = m.get('variant') or m.get('variant_id')
+                    v_target = all_variants.get(v_id) if v_id else None
+
+                    InventoryMapping.objects.create(
+                        product=instance,
+                        variant=v_target,
+                        inventory_item_id=inv_item_id,
+                        consumption_rate=rate
+                    )
 
         return instance

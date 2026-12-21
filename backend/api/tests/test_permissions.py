@@ -98,8 +98,14 @@ class TestPermissionsSuite:
         res_del = client.delete(f'/api/products/{prod_id}/')
         assert res_del.status_code == 204
 
-        # 5. Create Shift Schedule
-        res_sched = client.post('/api/shift-schedules/', {'name': 'Night Shift', 'start_time': '20:00:00', 'end_time': '02:00:00', 'is_active': True}, format='json')
+        # 5. Create Shift Schedule (Overnight 20:00 to 02:00 with end_day_offset=1)
+        res_sched = client.post('/api/shift-schedules/', {
+            'name': 'Night Shift',
+            'start_time': '20:00:00',
+            'end_time': '02:00:00',
+            'end_day_offset': 1,
+            'is_active': True
+        }, format='json')
         assert res_sched.status_code == 201
 
     def test_admin_can_view_reports_and_inspect_data_but_cannot_perform_crud(self, client):

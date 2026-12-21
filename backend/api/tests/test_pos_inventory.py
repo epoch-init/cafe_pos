@@ -29,7 +29,7 @@ def test_setup():
     category = Category.objects.create(name='Kitchen Food', sort_order=1)
     bar_cat = Category.objects.create(name='Bar Spirits', sort_order=2)
     
-    # 1. Product with Recipe/BOM (Classic Burger -> Meat + Buns + Cheese)
+    # 1. Product with Recipe/BOM (Classic Burger -> Meat + Buns)
     burger_product = Product.objects.create(
         name='Classic Burger',
         category=category,
@@ -94,12 +94,12 @@ def test_setup():
         alert_threshold=Decimal('10.0000')
     )
 
-    # Map variant Single Shot to 1/26th of a raw gin bottle
+    # Map variant Single Shot to 0.0385 (approx 1/26th) of a raw gin bottle
     InventoryMapping.objects.create(
         product=gin_product,
         variant=shot_variant,
         inventory_item=raw_gin_bottle,
-        consumption_rate=Decimal('0.03846')
+        consumption_rate=Decimal('0.0385')
     )
     # Map variant Full Bottle to exactly 1.0 of a raw gin bottle
     InventoryMapping.objects.create(
@@ -158,16 +158,16 @@ class TestUnifiedInventorySuite:
         raw_meat.refresh_from_db()
         raw_bun.refresh_from_db()
 
-        # Meat: 20.00 - 0.36 = 19.64 kg
+        # Meat: 20.0000 - 0.3600 = 19.6400 kg
         assert raw_meat.stock_quantity == Decimal('19.6400')
-        # Buns: 50.00 - 2 = 48 pcs
+        # Buns: 50.0000 - 2.0000 = 48.0000 pcs
         assert raw_bun.stock_quantity == Decimal('48.0000')
 
     def test_variant_portion_deducts_fractional_bottle_from_raw_inventory(self, client, test_setup):
         """
         Selling 2 Single Shots of Gin:
-        - Deducts 2 * 0.03846 = 0.07692 bottles of Asmara Gin 750ml Bottle
-        - From 100.0000 -> 99.92308 bottles remaining
+        - Deducts 2 * 0.0385 = 0.0770 bottles of Asmara Gin 750ml Bottle
+        - From 100.0000 -> 99.9230 bottles remaining
         """
         waiter = test_setup['waiter']
         gin = test_setup['gin_product']
@@ -194,7 +194,7 @@ class TestUnifiedInventorySuite:
         assert res.status_code == 200
 
         raw_bottle.refresh_from_db()
-        expected_remaining = Decimal('100.0000') - (Decimal('2.00') * Decimal('0.03846'))
+        expected_remaining = Decimal('100.0000') - (Decimal('2.00') * Decimal('0.0385'))
         assert raw_bottle.stock_quantity == expected_remaining
 
     def test_voiding_sale_restores_raw_inventory_items(self, client, test_setup):
