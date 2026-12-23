@@ -12,7 +12,8 @@ export default function Kitchens() {
   const [name, setName] = useState('');
   const [printerTarget, setPrinterTarget] = useState('');
 
-  const isSuperAdmin = user?.role === 'superadmin' || user?.is_superuser;
+  // Admins and Superadmins have identical kitchen management privileges
+  const canManageKitchens = ['superadmin', 'admin'].includes(user?.role) || user?.is_superuser;
 
   useEffect(() => {
     fetchKitchens();
@@ -63,7 +64,7 @@ export default function Kitchens() {
         <p className="text-text-muted text-sm">{t('kitchen_desc')}</p>
       </div>
 
-      {isSuperAdmin && (
+      {canManageKitchens && (
         <form onSubmit={handleAdd} className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-8 bg-surface p-4 rounded-2xl shadow-sm border border-border-light">
           <input
             type="text"
@@ -92,7 +93,7 @@ export default function Kitchens() {
             <tr className="bg-bg-main border-b border-border-light text-text-muted text-xs uppercase tracking-wider">
               <th className="p-4 font-semibold">{t('station_name')}</th>
               <th className="p-4 font-semibold">{t('printer_identifier')}</th>
-              {isSuperAdmin && <th className="p-4 font-semibold text-right">{t('actions')}</th>}
+              {canManageKitchens && <th className="p-4 font-semibold text-right">{t('actions')}</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-border-light">
@@ -103,7 +104,7 @@ export default function Kitchens() {
                   <Printer size={14} className="text-brand-orange" />
                   {k.printer_target || 'Default'}
                 </td>
-                {isSuperAdmin && (
+                {canManageKitchens && (
                   <td className="p-4 text-right">
                     <button onClick={() => handleDelete(k.id, k.name)} className="text-red-500 p-2 hover:bg-red-50 rounded-lg transition-colors">
                       <Trash2 size={18} />
@@ -113,7 +114,7 @@ export default function Kitchens() {
               </tr>
             ))}
             {kitchens.length === 0 && (
-              <tr><td colSpan={isSuperAdmin ? "3" : "2"} className="p-8 text-center text-text-muted text-xs">{t('no_kitchens')}</td></tr>
+              <tr><td colSpan={canManageKitchens ? "3" : "2"} className="p-8 text-center text-text-muted text-xs">{t('no_kitchens')}</td></tr>
             )}
           </tbody>
         </table>

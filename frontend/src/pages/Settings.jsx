@@ -19,14 +19,15 @@ export default function Settings() {
     setVenueDetails
   } = useVenueStore();
 
-  const isSuperAdmin = user?.role === 'superadmin' || user?.is_superuser === true;
+  // Super-Admins and Admins hold full venue & hardware configuration privileges
+  const canManageVenue = ['superadmin', 'admin'].includes(user?.role) || user?.is_superuser === true;
 
   // PIN Form State
   const [pin, setPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [pinLoading, setPinLoading] = useState(false);
 
-  // Super-Admin Venue Settings State
+  // Venue Settings State
   const [formVenueName, setFormVenueName] = useState(venueName || '');
   const [formFooterText, setFormFooterText] = useState(footerText || '');
   const [formPrinterTarget, setFormPrinterTarget] = useState(printerTarget || '');
@@ -38,7 +39,6 @@ export default function Settings() {
   const [venueLoading, setVenueLoading] = useState(false);
   const [testPrintLoading, setTestPrintLoading] = useState(false);
 
-  // Hardware Printer Auto-Detection
   const [detecting, setDetecting] = useState(false);
   const [detectedPrinters, setDetectedPrinters] = useState([]);
 
@@ -161,8 +161,8 @@ export default function Settings() {
     <div className="flex-1 flex flex-col items-center p-4 sm:p-8 overflow-y-auto">
       <div className="w-full max-w-2xl space-y-8">
 
-        {/* SECTION 1: SUPER-ADMIN VENUE, APPEARANCE & THERMAL PRINTER CONFIGURATION */}
-        {isSuperAdmin && (
+        {/* SECTION 1: VENUE, OPERATIONS & THERMAL PRINTER CONFIGURATION */}
+        {canManageVenue && (
           <div className="bg-surface p-6 sm:p-8 rounded-[2.5rem] shadow-sm border border-border-light">
             <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-light">
               <div className="w-12 h-12 bg-amber-500/10 text-brand-orange rounded-2xl flex items-center justify-center shrink-0 border border-brand-orange/20">
@@ -172,7 +172,7 @@ export default function Settings() {
                 <div className="flex items-center gap-2">
                   <h2 className="text-xl font-bold text-text-main">{t('venue_appearance') || 'Venue, Hardware & Operations'}</h2>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300">
-                    Master Admin
+                    Administrator
                   </span>
                 </div>
                 <p className="text-text-muted text-xs mt-0.5">Configure your Nigachi NC-TP300 receipt printer, operational workflow, and login wallpaper.</p>
@@ -212,7 +212,6 @@ export default function Settings() {
                   Order & Payment Workflow
                 </h3>
 
-                {/* Workflow mode toggle */}
                 <div className="flex items-start gap-3 p-3 bg-surface border border-border-light rounded-xl">
                   <input
                     type="checkbox"
@@ -231,7 +230,6 @@ export default function Settings() {
                   </div>
                 </div>
 
-                {/* KOT price toggle */}
                 <div className="flex items-start gap-3 p-3 bg-surface border border-border-light rounded-xl">
                   <input
                     type="checkbox"
@@ -340,7 +338,6 @@ export default function Settings() {
                 </div>
               </div>
 
-              {/* Login Background Wallpaper Field */}
               <div>
                 <label className="text-xs font-bold text-text-muted uppercase tracking-wider mb-1 block">
                   {t('login_background') || 'Login Screen Wallpaper'}

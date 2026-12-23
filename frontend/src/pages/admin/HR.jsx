@@ -15,7 +15,8 @@ export default function HR() {
   const [isEditing, setIsEditing] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
 
-  const isSuperAdmin = user?.role === 'superadmin' || user?.is_superuser;
+  // Super-Admins, Admins, and Cashiers have full CRUD access over staff
+  const canManageStaff = ['superadmin', 'admin', 'cashier'].includes(user?.role) || user?.is_superuser;
 
   const [formData, setFormData] = useState({
     username: '', role: 'waitstaff', base_salary: '', join_date: '', pay_day: 30
@@ -154,7 +155,7 @@ export default function HR() {
 
       {activeTab === 'roster' && (
         <div className="bg-surface border border-border-light rounded-2xl shadow-sm overflow-hidden flex-1 flex flex-col">
-          {isSuperAdmin && (
+          {canManageStaff && (
             <div className="p-4 border-b border-border-light flex justify-end bg-gray-50 dark:bg-stone-800 shrink-0">
               <button
                 onClick={() => {
@@ -176,7 +177,7 @@ export default function HR() {
                   <th className="p-4 font-semibold">{t('role')}</th>
                   <th className="p-4 font-semibold">{t('base_salary')}</th>
                   <th className="p-4 font-semibold">{t('login_status')}</th>
-                  {isSuperAdmin && <th className="p-4 font-semibold text-right">{t('actions')}</th>}
+                  {canManageStaff && <th className="p-4 font-semibold text-right">{t('actions')}</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-light text-sm">
@@ -190,7 +191,7 @@ export default function HR() {
                         {u.is_active_user ? 'Active' : 'Disabled'}
                       </span>
                     </td>
-                    {isSuperAdmin && (
+                    {canManageStaff && (
                       <td className="p-4">
                         <div className="flex items-center justify-end gap-2">
                           <button onClick={() => openEditModal(u)} className="p-2 text-text-muted hover:text-brand-orange bg-surface border border-border-light rounded-lg shadow-sm transition-colors">
@@ -222,7 +223,7 @@ export default function HR() {
                   <th className="p-4 font-semibold text-red-500">{t('debt')}</th>
                   <th className="p-4 font-semibold text-green-500">{t('bonus')}</th>
                   <th className="p-4 font-semibold">{t('net_due')}</th>
-                  {isSuperAdmin && <th className="p-4 font-semibold text-right">{t('actions')}</th>}
+                  {canManageStaff && <th className="p-4 font-semibold text-right">{t('actions')}</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-light text-sm">
@@ -243,7 +244,7 @@ export default function HR() {
                       <td className={`p-4 font-extrabold text-base font-mono ${netDue < 0 ? 'text-red-500' : 'text-text-main'}`}>
                         {netDue.toFixed(2)} Nfk
                       </td>
-                      {isSuperAdmin && (
+                      {canManageStaff && (
                         <td className="p-4">
                           <div className="flex items-center justify-end gap-2">
                             <button onClick={() => { setSelectedId(u.id); setAdjType('debt'); setAdjAmount(''); setAdjDesc(''); setShowAdjModal(true); }} className="px-3 py-1.5 bg-red-50 text-red-600 border border-red-100 rounded-lg text-xs font-bold hover:bg-red-100 transition-colors">
@@ -267,7 +268,7 @@ export default function HR() {
         </div>
       )}
 
-      {isSuperAdmin && showModal && (
+      {canManageStaff && showModal && (
         <div className="fixed inset-0 bg-text-main/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-surface p-6 sm:p-8 rounded-3xl w-full max-w-md shadow-2xl border border-border-light scale-in-center">
             <h2 className="text-xl font-bold text-text-main mb-4">{isEditing ? 'Edit Staff' : t('onboard_staff')}</h2>
@@ -316,7 +317,7 @@ export default function HR() {
         </div>
       )}
 
-      {isSuperAdmin && showAdjModal && (
+      {canManageStaff && showAdjModal && (
         <div className="fixed inset-0 bg-text-main/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-surface p-6 sm:p-8 rounded-3xl w-full max-w-sm shadow-2xl border border-border-light scale-in-center">
             <h2 className="text-xl font-bold text-text-main mb-1">Record {adjType === 'debt' ? t('debt') : t('bonus')}</h2>

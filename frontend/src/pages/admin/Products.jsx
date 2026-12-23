@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Edit2, Trash2, Search, Image as ImageIcon, BarChart2, ShieldCheck, Sparkles } from 'lucide-react';
+import { Plus, Edit2, Trash2, Search, Image as ImageIcon, BarChart2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../lib/axios';
 import useAuthStore from '../../store/authStore';
@@ -19,7 +19,8 @@ export default function Products() {
   const [productToEdit, setProductToEdit] = useState(null);
   const [isActivationModalOpen, setIsActivationModalOpen] = useState(false);
 
-  const isSuperAdmin = user?.role === 'superadmin' || user?.is_superuser;
+  // Super-Admins, Admins, and Cashiers have full CRUD rights over products
+  const canManageProducts = ['superadmin', 'admin', 'cashier'].includes(user?.role) || user?.is_superuser;
 
   useEffect(() => {
     fetchData();
@@ -47,7 +48,6 @@ export default function Products() {
   };
 
   const handleOpenAdd = () => {
-    // Check trial limit: max 5 products
     if (drmStatus && !drmStatus.is_activated && products.length >= drmStatus.max_products) {
       setIsActivationModalOpen(true);
       return;
@@ -93,8 +93,8 @@ export default function Products() {
               <span
                 onClick={() => !drmStatus.is_activated && setIsActivationModalOpen(true)}
                 className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase cursor-pointer border ${drmStatus.is_activated
-                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 border-emerald-500/30'
-                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 border-amber-500/40 animate-pulse'
+                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 border-emerald-500/30'
+                  : 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 border-amber-500/40 animate-pulse'
                   }`}
                 title={drmStatus.is_activated ? 'Machine Licensed' : 'Click to activate full license'}
               >
@@ -103,9 +103,9 @@ export default function Products() {
             )}
           </div>
           <p className="text-text-muted text-sm mt-0.5">
-            {isSuperAdmin
-              ? 'Click any product to view its sales details & inventory audit'
-              : 'POS menu catalog (Read-only for Admin)'}
+            {canManageProducts
+              ? 'Click any product to inspect sales details & portions (Full CRUD Enabled)'
+              : 'POS menu catalog (Read-only for Manager)'}
           </p>
         </div>
 
@@ -120,7 +120,7 @@ export default function Products() {
               className="w-full pl-10 pr-4 py-2.5 bg-surface border border-border-light rounded-xl outline-none focus:border-brand-orange text-sm shadow-sm"
             />
           </div>
-          {isSuperAdmin && (
+          {canManageProducts && (
             <button
               onClick={handleOpenAdd}
               className="flex items-center gap-2 bg-brand-orange text-white px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-brand-orange-hover active:scale-95 transition-all shadow-md shrink-0"
@@ -141,7 +141,7 @@ export default function Products() {
                 <th className="p-4 font-semibold">Category</th>
                 <th className="p-4 font-semibold">Price (Nfk)</th>
                 <th className="p-4 font-semibold">Status</th>
-                {isSuperAdmin && <th className="p-4 font-semibold text-right">Actions</th>}
+                {canManageProducts && <th className="p-4 font-semibold text-right">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-border-light">
@@ -189,7 +189,7 @@ export default function Products() {
                       {product.active ? 'Active' : 'Inactive'}
                     </span>
                   </td>
-                  {isSuperAdmin && (
+                  {canManageProducts && (
                     <td className="p-4">
                       <div className="flex items-center justify-end gap-2">
                         <button
@@ -212,14 +212,14 @@ export default function Products() {
                 </tr>
               ))}
               {filteredProducts.length === 0 && (
-                <tr><td colSpan={isSuperAdmin ? "6" : "5"} className="p-8 text-center text-text-muted">No products found.</td></tr>
+                <tr><td colSpan={canManageProducts ? "6" : "5"} className="p-8 text-center text-text-muted">No products found.</td></tr>
               )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {isSuperAdmin && (
+      {canManageProducts && (
         <ProductFormModal
           isOpen={isModalOpen}
           onClose={() => setIsModalOpen(false)}
@@ -234,7 +234,6 @@ export default function Products() {
         />
       )}
 
-      {/* Hardware License Activation Modal with QR Code */}
       <ActivationModal
         isOpen={isActivationModalOpen}
         onClose={() => setIsActivationModalOpen(false)}

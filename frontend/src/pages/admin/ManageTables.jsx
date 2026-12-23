@@ -11,7 +11,8 @@ export default function ManageTables() {
   const [tables, setTables] = useState([]);
   const [name, setName] = useState('');
 
-  const isSuperAdmin = user?.role === 'superadmin' || user?.is_superuser;
+  // Admins and Superadmins have identical table layout privileges
+  const canManageTables = ['superadmin', 'admin'].includes(user?.role) || user?.is_superuser;
 
   useEffect(() => {
     fetchTables();
@@ -54,7 +55,7 @@ export default function ManageTables() {
         <p className="text-text-muted text-sm">{t('floor_desc')}</p>
       </div>
 
-      {isSuperAdmin && (
+      {canManageTables && (
         <form onSubmit={handleAdd} className="flex gap-3 mb-8 bg-surface p-4 rounded-2xl shadow-sm border border-border-light">
           <input
             type="text"
@@ -72,7 +73,7 @@ export default function ManageTables() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {tables.map(table => (
           <div key={table.id} className="bg-surface rounded-2xl p-6 shadow-sm border border-border-light flex flex-col items-center justify-center relative">
-            {isSuperAdmin && (
+            {canManageTables && (
               <button
                 onClick={() => handleDelete(table.id, table.status)}
                 className="absolute top-2 right-2 text-text-muted hover:text-red-500 p-1"

@@ -2,29 +2,48 @@ from rest_framework import permissions
 
 class IsSuperAdminUser(permissions.BasePermission):
     """
-    Strictly allows access to Super Admins (role == 'superadmin' or is_superuser).
+    Allows full master access to Super Admins and Admins (or Django superusers).
+    Admin role holds identical application-level privileges to Super-Admin.
     """
     def has_permission(self, request, view):
         return bool(
             request.user and
             request.user.is_authenticated and
-            (request.user.role == 'superadmin' or request.user.is_superuser)
+            (request.user.role in ['superadmin', 'admin'] or request.user.is_superuser)
         )
 
 class IsSuperAdminOrReadOnly(permissions.BasePermission):
     """
-    Allows read-only access (GET, HEAD, OPTIONS) to Admins and Managers,
-    but restricts all write/CRUD operations (POST, PUT, PATCH, DELETE) strictly to Super-Admins.
+    Allows full write/CRUD access to Super Admins and Admins.
+    Allows read-only access (GET, HEAD, OPTIONS) to Managers.
     """
     def has_permission(self, request, view):
         if not (request.user and request.user.is_authenticated):
             return False
 
-        if request.user.role == 'superadmin' or request.user.is_superuser:
+        if request.user.role in ['superadmin', 'admin'] or request.user.is_superuser:
             return True
 
         if request.method in permissions.SAFE_METHODS:
-            return request.user.role in ['admin', 'manager']
+            return request.user.role == 'manager'
+
+        return False
+
+class IsProductAndStaffManager(permissions.BasePermission):
+    """
+    Allows full CRUD access on Products and Staff (HR) to Super Admins,
+    Admins, and Cashiers (or Django superusers).
+    Allows read-only access to Managers.
+    """
+    def has_permission(self, request, view):
+        if not (request.user and request.user.is_authenticated):
+            return False
+
+        if request.user.role in ['superadmin', 'admin', 'cashier'] or request.user.is_superuser:
+            return True
+
+        if request.method in permissions.SAFE_METHODS:
+            return request.user.role == 'manager'
 
         return False
 

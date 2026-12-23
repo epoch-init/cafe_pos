@@ -11,6 +11,14 @@ admin.site.site_header = "🍸 Zemen POS — Admin Center"
 admin.site.site_title = "Zemen POS Admin"
 admin.site.index_title = "Back-Office Administration"
 
+# Strictly restrict Django Admin Panel (/admin/) access to superadmin and Django superusers only.
+# Standard 'admin' role has full POS app rights but is rejected from this Django admin portal.
+admin.site.has_permission = lambda request: bool(
+    request.user and
+    request.user.is_active and
+    (request.user.is_superuser or getattr(request.user, 'role', None) == 'superadmin')
+)
+
 class ProductVariantInline(admin.TabularInline):
     model = ProductVariant
     extra = 1

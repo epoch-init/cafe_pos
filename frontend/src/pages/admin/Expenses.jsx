@@ -11,7 +11,8 @@ export default function Expenses() {
   const [expenses, setExpenses] = useState([]);
   const [activeDay, setActiveDay] = useState(null);
 
-  const isSuperAdmin = user?.role === 'superadmin' || user?.is_superuser;
+  // Admins and Superadmins have identical expense management privileges
+  const canManageExpenses = ['superadmin', 'admin'].includes(user?.role) || user?.is_superuser;
 
   const [formData, setFormData] = useState({
     description: '',
@@ -70,13 +71,13 @@ export default function Expenses() {
       <h1 className="text-2xl font-bold mb-1 text-text-main">{t('operating_expenses')}</h1>
       <p className="text-text-muted text-sm mb-6">{t('expenses_desc')}</p>
 
-      {isSuperAdmin && !activeDay && (
+      {canManageExpenses && !activeDay && (
         <div className="bg-red-50 text-red-600 p-4 rounded-xl border border-red-100 mb-6 font-bold text-xs sm:text-sm">
           ⚠️ There is no active Accounting Day. You must open a shift before you can log expenses.
         </div>
       )}
 
-      {isSuperAdmin && (
+      {canManageExpenses && (
         <form onSubmit={handleAdd} className="bg-surface p-6 rounded-2xl shadow-sm border border-border-light mb-8 shrink-0">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
             <div className="lg:col-span-2">
@@ -102,7 +103,6 @@ export default function Expenses() {
         </form>
       )}
 
-      {/* List */}
       <div className="bg-surface rounded-2xl shadow-sm border border-border-light overflow-hidden flex-1 flex flex-col">
         <div className="overflow-x-auto flex-1">
           <table className="w-full text-left border-collapse min-w-[700px]">
@@ -113,7 +113,7 @@ export default function Expenses() {
                 <th className="p-4 font-semibold">{t('category')}</th>
                 <th className="p-4 font-semibold">{t('amount_nfk')}</th>
                 <th className="p-4 font-semibold">{t('logged_by')}</th>
-                {isSuperAdmin && <th className="p-4 font-semibold text-right">{t('actions')}</th>}
+                {canManageExpenses && <th className="p-4 font-semibold text-right">{t('actions')}</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-border-light text-sm">
@@ -124,7 +124,7 @@ export default function Expenses() {
                   <td className="p-4 text-text-muted">{exp.category}</td>
                   <td className="p-4 font-bold text-brand-orange font-mono">${parseFloat(exp.amount).toFixed(2)}</td>
                   <td className="p-4 text-text-muted text-xs">@{exp.created_by_username || 'Unknown'}</td>
-                  {isSuperAdmin && (
+                  {canManageExpenses && (
                     <td className="p-4 text-right">
                       <button onClick={() => handleDelete(exp.id)} className="text-red-500 p-2 hover:bg-red-50 rounded-lg">
                         <Trash2 size={18} />

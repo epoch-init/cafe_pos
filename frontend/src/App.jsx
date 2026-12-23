@@ -16,7 +16,7 @@ const CashierSummary = lazy(() => import('./pages/CashierSummary'));
 const Settings = lazy(() => import('./pages/Settings'));
 const Onboarding = lazy(() => import('./pages/Onboarding'));
 
-// Admin pages bundled separately
+// Admin pages
 const AdminLayout = lazy(() => import('./pages/admin/AdminLayout'));
 const Dashboard = lazy(() => import('./pages/admin/Dashboard'));
 const Products = lazy(() => import('./pages/admin/Products'));
@@ -109,7 +109,7 @@ export default function App() {
             <Route
               path="admin"
               element={
-                <ProtectedRoute allowedRoles={['superadmin', 'admin', 'manager']}>
+                <ProtectedRoute allowedRoles={['superadmin', 'admin', 'manager', 'cashier']}>
                   <AdminLayout />
                 </ProtectedRoute>
               }

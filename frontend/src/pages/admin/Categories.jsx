@@ -12,7 +12,8 @@ export default function Categories() {
   const [name, setName] = useState('');
   const [nameTi, setNameTi] = useState('');
 
-  const isSuperAdmin = user?.role === 'superadmin' || user?.is_superuser;
+  // Super-Admins, Admins, and Cashiers have full CRUD access over categories
+  const canManageCategories = ['superadmin', 'admin', 'cashier'].includes(user?.role) || user?.is_superuser;
   const isTigrinya = i18n.language === 'ti';
 
   useEffect(() => {
@@ -60,7 +61,7 @@ export default function Categories() {
         <p className="text-text-muted text-sm">{t('categories_desc')}</p>
       </div>
 
-      {isSuperAdmin && (
+      {canManageCategories && (
         <form onSubmit={handleAdd} className="grid grid-cols-1 sm:grid-cols-5 gap-3 mb-8 bg-surface p-4 rounded-2xl shadow-sm border border-border-light">
           <input
             type="text"
@@ -94,7 +95,7 @@ export default function Categories() {
                 <span className="text-xs text-text-muted ml-2">({isTigrinya ? cat.name : cat.name_ti})</span>
               )}
             </div>
-            {isSuperAdmin && (
+            {canManageCategories && (
               <button onClick={() => handleDelete(cat.id)} className="text-red-500 p-2 hover:bg-red-50 rounded-lg">
                 <Trash2 size={18} />
               </button>

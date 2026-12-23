@@ -14,7 +14,10 @@ from api.serializers.pos import (
     ProductVariantSerializer, InventoryItemSerializer, 
     InventoryMappingSerializer, KitchenSerializer, StockTransactionSerializer
 )
-from api.permissions import IsCashierOrAdmin, IsSuperAdminUser, IsSuperAdminOrReadOnly, IsAdminUserRole
+from api.permissions import (
+    IsCashierOrAdmin, IsSuperAdminUser, IsSuperAdminOrReadOnly,
+    IsAdminUserRole, IsProductAndStaffManager
+)
 from api.services.drm_service import is_system_activated, TRIAL_MAX_PRODUCTS
 
 class KitchenViewSet(viewsets.ModelViewSet):
@@ -24,6 +27,7 @@ class KitchenViewSet(viewsets.ModelViewSet):
     def get_permissions(self):
         if self.action in ['list', 'retrieve']:
             return [IsCashierOrAdmin()]
+        # Admins & Superadmins have identical write privileges
         return [IsSuperAdminUser()]
 
 class CategoryViewSet(viewsets.ModelViewSet):
@@ -33,18 +37,19 @@ class CategoryViewSet(viewsets.ModelViewSet):
     def get_permissions(self):
         if self.action in ['list', 'retrieve']:
             return [IsCashierOrAdmin()]
-        return [IsSuperAdminUser()]
+        # Cashier, Admin, and Superadmin can manage categories
+        return [IsProductAndStaffManager()]
 
 class ProductViewSet(viewsets.ModelViewSet):
     serializer_class = ProductSerializer
 
     def get_queryset(self):
         user = self.request.user if hasattr(self.request, 'user') else None
-        is_admin = bool(user and (user.is_superuser or user.role in ['superadmin', 'admin', 'manager']))
+        is_privileged = bool(user and (user.is_superuser or user.role in ['superadmin', 'admin', 'manager', 'cashier']))
 
         base_qs = Product.objects.all().select_related('category', 'kitchen').prefetch_related('variants', 'inventory_mappings').order_by('id')
 
-        if not is_system_activated() and not is_admin:
+        if not is_system_activated() and not is_privileged:
             allowed_ids = list(base_qs.values_list('id', flat=True)[:TRIAL_MAX_PRODUCTS])
             return base_qs.filter(id__in=allowed_ids)
 
@@ -55,7 +60,8 @@ class ProductViewSet(viewsets.ModelViewSet):
             return [IsCashierOrAdmin()]
         if self.action == 'sales_report':
             return [IsAdminUserRole()]
-        return [IsSuperAdminUser()]
+        # Cashiers, Admins, and Superadmins can perform full CRUD on products
+        return [IsProductAndStaffManager()]
 
     def create(self, request, *args, **kwargs):
         if not is_system_activated():
@@ -178,21 +184,16 @@ class ProductViewSet(viewsets.ModelViewSet):
 class ProductVariantViewSet(viewsets.ModelViewSet):
     queryset = ProductVariant.objects.all()
     serializer_class = ProductVariantSerializer
-    permission_classes = [IsSuperAdminOrReadOnly]
+    permission_classes = [IsProductAndStaffManager]
 
 class InventoryItemViewSet(viewsets.ModelViewSet):
     queryset = InventoryItem.objects.all().order_by('category', 'item_name')
     serializer_class = InventoryItemSerializer
-    permission_classes = [IsSuperAdminOrReadOnly]
+    permission_classes = [IsProductAndStaffManager]
 
     @action(detail=True, methods=['post'])
     @transaction.atomic
     def receive_stock(self, request, pk=None):
-        """
-        Receives an incoming batch of stock at a specific purchase price.
-        Calculates and updates the Moving Weighted Average Cost (AVCO) so total
-        inventory valuation remains mathematically accurate.
-        """
         item = self.get_object()
         user = request.user
 
@@ -208,23 +209,19 @@ class InventoryItemViewSet(viewsets.ModelViewSet):
         current_qty = item.stock_quantity
         current_cost = item.unit_cost
 
-        # Weighted Average Cost Calculation (AVCO)
         if current_qty > Decimal('0.0000'):
             total_current_val = current_qty * current_cost
             total_incoming_val = incoming_qty * purchase_price
             new_qty = current_qty + incoming_qty
             new_unit_cost = (total_current_val + total_incoming_val) / new_qty
         else:
-            # If current stock is 0 (or negative), new unit cost simply becomes this purchase price
             new_qty = incoming_qty
             new_unit_cost = purchase_price
 
-        # Update InventoryItem
         item.stock_quantity = new_qty
         item.unit_cost = round(new_unit_cost, 2)
         item.save()
 
-        # Create audit transaction record
         note = request.data.get('note', '').strip() or "Stock Delivery / Purchase"
         transaction_record = StockTransaction.objects.create(
             inventory_item=item,
@@ -249,13 +246,9 @@ class InventoryItemViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     @transaction.atomic
     def adjust_stock(self, request, pk=None):
-        """
-        Logs a physical inventory adjustment or spillage/breakage count.
-        Creates an auditable StockTransaction log and adjusts current stock.
-        """
         item = self.get_object()
         user = request.user
-        adj_type = request.data.get('type', 'adjustment')  # 'adjustment' | 'spillage'
+        adj_type = request.data.get('type', 'adjustment')
 
         try:
             quantity_change = Decimal(str(request.data.get('quantity_change', '0')))
@@ -267,7 +260,6 @@ class InventoryItemViewSet(viewsets.ModelViewSet):
 
         reason = request.data.get('reason', '').strip() or ("Inventory Count Adjustment" if adj_type == 'adjustment' else "Spillage / Breakage")
 
-        # Spillage/Wastage is always a deduction
         if adj_type == 'spillage' and quantity_change > Decimal('0.0000'):
             quantity_change = -quantity_change
 
@@ -295,19 +287,17 @@ class InventoryItemViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['get'])
     def transactions(self, request, pk=None):
-        """Returns the full chronological audit history for a specific inventory item."""
         item = self.get_object()
         qs = item.transactions.all().order_by('-created_at')
         serializer = StockTransactionSerializer(qs, many=True)
         return Response(serializer.data)
 
 class StockTransactionViewSet(viewsets.ReadOnlyModelViewSet):
-    """Global stock transaction audit log for managerial reporting."""
     queryset = StockTransaction.objects.all().select_related('inventory_item', 'user').order_by('-created_at')
     serializer_class = StockTransactionSerializer
-    permission_classes = [IsSuperAdminOrReadOnly]
+    permission_classes = [IsProductAndStaffManager]
 
 class InventoryMappingViewSet(viewsets.ModelViewSet):
     queryset = InventoryMapping.objects.all().select_related('product', 'variant', 'inventory_item')
     serializer_class = InventoryMappingSerializer
-    permission_classes = [IsSuperAdminOrReadOnly]
+    permission_classes = [IsProductAndStaffManager]
