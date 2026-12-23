@@ -27,7 +27,6 @@ import useThemeStore from '../store/themeStore';
 import useVenueStore from '../store/venueStore';
 import { generateQrSvg } from '../lib/qrGenerator';
 
-// Isolated Clock: updates every second without causing root page re-renders
 const ClockHUD = memo(function ClockHUD({ isDark }) {
   const [time, setTime] = useState(() => new Date());
 
@@ -60,7 +59,6 @@ export default function Login() {
   const [superPassword, setSuperPassword] = useState('');
   const [superLoading, setSuperLoading] = useState(false);
 
-  // Server QR Code Modal State
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [serverUrl, setServerUrl] = useState('');
   const [copiedUrl, setCopiedUrl] = useState(false);
@@ -237,9 +235,9 @@ export default function Login() {
   const qrSvg = serverUrl ? generateQrSvg(serverUrl, 200) : '';
 
   return (
-    <div className={`relative min-h-[100dvh] h-[100dvh] w-screen overflow-y-auto overflow-x-hidden flex flex-col justify-between p-2.5 sm:p-5 md:p-6 select-none transition-colors duration-300 ${isDark ? 'bg-[#090807] text-stone-100' : 'bg-slate-100 text-stone-800'}`}>
+    <div className={`relative min-h-[100dvh] w-full flex flex-col justify-between p-3 sm:p-5 md:p-6 select-none transition-colors duration-300 ${isDark ? 'bg-[#090807] text-stone-100' : 'bg-slate-100 text-stone-800'}`}>
 
-      {/* Background Wallpaper & Lighting Overlay */}
+      {/* Fixed Fullscreen Wallpaper */}
       <div
         className="fixed inset-0 bg-cover bg-center transition-all duration-700 pointer-events-none scale-105"
         style={{ backgroundImage: `url('${activeBg}')` }}
@@ -251,8 +249,8 @@ export default function Login() {
           }`}
       />
 
-      {/* TOP RESPONSIVE STATUS BAR */}
-      <header className="relative z-20 w-full max-w-6xl mx-auto flex items-center justify-between gap-2 py-1 shrink-0 px-1 sm:px-2">
+      {/* 1. TOP HEADER STATUS BAR (Completely in-flow, never clipped or covered) */}
+      <header className="relative z-20 w-full max-w-6xl mx-auto flex items-center justify-between gap-2 py-1 shrink-0 mb-4 px-1 sm:px-2">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-brand-orange to-amber-700 flex items-center justify-center font-serif font-extrabold text-white text-base sm:text-lg shadow-md border border-brand-orange/30 shrink-0">
             {venueName.substring(0, 2).toUpperCase()}
@@ -268,7 +266,6 @@ export default function Login() {
           </div>
         </div>
 
-        {/* Right Header Utilities */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           <button
             type="button"
@@ -297,13 +294,13 @@ export default function Login() {
         </div>
       </header>
 
-      {/* MAIN VIEWPORT: Adaptable to Landscape & Narrow Displays */}
-      <main className="relative z-20 my-auto w-full max-w-5xl mx-auto flex flex-col items-center justify-center py-2 sm:py-4 px-1 min-h-0 flex-1">
+      {/* 2. MAIN DECK CONTAINER (Natural flow, unconstrained height, whole screen scrolls) */}
+      <main className="relative z-20 w-full max-w-5xl mx-auto flex flex-col items-center justify-center flex-1 my-2 px-1">
 
         {!selectedUser ? (
-          <div className={`w-full rounded-[1.75rem] sm:rounded-[2.5rem] p-3.5 sm:p-6 md:p-8 flex flex-col border shadow-2xl transition-all max-h-[82dvh] sm:max-h-[84dvh] ${isDark ? 'glass-vault border-white/10 shadow-[0_30px_100px_rgba(0,0,0,0.9)]' : 'bg-white/95 border-slate-200/90 shadow-[0_25px_80px_rgba(0,0,0,0.45)] backdrop-blur-xl'}`}>
+          <div className={`w-full rounded-[1.75rem] sm:rounded-[2.5rem] p-3.5 sm:p-6 md:p-8 flex flex-col border shadow-2xl transition-all ${isDark ? 'glass-vault border-white/10 shadow-[0_30px_100px_rgba(0,0,0,0.9)]' : 'bg-white/95 border-slate-200/90 shadow-[0_25px_80px_rgba(0,0,0,0.45)] backdrop-blur-xl'}`}>
 
-            {/* Deck Header: Title & Search HUD */}
+            {/* Deck Header */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-4 mb-3 sm:mb-4 shrink-0">
               <div>
                 <h1 className="text-xl sm:text-2xl md:text-3xl font-bold tracking-wide">
@@ -362,52 +359,50 @@ export default function Login() {
               })}
             </div>
 
-            {/* FULLY SCROLLABLE PERSONNEL CARDS GRID (Fluid flex-1 with overscroll-contain) */}
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-1 py-1">
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 sm:gap-3.5">
-                {filteredUsers.map(u => (
-                  <button
-                    key={u.id}
-                    onClick={() => {
-                      setSelectedUser(u);
-                      setPin('');
-                    }}
-                    className={`p-3 sm:p-4 rounded-2xl flex flex-col items-center justify-center text-center cursor-pointer select-none relative overflow-hidden border transition-all duration-200 active:scale-95 ${isDark
-                      ? 'vault-card hover:border-brand-orange/60'
-                      : 'bg-slate-50/90 border-slate-200/90 hover:bg-orange-50/60 hover:border-brand-orange/60 shadow-sm'
-                      }`}
-                  >
-                    <div className="absolute top-2 right-2 flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_#10b981]" />
-                    </div>
-
-                    <div className={`w-11 h-11 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center text-sm sm:text-base font-mono font-bold mb-2 shadow-md transition-all ${isDark
-                      ? 'bg-gradient-to-b from-stone-800 to-stone-950 border border-white/10 text-amber-200'
-                      : 'bg-gradient-to-b from-white to-slate-100 border border-slate-200 text-brand-orange'
-                      }`}>
-                      {getInitials(u.username)}
-                    </div>
-
-                    <div className="font-bold text-xs sm:text-sm tracking-wide truncate w-full mb-1">
-                      {u.username}
-                    </div>
-
-                    <div className="scale-90 sm:scale-100 origin-center">
-                      {getRoleBadge(u.role)}
-                    </div>
-                  </button>
-                ))}
-
-                {filteredUsers.length === 0 && (
-                  <div className="col-span-full py-12 text-center text-text-muted font-mono text-xs sm:text-sm">
-                    {users.length === 0 ? 'NO STAFF ONBOARDED YET.' : 'NO STAFF PROFILE MATCHES CRITERIA.'}
+            {/* STAFF CARDS (Unconstrained, flows naturally on the whole scrollable page) */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 sm:gap-3.5 my-1">
+              {filteredUsers.map(u => (
+                <button
+                  key={u.id}
+                  onClick={() => {
+                    setSelectedUser(u);
+                    setPin('');
+                  }}
+                  className={`p-3 sm:p-4 rounded-2xl flex flex-col items-center justify-center text-center cursor-pointer select-none relative overflow-hidden border transition-all duration-200 active:scale-95 ${isDark
+                    ? 'vault-card hover:border-brand-orange/60'
+                    : 'bg-slate-50/90 border-slate-200/90 hover:bg-orange-50/60 hover:border-brand-orange/60 shadow-sm'
+                    }`}
+                >
+                  <div className="absolute top-2 right-2 flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_#10b981]" />
                   </div>
-                )}
-              </div>
+
+                  <div className={`w-11 h-11 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center text-sm sm:text-base font-mono font-bold mb-2 shadow-md transition-all ${isDark
+                    ? 'bg-gradient-to-b from-stone-800 to-stone-950 border border-white/10 text-amber-200'
+                    : 'bg-gradient-to-b from-white to-slate-100 border border-slate-200 text-brand-orange'
+                    }`}>
+                    {getInitials(u.username)}
+                  </div>
+
+                  <div className="font-bold text-xs sm:text-sm tracking-wide truncate w-full mb-1">
+                    {u.username}
+                  </div>
+
+                  <div className="scale-90 sm:scale-100 origin-center">
+                    {getRoleBadge(u.role)}
+                  </div>
+                </button>
+              ))}
+
+              {filteredUsers.length === 0 && (
+                <div className="col-span-full py-12 text-center text-text-muted font-mono text-xs sm:text-sm">
+                  {users.length === 0 ? 'NO STAFF ONBOARDED YET.' : 'NO STAFF PROFILE MATCHES CRITERIA.'}
+                </div>
+              )}
             </div>
 
-            {/* Bottom Master Link */}
-            <div className="pt-2.5 sm:pt-3 border-t border-white/10 flex justify-center shrink-0">
+            {/* Bottom Link */}
+            <div className="pt-3 sm:pt-4 border-t border-white/10 flex justify-center shrink-0 mt-3">
               <button
                 type="button"
                 onClick={() => setIsSuperAdminModalOpen(true)}
@@ -464,7 +459,7 @@ export default function Login() {
               })}
             </div>
 
-            {/* Numeric Keypad: Scales nicely on landscape / short screens */}
+            {/* Numeric Keypad */}
             <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
               {keys.map((key) => {
                 const isClear = key === 'clear';
@@ -499,7 +494,14 @@ export default function Login() {
 
       </main>
 
-      {/* 1. Master Super-Admin Modal */}
+      {/* 3. FOOTER */}
+      <footer className="relative z-20 w-full max-w-5xl mx-auto flex items-center justify-between text-[9px] sm:text-[10px] text-stone-400 font-mono tracking-wider py-2 px-2 border-t border-white/10 shrink-0 mt-4">
+        <div>{venueName.toUpperCase()} ARCHITECTURE</div>
+        <div className="hidden sm:inline">HOSPITALITY MANAGEMENT SYSTEM</div>
+        <div>UNIVERSAL TERMINAL</div>
+      </footer>
+
+      {/* MODAL 1: Master Super-Admin Modal */}
       {isSuperAdminModalOpen && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-md z-[999] flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-surface p-6 sm:p-8 rounded-[2rem] w-full max-w-sm shadow-2xl border border-border-light relative">
@@ -553,7 +555,7 @@ export default function Login() {
         </div>
       )}
 
-      {/* 2. Connect Mobile Phone QR Modal */}
+      {/* MODAL 2: Connect Mobile Phone QR Modal */}
       {isQrModalOpen && (
         <div className="fixed inset-0 bg-black/75 backdrop-blur-md z-[999] flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-surface p-5 sm:p-7 rounded-[2rem] w-full max-w-sm shadow-2xl border border-brand-orange/30 relative text-center">
@@ -602,13 +604,6 @@ export default function Login() {
           </div>
         </div>
       )}
-
-      {/* Footer */}
-      <footer className="relative z-20 w-full max-w-5xl mx-auto flex items-center justify-between text-[9px] sm:text-[10px] text-stone-400 font-mono tracking-wider py-1 px-2 border-t border-white/10 shrink-0">
-        <div>{venueName.toUpperCase()} ARCHITECTURE</div>
-        <div className="hidden sm:inline">HOSPITALITY MANAGEMENT SYSTEM</div>
-        <div>UNIVERSAL TERMINAL</div>
-      </footer>
 
     </div>
   );
