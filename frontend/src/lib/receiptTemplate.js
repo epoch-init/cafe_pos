@@ -5,7 +5,7 @@
  * KOT header removes table/walk-in names and defaults General Prep to the business venue name.
  * 1. Customer Receipts (Walk-in & Table Settlement): 72mm compact with left/right padding and safe margin.
  * 2. Kitchen KOT Tickets: 72mm compact with prominent ORDER #, variants, prices, and round total.
- * 3. Z-Reports & Product Audits: Full-page executive A4 layout with auditor void checklists.
+ * 3. Z-Reports & Product Audits: Full-page executive A4 layout with alphabetical items sold and auditor void checklists.
  */
 
 export function generateCustomerReceiptHtml({
@@ -138,7 +138,6 @@ export function generateKitchenTicketHtml({
   const now = new Date();
   const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-  // Default 'General Prep' to the business venue name
   let cleanStation = (stationName || '').trim();
   if (!cleanStation || cleanStation.toLowerCase().includes('general prep')) {
     cleanStation = venueName;
@@ -181,13 +180,13 @@ export function generateKitchenTicketHtml({
   return `
     <div style="width: 72mm; max-width: 72mm; margin: 0 auto; padding: 2mm 4mm 10mm 4mm; box-sizing: border-box; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; color: #000; line-height: 1.35;">
       
-      <!-- Station Header (Defaults to Business Name if General Prep) -->
+      <!-- Station Header -->
       <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 6px;">
         <h1 style="font-size: 16px; font-weight: 900; margin: 0; letter-spacing: 1px;">*** ${cleanStation.toUpperCase()} ***</h1>
         <p style="font-size: 9px; margin: 2px 0 0 0; text-transform: uppercase;">KITCHEN ORDER TICKET (KOT)</p>
       </div>
 
-      <!-- Order # Banner (Table / Walk-in explicitly removed) -->
+      <!-- Order # Banner -->
       <div style="border-bottom: 2px solid #000; padding: 6px 0; margin-bottom: 4px; text-align: center;">
         <div style="font-size: 18px; font-weight: 900; color: #000; margin: 3px 0; letter-spacing: 1px;">
           ORDER #${orderId || '—'}
@@ -197,7 +196,7 @@ export function generateKitchenTicketHtml({
         </div>
       </div>
 
-      <!-- Prep Items Checklist with Portion and Prices -->
+      <!-- Prep Items Checklist -->
       <div style="margin: 4px 0;">
         ${itemsHtml || '<div style="text-align: center; padding: 8px;">No prep items</div>'}
       </div>
@@ -229,6 +228,11 @@ export function generateZReportA4Html({
   const f = zReportData.financials || {};
   const isAllStaff = !zReportData.employee;
   const scopeTitle = isAllStaff ? 'TOTAL VENUE AGGREGATE' : `@${zReportData.employee.username} (${zReportData.employee.role.toUpperCase()})`;
+
+  // Order items strictly alphabetically so variants of the same product sit side-by-side
+  const sortedItems = [...(zReportData.items_sold || [])].sort((a, b) =>
+    (a.name || '').localeCompare(b.name || '')
+  );
 
   return `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #111827; line-height: 1.5;">
@@ -272,7 +276,7 @@ export function generateZReportA4Html({
 
       <div style="margin-bottom: 24px;">
         <h3 style="font-size: 13px; font-weight: 800; text-transform: uppercase; margin-bottom: 8px; color: #374151;">
-          Itemized Products & Portions Sold (${zReportData.items_sold?.length || 0})
+          Alphabetical Items Sold Breakdown (${sortedItems.length})
         </h3>
         <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
           <thead>
@@ -284,7 +288,7 @@ export function generateZReportA4Html({
             </tr>
           </thead>
           <tbody>
-            ${(zReportData.items_sold || []).map(item => `
+            ${sortedItems.map(item => `
               <tr style="border-bottom: 1px solid #e5e7eb;">
                 <td style="padding: 7px 10px; font-weight: 600;">${item.name}</td>
                 <td style="padding: 7px 10px; text-align: right; color: #6b7280;">$${item.unit_price?.toFixed(2)}</td>

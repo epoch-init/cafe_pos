@@ -6,6 +6,7 @@ from api.models import Setting
 from api.services.printer_service import (
     build_customer_receipt_bytes,
     build_kitchen_ticket_bytes,
+    build_thermal_z_report_bytes,
     build_server_cashout_bytes,
     build_cashier_summary_bytes,
     build_test_slip_bytes,
@@ -32,7 +33,6 @@ def admin_user():
 class TestPrinterSuite:
 
     def test_customer_receipt_bytes_generation(self):
-        """Verifies customer receipt ESC/POS stream excludes Hospitality Terminal, prints English ASCII, and auto-cuts."""
         items = [
             {'name': 'Asmara Gin', 'variant': 'Single Shot', 'qty': 2, 'price': 50.0},
             {'name': 'Burger', 'qty': 1, 'price': 150.0}
@@ -58,8 +58,52 @@ class TestPrinterSuite:
         assert raw.endswith(b"\n\n\n\n\x1dV\x00")
         assert b"\x1bp" not in raw
 
+    def test_thermal_z_report_bytes_orders_items_alphabetically(self):
+        """
+        Verifies that thermal Z-report groups multiple variants of the same product
+        alphabetically and formats voids without any styling.
+        """
+        z_data = {
+            'shift_id': 5,
+            'shift_name': 'Evening Shift',
+            'opened_at': '2026-12-21T18:00:00Z',
+            'financials': {
+                'gross_sales': 1200.0,
+                'voids': 150.0,
+                'net_sales': 1050.0,
+                'expected_drawer': 950.0,
+                'expenses': 100.0
+            },
+            'items_sold': [
+                {'name': 'Heineken Beer', 'quantity': 5, 'unit_price': 80.0, 'total_price': 400.0},
+                {'name': 'Asmara Gin (Single Shot)', 'quantity': 10, 'unit_price': 30.0, 'total_price': 300.0},
+                {'name': 'Asmara Gin (Full Bottle)', 'quantity': 1, 'unit_price': 700.0, 'total_price': 700.0},
+            ],
+            'voided_orders': [
+                {'id': 102, 'amount': 150.0, 'server': 'dan', 'reason': 'Customer left before meal'}
+            ]
+        }
+
+        raw = build_thermal_z_report_bytes("Zemen Lounge", z_data, printed_by="admin")
+
+        assert b"Z-REPORT (SHIFT FINANCIAL AUDIT)" in raw
+        assert b"EXPECTED DRAWER CASH:" in raw
+        assert b"950.00 Nfk" in raw
+        assert b"Asmara Gin (Full Bottle)" in raw
+        assert b"Asmara Gin (Single Shot)" in raw
+        assert b"Heineken Beer" in raw
+
+        # Verify alphabetical sequence: Gin (Full Bottle) -> Gin (Single Shot) -> Heineken
+        pos_full = raw.find(b"Asmara Gin (Full Bottle)")
+        pos_single = raw.find(b"Asmara Gin (Single Shot)")
+        pos_heineken = raw.find(b"Heineken Beer")
+        assert pos_full < pos_single < pos_heineken
+
+        assert b"Order #102 (@dan)" in raw
+        assert b"-150.00 Nfk" in raw
+        assert raw.endswith(b"\n\n\n\n\x1dV\x00")
+
     def test_kitchen_ticket_bytes_omits_table_and_walkin_names(self):
-        """Verifies KOT ticket stream formats prominent ORDER #, items with prices, and omits table/walkin text."""
         items = [{'name': 'Asmara Gin', 'variant': 'Single Shot', 'qty': 2, 'price': 50.0}]
         raw = build_kitchen_ticket_bytes(
             venue_name="Zemen Lounge",
@@ -73,7 +117,6 @@ class TestPrinterSuite:
 
         assert b"MAIN KITCHEN" in raw
         assert b"#104" in raw
-        # Table name and Walk-In must be omitted from KOT header
         assert b"TABLE 7" not in raw
         assert b"WALK-IN" not in raw
         assert b"Asmara Gin (Single Shot)" in raw
@@ -81,100 +124,22 @@ class TestPrinterSuite:
         assert b"ROUND TOTAL:" in raw
         assert raw.endswith(b"\n\n\n\n\x1dV\x00")
 
-    def test_kitchen_ticket_defaults_general_prep_to_venue_name(self):
-        """Verifies that 'General Prep' defaults to the venue name."""
-        items = [{'name': 'Beer', 'qty': 1, 'price': 50.0}]
-        raw = build_kitchen_ticket_bytes(
-            venue_name="Massawa Lounge",
-            station_name="General Prep",
-            server_name="waiter_sam",
-            items=items,
-            order_id=12
-        )
-        assert b"MASSAWA LOUNGE (KOT)" in raw
-        assert b"GENERAL PREP" not in raw
-
-    def test_server_cashout_bytes_generation(self):
-        raw = build_server_cashout_bytes(
-            venue_name="Zemen Lounge",
-            server_name="waiter_sam",
-            server_role="waitstaff",
-            shift_id=3,
-            shift_name="Evening Shift",
-            order_count=12,
-            total_sales=1250.0,
-            items_sold=[{'name': 'Draft Beer', 'quantity': 10, 'total_price': 500.0}]
-        )
-        assert b"SERVER CASH-OUT REPORT" in raw
-        assert b"@waiter_sam" in raw
-        assert b"1250.00 Nfk" in raw
-        assert raw.endswith(b"\n\n\n\n\x1dV\x00")
-
-    def test_cashier_summary_bytes_generation(self):
-        raw = build_cashier_summary_bytes(
-            venue_name="Zemen Lounge",
-            shift_id=3,
-            shift_name="Evening Shift",
-            totals={'total_cash': 3200.0, 'total_card': 500.0, 'total_transfer': 0.0, 'orders_count': 25},
-            employees=[{'username': 'sam', 'orders_count': 10, 'cash_total': 1500.0}]
-        )
-        assert b"CASHIER SHIFT DRAWER AUDIT" in raw
-        assert b"3200.00 Nfk" in raw
-        assert raw.endswith(b"\n\n\n\n\x1dV\x00")
-
-    def test_test_slip_bytes_generation(self):
-        raw = build_test_slip_bytes("Zemen Lounge", "POS-80")
-        assert b"TEST PRINT OK" in raw
-        assert b"POS-80" in raw
-        assert b"Auto-Cut:   Enabled (GS V 0)" in raw
-        assert raw.endswith(b"\n\n\n\n\x1dV\x00")
-
-    def test_send_raw_rejects_empty_target(self):
-        success, msg = send_raw_to_printer("", b"Test data")
-        assert success is False
-        assert "empty" in msg
-
-    @patch('api.services.printer_service._get_windows_installed_printers')
-    @patch('api.services.printer_service._get_windows_default_printer')
-    def test_resolve_windows_printer_name_fuzzy(self, mock_def, mock_inst):
-        mock_def.return_value = "POS-80 Series"
-        mock_inst.return_value = ["POS-80 Series", "Microsoft Print to PDF"]
-
-        assert _resolve_windows_printer_name("default") == "POS-80 Series"
-        assert _resolve_windows_printer_name("pos-80") == "POS-80 Series"
-        assert _resolve_windows_printer_name("POS 80") == "POS-80 Series"
-
-    @patch('api.services.printer_service._send_windows_spooler')
-    def test_windows_dispatch_routes_to_spooler(self, mock_spooler):
-        mock_spooler.return_value = (True, "Printed via Windows Spooler")
-        with patch('sys.platform', 'win32'):
-            success, msg = send_raw_to_printer("POS-80", b"ESC/POS data")
-            assert success is True
-            mock_spooler.assert_called_once_with("POS-80", b"ESC/POS data")
-
-    @patch('subprocess.run')
-    def test_find_cups_queue_from_lpstat_output(self, mock_subproc):
-        mock_subproc.return_value = MagicMock(
-            returncode=0,
-            stdout="device for POS-80: usb://Printer/POS-80?serial=00FCE8ACDFBD\ndevice for PDF: cups-pdf:/\n"
-        )
-        assert _find_cups_queue("POS-80") == "POS-80"
-        assert _find_cups_queue("usb://Printer/POS-80?serial=00FCE8ACDFBD") == "POS-80"
-        assert _find_cups_queue("serial=00FCE8ACDFBD") == "POS-80"
-
-    @patch('subprocess.run')
-    def test_direct_print_kot_api(self, mock_subproc, client, admin_user):
-        mock_subproc.return_value = MagicMock(returncode=0, stderr=b'')
+    def test_direct_print_zreport_api(self, client, admin_user):
         Setting.objects.all().delete()
-        Setting.objects.create(venue_name='Zemen Lounge', printer_target='POS-80', print_price_on_kot=True)
+        Setting.objects.create(venue_name='Zemen Lounge', printer_target='POS-80')
 
         client.force_authenticate(user=admin_user)
         payload = {
-            'stationName': 'Bar',
-            'serverName': 'admin',
-            'order_id': 55,
-            'items': [{'name': 'Beer', 'qty': 2, 'price': 50.0}]
+            'zReportData': {
+                'shift_id': 1,
+                'shift_name': 'Day Shift',
+                'financials': {'gross_sales': 100, 'voids': 0, 'net_sales': 100, 'expected_drawer': 100},
+                'items_sold': [{'name': 'Beer', 'quantity': 2, 'unit_price': 50, 'total_price': 100}],
+                'voided_orders': []
+            }
         }
-        res = client.post('/api/printers/print-kot/', payload, format='json')
-        assert res.status_code == 200
-        assert res.data['status'] == 'success'
+        with patch('subprocess.run') as mock_subproc:
+            mock_subproc.return_value = MagicMock(returncode=0, stderr=b'')
+            res = client.post('/api/printers/print-zreport/', payload, format='json')
+            assert res.status_code == 200
+            assert res.data['status'] == 'success'

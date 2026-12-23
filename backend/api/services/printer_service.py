@@ -14,7 +14,7 @@ Design constraints:
 - Feeds 4 empty lines past the printhead and triggers the auto-cutter blade (GS V 0).
 - NO cash drawer kick command is emitted.
 - NO 'Hospitality Terminal' header text.
-- Table / Walk-In identifiers removed from KOT receipts.
+- Provides clean, text-only 80mm thermal Z-Report printouts without colors or tables.
 """
 
 import sys
@@ -96,10 +96,6 @@ def build_customer_receipt_bytes(
     order_id: int = None,
     footer_text: str = "Thank you for dining with us!"
 ) -> bytes:
-    """
-    Builds a compact binary ESC/POS stream for an itemized customer receipt.
-    Strictly English text with compact typography to save paper.
-    """
     buf = bytearray()
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
     clean_venue = strip_non_ascii(venue_name) or "ZEMEN POS"
@@ -107,11 +103,9 @@ def build_customer_receipt_bytes(
     clean_table = strip_non_ascii(table_name) or "Walk-in"
     clean_footer = strip_non_ascii(footer_text) or "Thank you for visiting!"
 
-    # 1. Initialize & Set normal compact font
     buf.extend(CMD_INIT)
     buf.extend(CMD_TEXT_NORMAL)
 
-    # 2. Header
     buf.extend(CMD_ALIGN_CENTER)
     buf.extend(CMD_BOLD_ON)
     buf.extend(f"{clean_venue.upper()}\n".encode('ascii', 'replace'))
@@ -121,7 +115,6 @@ def build_customer_receipt_bytes(
     buf.extend(b"*** CUSTOMER RECEIPT ***\n")
     buf.extend(b"------------------------------------------\n")
 
-    # 3. Metadata
     buf.extend(CMD_ALIGN_LEFT)
     buf.extend(f"Date:   {now_str}   Server: @{clean_server}\n".encode('ascii', 'replace'))
     dest_line = f"Table:  {clean_table}"
@@ -131,24 +124,20 @@ def build_customer_receipt_bytes(
     buf.extend(f"Pay:    {payment_method.upper()}\n".encode('ascii', 'replace'))
     buf.extend(b"------------------------------------------\n")
 
-    # 4. Items Table Header
     buf.extend(CMD_BOLD_ON)
     buf.extend(format_row("ITEM", "TOTAL").encode('ascii', 'replace') + b"\n")
     buf.extend(CMD_BOLD_OFF)
     buf.extend(b"- - - - - - - - - - - - - - - - - - - - -\n")
 
-    # 5. Compact Items Lines
     for item in items:
         qty = float(item.get('qty', 1))
         price = float(item.get('price', item.get('unit_price', 0)))
         line_total = qty * price
         name = format_item_english_display_name(item)
-
         buf.extend(format_row(f"{qty:g}x {name}", f"{line_total:.2f} Nfk").encode('ascii', 'replace') + b"\n")
 
     buf.extend(b"==========================================\n")
 
-    # 6. Total Box (Compact Bold)
     buf.extend(CMD_BOLD_ON)
     buf.extend(format_row("TOTAL DUE:", f"{total:.2f} Nfk").encode('ascii', 'replace') + b"\n")
     buf.extend(CMD_BOLD_OFF)
@@ -161,14 +150,12 @@ def build_customer_receipt_bytes(
         buf.extend(format_row("Change Due:", f"{float(change_due):.2f} Nfk").encode('ascii', 'replace') + b"\n")
         buf.extend(CMD_BOLD_OFF)
 
-    # 7. Compact Footer & Auto-Cut
     buf.extend(CMD_ALIGN_CENTER)
     buf.extend(b"------------------------------------------\n")
     buf.extend(f"{clean_footer}\n".encode('ascii', 'replace'))
     buf.extend(b"*** THANK YOU & COME AGAIN ***\n")
 
     buf.extend(CMD_FEED_AND_CUT)
-
     return bytes(buf)
 
 def build_kitchen_ticket_bytes(
@@ -180,15 +167,10 @@ def build_kitchen_ticket_bytes(
     order_id: int = None,
     print_prices: bool = True
 ) -> bytes:
-    """
-    Builds a compact binary ESC/POS stream for a Kitchen Order Ticket (KOT).
-    Station defaults to venue_name if General Prep; Table and Walk-In lines are excluded.
-    """
     buf = bytearray()
     time_str = datetime.now().strftime("%H:%M:%S")
     clean_venue = strip_non_ascii(venue_name) or "ZEMEN POS"
     
-    # If station_name is empty or 'General Prep', default to the venue's name
     raw_station = (station_name or "").strip()
     if not raw_station or raw_station.lower() in ("general prep", "general prep station"):
         clean_station = clean_venue
@@ -205,7 +187,6 @@ def build_kitchen_ticket_bytes(
     buf.extend(CMD_BOLD_OFF)
     buf.extend(b"------------------------------------------\n")
 
-    # Order Number Header (Table / Walk-In removed)
     if order_id:
         buf.extend(CMD_BOLD_ON)
         buf.extend(CMD_TEXT_DOUBLE_H)
@@ -216,7 +197,6 @@ def build_kitchen_ticket_bytes(
     buf.extend(f"Server: @{clean_server} | Time: {time_str}\n".encode('ascii', 'replace'))
     buf.extend(b"==========================================\n")
 
-    # Prep items
     buf.extend(CMD_ALIGN_LEFT)
     round_total = 0.0
 
@@ -248,6 +228,112 @@ def build_kitchen_ticket_bytes(
 
     return bytes(buf)
 
+def build_thermal_z_report_bytes(
+    venue_name: str,
+    z_data: dict,
+    printed_by: str = "Admin"
+) -> bytes:
+    """
+    Builds a clean, non-styled, text-only 80mm thermal ESC/POS stream for the Z-Report.
+    Includes financial totals, alphabetical items sold, and itemized voided orders.
+    """
+    buf = bytearray()
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    clean_venue = strip_non_ascii(venue_name) or "ZEMEN POS"
+    f = z_data.get('financials', {})
+
+    shift_id = z_data.get('shift_id', 1)
+    shift_name = strip_non_ascii(z_data.get('shift_name', 'General Shift'))
+    opened_at = z_data.get('opened_at')
+    opened_str = datetime.fromisoformat(str(opened_at).replace('Z', '+00:00')).strftime("%Y-%m-%d %H:%M") if opened_at else "--"
+    
+    emp = z_data.get('employee')
+    scope_str = f"@{emp['username']} ({emp['role'].upper()})" if emp else "TOTAL VENUE AGGREGATE"
+
+    # 1. Header
+    buf.extend(CMD_INIT)
+    buf.extend(CMD_TEXT_NORMAL)
+    buf.extend(CMD_ALIGN_CENTER)
+    buf.extend(CMD_BOLD_ON)
+    buf.extend(f"{clean_venue.upper()}\n".encode('ascii', 'replace'))
+    buf.extend(b"Z-REPORT (SHIFT FINANCIAL AUDIT)\n")
+    buf.extend(CMD_BOLD_OFF)
+    buf.extend(b"==========================================\n")
+
+    # 2. Scope & Metadata
+    buf.extend(CMD_ALIGN_LEFT)
+    buf.extend(f"Shift:   #{shift_id} ({shift_name})\n".encode('ascii', 'replace'))
+    buf.extend(f"Opened:  {opened_str}\n".encode('ascii', 'replace'))
+    buf.extend(f"Printed: {now_str} by @{strip_non_ascii(printed_by)}\n".encode('ascii', 'replace'))
+    buf.extend(f"Scope:   {strip_non_ascii(scope_str)}\n".encode('ascii', 'replace'))
+    buf.extend(b"------------------------------------------\n")
+
+    # 3. Financial Summary
+    gross = float(f.get('gross_sales', 0))
+    voids = float(f.get('voids', 0))
+    net = float(f.get('net_sales', 0))
+    drawer = float(f.get('expected_drawer', 0))
+    expenses = float(f.get('expenses', 0))
+
+    buf.extend(format_row("Gross Sales:", f"{gross:.2f} Nfk").encode('ascii', 'replace') + b"\n")
+    if voids > 0:
+        buf.extend(format_row("Voids / Deductions:", f"-{voids:.2f} Nfk").encode('ascii', 'replace') + b"\n")
+    buf.extend(format_row("Net Sales:", f"{net:.2f} Nfk").encode('ascii', 'replace') + b"\n")
+    if expenses > 0:
+        buf.extend(format_row("Logged Expenses:", f"-{expenses:.2f} Nfk").encode('ascii', 'replace') + b"\n")
+    buf.extend(b"------------------------------------------\n")
+    buf.extend(CMD_BOLD_ON)
+    buf.extend(format_row("EXPECTED DRAWER CASH:", f"{drawer:.2f} Nfk").encode('ascii', 'replace') + b"\n")
+    buf.extend(CMD_BOLD_OFF)
+    buf.extend(b"==========================================\n")
+
+    # 4. Alphabetical Items Sold
+    items_sold = sorted(
+        z_data.get('items_sold', []),
+        key=lambda x: strip_non_ascii(x.get('name', '')).lower()
+    )
+
+    buf.extend(CMD_ALIGN_CENTER)
+    buf.extend(b"-- ITEMS SOLD (ALPHABETICAL) --\n")
+    buf.extend(CMD_ALIGN_LEFT)
+    buf.extend(CMD_BOLD_ON)
+    buf.extend(format_row("QTY  ITEM DESCRIPTION", "TOTAL").encode('ascii', 'replace') + b"\n")
+    buf.extend(CMD_BOLD_OFF)
+    buf.extend(b"- - - - - - - - - - - - - - - - - - - - -\n")
+
+    for item in items_sold:
+        qty = float(item.get('quantity', 0))
+        tot = float(item.get('total_price', 0))
+        name = strip_non_ascii(item.get('name', 'Item'))
+        buf.extend(format_row(f"{qty:g}x {name}", f"{tot:.2f} Nfk").encode('ascii', 'replace') + b"\n")
+
+    if not items_sold:
+        buf.extend(b"No items sold during this period.\n")
+
+    buf.extend(b"------------------------------------------\n")
+
+    # 5. Voided Orders Section
+    voided_orders = z_data.get('voided_orders', [])
+    if voided_orders:
+        buf.extend(CMD_ALIGN_CENTER)
+        buf.extend(b"-- VOIDED ORDERS INSPECTION --\n")
+        buf.extend(CMD_ALIGN_LEFT)
+        for v in voided_orders:
+            v_id = v.get('id')
+            v_amt = float(v.get('amount', 0))
+            v_server = strip_non_ascii(v.get('server', 'Staff'))
+            v_reason = strip_non_ascii(v.get('reason', 'Cancelled'))
+            buf.extend(format_row(f"Order #{v_id} (@{v_server})", f"-{v_amt:.2f} Nfk").encode('ascii', 'replace') + b"\n")
+            buf.extend(f"  Reason: {v_reason[:36]}\n".encode('ascii', 'replace'))
+        buf.extend(b"------------------------------------------\n")
+
+    # 6. End of Z-Report
+    buf.extend(CMD_ALIGN_CENTER)
+    buf.extend(b"*** END OF SHIFT Z-REPORT ***\n")
+    buf.extend(CMD_FEED_AND_CUT)
+
+    return bytes(buf)
+
 def build_server_cashout_bytes(
     venue_name: str,
     server_name: str,
@@ -258,7 +344,6 @@ def build_server_cashout_bytes(
     total_sales: float,
     items_sold: list = None
 ) -> bytes:
-    """Builds a compact binary ESC/POS stream for a Server Cash-Out Slip."""
     buf = bytearray()
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
     clean_venue = strip_non_ascii(venue_name) or "ZEMEN POS"
@@ -310,7 +395,6 @@ def build_cashier_summary_bytes(
     totals: dict,
     employees: list = None
 ) -> bytes:
-    """Builds a compact binary ESC/POS stream for a Cashier Shift Drawer Audit Sheet."""
     buf = bytearray()
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
     clean_venue = strip_non_ascii(venue_name) or "ZEMEN POS"
@@ -362,7 +446,6 @@ def build_cashier_summary_bytes(
     return bytes(buf)
 
 def build_test_slip_bytes(venue_name: str, target: str) -> bytes:
-    """Builds a diagnostic test slip with compact typography."""
     buf = bytearray()
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     clean_venue = strip_non_ascii(venue_name) or "ZEMEN POS"
@@ -395,7 +478,6 @@ def build_test_slip_bytes(venue_name: str, target: str) -> bytes:
 # ---------------------------------------------------------------------------
 
 def _is_network_target(target: str) -> bool:
-    """Checks if the target is an IP address or network host."""
     clean = target.lower().strip()
     if clean.startswith("usb://") or clean.startswith("/dev/") or clean.startswith("com"):
         return False
@@ -410,7 +492,6 @@ def _is_network_target(target: str) -> bool:
     return False
 
 def _send_network(host: str, port: int, data: bytes, timeout: float = 4.0) -> tuple[bool, str]:
-    """Sends raw bytes over standard TCP socket (port 9100). Works on Ubuntu & Windows."""
     try:
         with socket.create_connection((host, port), timeout=timeout) as sock:
             sock.sendall(data)
@@ -420,7 +501,6 @@ def _send_network(host: str, port: int, data: bytes, timeout: float = 4.0) -> tu
         return False, f"Network print error ({host}:{port}): {e}"
 
 def _find_cups_queue(target_or_uri: str) -> str | None:
-    """Finds existing CUPS queue for a printer name or device URI from 'lpstat -v'."""
     try:
         res = subprocess.run(["lpstat", "-v"], capture_output=True, text=True, timeout=3)
         if res.returncode == 0:
@@ -450,7 +530,6 @@ def _find_cups_queue(target_or_uri: str) -> str | None:
     return None
 
 def _send_linux_cups_queue(queue_name: str, data: bytes) -> tuple[bool, str]:
-    """Sends raw bytes to a CUPS printer queue using 'lp -d <queue> -o raw' or 'lpr'."""
     try:
         proc = subprocess.run(
             ["lp", "-d", queue_name, "-o", "raw"],
@@ -482,7 +561,6 @@ def _send_linux_cups_queue(queue_name: str, data: bytes) -> tuple[bool, str]:
     return False, f"CUPS print to '{queue_name}' failed: {err_msg}"
 
 def _send_cups_backend_usb(uri: str, data: bytes) -> tuple[bool, str]:
-    """Sends raw bytes directly through the CUPS USB backend executable."""
     backend_candidates = ["/usr/lib/cups/backend/usb", "/usr/libexec/cups/backend/usb"]
     backend_path = None
     for path in backend_candidates:
@@ -511,7 +589,6 @@ def _send_cups_backend_usb(uri: str, data: bytes) -> tuple[bool, str]:
         return False, f"Direct CUPS USB backend failed: {e}"
 
 def _send_linux_device(device_path: str, data: bytes) -> tuple[bool, str]:
-    """Sends raw bytes to a Linux character device (e.g. /dev/usb/lp0)."""
     try:
         with open(device_path, "wb", buffering=0) as f:
             f.write(data)
@@ -521,7 +598,6 @@ def _send_linux_device(device_path: str, data: bytes) -> tuple[bool, str]:
         return False, f"Linux device error ({device_path}): {e}"
 
 def _get_windows_spooler_api():
-    """Configures explicit 64-bit and 32-bit ctypes function signatures on winspool.drv."""
     import ctypes
     from ctypes import wintypes
 
@@ -558,7 +634,6 @@ def _get_windows_spooler_api():
     return winspool, DOC_INFO_1W
 
 def _get_windows_default_printer() -> str | None:
-    """Returns the Windows default printer name via GetDefaultPrinterW."""
     try:
         import ctypes
         from ctypes import wintypes
@@ -575,7 +650,6 @@ def _get_windows_default_printer() -> str | None:
     return None
 
 def _get_windows_installed_printers() -> list[str]:
-    """Returns a list of all installed printer names on Windows using PRINTER_INFO_4W."""
     names = []
     try:
         import ctypes
@@ -609,7 +683,6 @@ def _get_windows_installed_printers() -> list[str]:
     return names
 
 def _resolve_windows_printer_name(requested_name: str) -> str:
-    """Intelligently resolves the exact Windows printer name."""
     installed = _get_windows_installed_printers()
     req = requested_name.strip()
 
@@ -640,7 +713,6 @@ def _resolve_windows_printer_name(requested_name: str) -> str:
     return req
 
 def _send_windows_spooler(printer_name: str, data: bytes) -> tuple[bool, str]:
-    """Sends raw bytes to the Windows Print Spooler using ctypes."""
     import ctypes
     from ctypes import wintypes
 
@@ -683,7 +755,6 @@ def _send_windows_spooler(printer_name: str, data: bytes) -> tuple[bool, str]:
         return False, f"Windows spooler error on '{resolved_name}': {e}"
 
 def _send_windows_serial(port_name: str, data: bytes) -> tuple[bool, str]:
-    """Sends raw bytes to a Windows COM port (e.g. COM1, COM3)."""
     clean_port = port_name.upper().strip()
     device_path = f"\\\\.\\{clean_port}" if not clean_port.startswith("\\\\.\\") else clean_port
     try:
@@ -694,7 +765,6 @@ def _send_windows_serial(port_name: str, data: bytes) -> tuple[bool, str]:
         return False, f"Windows COM port error ({clean_port}): {e}"
 
 def detect_system_printers() -> list[dict]:
-    """Discovers available local printers on Ubuntu and Windows."""
     results = []
 
     if sys.platform.startswith("linux") or sys.platform == "darwin":
@@ -760,7 +830,6 @@ def detect_system_printers() -> list[dict]:
     return results
 
 def send_raw_to_printer(target: str, data: bytes) -> tuple[bool, str]:
-    """Main dispatch engine."""
     clean_target = (target or "").strip()
     if not clean_target:
         return False, "Printer target is empty or not configured."
@@ -816,7 +885,6 @@ def send_raw_to_printer(target: str, data: bytes) -> tuple[bool, str]:
     return False, f"Unsupported printer configuration on {sys.platform}: '{clean_target}'"
 
 def dispatch_print_in_background(target: str, data: bytes):
-    """Fires the print job in a daemon thread so POS checkout responses remain instantaneous."""
     if not target:
         return
     thread = threading.Thread(target=send_raw_to_printer, args=(target, data), daemon=True)

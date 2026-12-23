@@ -11,6 +11,7 @@ from api.services.printer_service import (
     build_kitchen_ticket_bytes,
     build_server_cashout_bytes,
     build_cashier_summary_bytes,
+    build_thermal_z_report_bytes,
     detect_system_printers
 )
 
@@ -127,6 +128,37 @@ class DirectKotPrintView(APIView):
             table_name="",
             order_id=order_id,
             print_prices=print_prices
+        )
+
+        success, message = send_raw_to_printer(printer_target, raw_bytes)
+        if success:
+            return Response({"status": "success", "message": message})
+        return Response({"error": message}, status=status.HTTP_502_BAD_GATEWAY)
+
+class DirectThermalZReportPrintView(APIView):
+    """
+    Directly prints a text-only, non-styled 80mm Z-Report to the thermal printer.
+    """
+    permission_classes = [IsCashierOrAdmin]
+
+    def post(self, request):
+        setting, _ = Setting.objects.get_or_create(id=1)
+        printer_target = request.data.get('target') or setting.printer_target
+
+        if not printer_target:
+            return Response(
+                {"error": "Receipt printer is not configured in Settings."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        z_data = request.data.get('zReportData')
+        if not z_data:
+            return Response({"error": "No Z-Report data provided."}, status=status.HTTP_400_BAD_REQUEST)
+
+        raw_bytes = build_thermal_z_report_bytes(
+            venue_name=setting.venue_name,
+            z_data=z_data,
+            printed_by=request.user.username
         )
 
         success, message = send_raw_to_printer(printer_target, raw_bytes)

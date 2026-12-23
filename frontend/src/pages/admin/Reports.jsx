@@ -18,6 +18,7 @@ export default function Reports() {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState('dashboard');
   const [loading, setLoading] = useState(false);
+  const [thermalPrinting, setThermalPrinting] = useState(false);
   const { user } = useAuthStore();
   const venueName = useVenueStore((state) => state.venueName) || 'Zemen POS';
 
@@ -108,7 +109,23 @@ export default function Reports() {
     }
   };
 
-  // Prints the Z-Report as a standard, full-page A4 executive document
+  // Direct 80mm thermal receipt printer (Clean text only, no styling/colors)
+  const handlePrintZReportThermal = async () => {
+    if (!zReportData) return;
+    setThermalPrinting(true);
+    try {
+      const res = await api.post('printers/print-zreport/', {
+        zReportData
+      });
+      toast.success(res.data.message || 'Z-Report printed to thermal printer!');
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to print thermal Z-Report.');
+    } finally {
+      setThermalPrinting(false);
+    }
+  };
+
+  // Full-page executive A4 document
   const handlePrintZReportA4 = () => {
     if (!zReportData) return;
     const a4Html = generateZReportA4Html({
@@ -284,8 +301,8 @@ export default function Reports() {
               <button
                 onClick={() => setSelectedUserId(null)}
                 className={`w-full text-left p-3 rounded-2xl border transition-all flex items-center justify-between ${selectedUserId === null
-                    ? 'bg-brand-orange text-white border-brand-orange shadow-md shadow-brand-orange/20 font-bold'
-                    : 'bg-bg-main text-text-main border-transparent hover:border-border-light'
+                  ? 'bg-brand-orange text-white border-brand-orange shadow-md shadow-brand-orange/20 font-bold'
+                  : 'bg-bg-main text-text-main border-transparent hover:border-border-light'
                   }`}
               >
                 <div className="flex items-center gap-2.5">
@@ -305,8 +322,8 @@ export default function Reports() {
                   key={emp.id}
                   onClick={() => setSelectedUserId(emp.id)}
                   className={`w-full text-left p-3 rounded-2xl border transition-all flex items-center justify-between ${selectedUserId === emp.id
-                      ? 'bg-brand-orange text-white border-brand-orange shadow-md shadow-brand-orange/20 font-bold'
-                      : 'bg-bg-main text-text-main border-transparent hover:border-border-light'
+                    ? 'bg-brand-orange text-white border-brand-orange shadow-md shadow-brand-orange/20 font-bold'
+                    : 'bg-bg-main text-text-main border-transparent hover:border-border-light'
                     }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -358,12 +375,25 @@ export default function Reports() {
                     </div>
                   </div>
 
-                  <button
-                    onClick={handlePrintZReportA4}
-                    className="bg-brand-orange hover:bg-brand-orange-hover text-white px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-md shadow-brand-orange/20 flex items-center gap-2 active:scale-95 transition-all print:hidden"
-                  >
-                    <Printer size={16} /> Print A4 Z-Report / Save PDF
-                  </button>
+                  {/* Dual Print Action: Direct 80mm Thermal Slip vs A4 Executive Document */}
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={handlePrintZReportThermal}
+                      disabled={thermalPrinting}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-md shadow-emerald-600/20 flex items-center gap-2 active:scale-95 transition-all disabled:opacity-50"
+                      title="Print unstyled compact text slip to 80mm thermal receipt printer"
+                    >
+                      <Printer size={16} /> {thermalPrinting ? 'Printing Slip...' : 'Print Thermal Z-Slip'}
+                    </button>
+
+                    <button
+                      onClick={handlePrintZReportA4}
+                      className="bg-brand-orange hover:bg-brand-orange-hover text-white px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-md shadow-brand-orange/20 flex items-center gap-2 active:scale-95 transition-all print:hidden"
+                      title="Save or print structured full-page A4 PDF document"
+                    >
+                      <FileText size={16} /> A4 Report / PDF
+                    </button>
+                  </div>
                 </div>
 
                 {/* Financial Summary Cards */}
@@ -386,12 +416,12 @@ export default function Reports() {
                   </div>
                 </div>
 
-                {/* Items Sold Breakdown Table */}
+                {/* Alphabetical Items Sold Breakdown Table */}
                 <div className="flex flex-col flex-1 border border-border-light rounded-2xl overflow-hidden">
                   <div className="p-3.5 bg-gray-50/70 dark:bg-stone-800/40 border-b border-border-light flex items-center justify-between">
                     <span className="text-xs font-bold text-text-main flex items-center gap-2 uppercase tracking-wider font-mono">
                       <Utensils size={14} className="text-brand-orange" />
-                      {t('items_sold_breakdown')} ({zReportData.items_sold?.length || 0})
+                      {t('items_sold_breakdown')} (Alphabetical • {zReportData.items_sold?.length || 0})
                     </span>
                   </div>
 

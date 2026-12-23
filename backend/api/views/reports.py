@@ -15,7 +15,6 @@ class ReportDashboardView(APIView):
         end_date_str = request.query_params.get('end_date')
         start_date_str = request.query_params.get('start_date')
         
-        # Determine local date boundaries for today's sales calculation
         local_now = timezone.localtime(timezone.now())
         today_date = local_now.date()
         today_start = timezone.make_aware(datetime_combine(today_date, 0, 0, 0), timezone.get_current_timezone())
@@ -130,6 +129,7 @@ class ZReportView(APIView):
 
         completed_sales = sales.filter(is_void=False)
 
+        # Order items strictly alphabetically by product_name so variants appear together
         items_sold_qs = (
             SaleItem.objects.filter(sale__in=completed_sales)
             .values('product_name', 'unit_price')
@@ -137,7 +137,7 @@ class ZReportView(APIView):
                 total_qty=Sum('qty'),
                 total_price=Sum('subtotal')
             )
-            .order_by('-total_price')
+            .order_by('product_name', 'unit_price')
         )
         items_sold = [
             {
