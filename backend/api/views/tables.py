@@ -38,6 +38,47 @@ class TableViewSet(viewsets.ModelViewSet):
         context['request'] = self.request
         return context
 
+    @action(detail=True, methods=['get'])
+    def orders_summary(self, request, pk=None):
+        """
+        Read-only inspection endpoint: returns all orders and itemized lines
+        served at this table during the current active seating.
+        Used by admins to inspect tables without modifying or settling them.
+        """
+        table = self.get_object()
+        open_orders = table.orders.filter(is_open=True).select_related('user', 'sale').order_by('opened_at')
+        
+        rounds = []
+        for order in open_orders:
+            items_list = []
+            if order.sale:
+                for item in order.sale.items.all():
+                    items_list.append({
+                        "id": item.id,
+                        "product_name": item.product_name,
+                        "qty": float(item.qty),
+                        "unit_price": float(item.unit_price),
+                        "subtotal": float(item.subtotal),
+                    })
+            rounds.append({
+                "order_id": order.id,
+                "sale_id": order.sale_id,
+                "server": order.user.username if order.user else (table.opener_user.username if table.opener_user else "Staff"),
+                "opened_at": order.opened_at,
+                "total": float(order.total),
+                "items": items_list
+            })
+
+        return Response({
+            "table_id": table.id,
+            "table_name": table.name,
+            "status": table.status,
+            "running_total": float(table.running_total),
+            "opener_username": table.opener_user.username if table.opener_user else "Staff",
+            "rounds_count": len(rounds),
+            "rounds": rounds
+        })
+
     @action(detail=True, methods=['post'])
     @transaction.atomic
     def void_tab(self, request, pk=None):
@@ -48,10 +89,11 @@ class TableViewSet(viewsets.ModelViewSet):
         if table.status == 'free':
             return Response({"error": "Table is already free."}, status=status.HTTP_400_BAD_REQUEST)
 
-        is_manager = (user.is_superuser or user.role in ['superadmin', 'admin', 'manager'])
-        if not is_manager:
+        # Restricted to Superadmin and Manager
+        is_authorized = (user.is_superuser or user.role in ['superadmin', 'manager'])
+        if not is_authorized:
             return Response(
-                {"error": "Permission Denied: Waitstaff are not authorized to void tabs."},
+                {"error": "Permission Denied: Only a Superadmin or Manager can void open tabs."},
                 status=status.HTTP_403_FORBIDDEN
             )
 
@@ -104,12 +146,12 @@ class TableViewSet(viewsets.ModelViewSet):
 
         is_authorized = (
             user.is_superuser or
-            user.role in ['superadmin', 'admin', 'manager'] or
+            user.role in ['superadmin', 'manager'] or
             table.opener_user_id == user.id
         )
         if not is_authorized:
             return Response(
-                {"error": "Permission Denied: Only the assigned waiter or a manager can transfer this table."},
+                {"error": "Permission Denied: Only the assigned waiter, Manager, or Superadmin can transfer this table."},
                 status=status.HTTP_403_FORBIDDEN
             )
 
@@ -144,14 +186,21 @@ class TableViewSet(viewsets.ModelViewSet):
         if table.status == 'free':
             return Response({"error": "Table is already free."}, status=status.HTTP_400_BAD_REQUEST)
 
+        # Admins are strictly read-only on active table operations
+        if user.role == 'admin' and not user.is_superuser:
+            return Response(
+                {"error": "Permission Denied: Administrators can only inspect active table items without closing or freeing tabs."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
         is_authorized = (
             user.is_superuser or
-            user.role in ['superadmin', 'admin', 'manager', 'cashier'] or
+            user.role in ['superadmin', 'manager', 'cashier'] or
             table.opener_user_id == user.id
         )
         if not is_authorized:
             return Response(
-                {"error": "Permission Denied: Only the assigned server or a manager can free this table."},
+                {"error": "Permission Denied: Only the assigned server, Cashier, or Manager can free this table."},
                 status=status.HTTP_403_FORBIDDEN
             )
 

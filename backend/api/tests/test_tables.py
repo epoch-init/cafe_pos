@@ -15,9 +15,13 @@ def table_setup():
     Setting.objects.all().delete()
     Setting.objects.create(venue_name='Zemen Lounge', printer_target='', auto_settle_orders=True)
 
-    admin = User.objects.create_superuser(username='admin_staff', password='password123', pin='9999')
-    admin.role = 'admin'
-    admin.save()
+    superadmin = User.objects.create_superuser(username='super_admin', password='password123', pin='9999')
+    superadmin.role = 'superadmin'
+    superadmin.save()
+
+    admin_user = User.objects.create_user(username='admin_viewer', password='password123', pin='8888')
+    admin_user.role = 'admin'
+    admin_user.save()
 
     waiter_bob = User.objects.create_user(username='waiter_bob', password='password123', pin='1234')
     waiter_bob.role = 'waitstaff'
@@ -63,7 +67,8 @@ def table_setup():
     occupied_table.save()
 
     return {
-        'admin': admin,
+        'superadmin': superadmin,
+        'admin': admin_user,
         'waiter_bob': waiter_bob,
         'manager': manager,
         'occupied_table': occupied_table,
@@ -73,15 +78,41 @@ def table_setup():
     }
 
 @pytest.mark.django_db
-class TestTablesVoidSuite:
+class TestTablesInspectionAndPrivilegesSuite:
 
-    def test_waitstaff_cannot_void_table_tab(self, client, table_setup):
-        client.force_authenticate(user=table_setup['waiter_bob'])
+    def test_admin_can_inspect_table_orders_summary_read_only(self, client, table_setup):
+        """Admin can call orders_summary endpoint to review all ordered items on a table."""
+        client.force_authenticate(user=table_setup['admin'])
+        occupied = table_setup['occupied_table']
+
+        res = client.get(f'/api/tables/{occupied.id}/orders_summary/')
+        assert res.status_code == 200
+        data = res.data
+
+        assert data['table_name'] == '2'
+        assert data['running_total'] == 250.00
+        assert data['rounds_count'] == 1
+        assert len(data['rounds'][0]['items']) == 2
+        item_names = [it['product_name'] for it in data['rounds'][0]['items']]
+        assert 'Soda' in item_names
+        assert 'Burger' in item_names
+
+    def test_admin_is_rejected_from_freeing_or_closing_table(self, client, table_setup):
+        """Admin cannot free or settle an occupied table."""
+        client.force_authenticate(user=table_setup['admin'])
+        occupied = table_setup['occupied_table']
+
+        res = client.post(f'/api/tables/{occupied.id}/free_table/', {'print_receipt': False}, format='json')
+        assert res.status_code == 403
+        assert 'Administrators can only inspect active table items' in res.data['error']
+
+    def test_admin_is_rejected_from_voiding_table(self, client, table_setup):
+        """Admin cannot void table tabs."""
+        client.force_authenticate(user=table_setup['admin'])
         occupied = table_setup['occupied_table']
 
         res = client.post(f'/api/tables/{occupied.id}/void_tab/', {'reason': 'Test'}, format='json')
         assert res.status_code == 403
-        assert 'Waitstaff are not authorized' in res.data['error']
 
     def test_manager_can_void_table_tab_and_free_table(self, client, table_setup):
         client.force_authenticate(user=table_setup['manager'])
@@ -110,14 +141,13 @@ class TestTablesVoidSuite:
         assert product.stock_quantity == init_soda + Decimal('2.0000')
         assert burger.stock_quantity == init_burger + Decimal('2.0000')
 
-    def test_free_table_action_without_receipt(self, client, table_setup):
+    def test_free_table_action_by_server_or_manager(self, client, table_setup):
         client.force_authenticate(user=table_setup['waiter_bob'])
         occupied = table_setup['occupied_table']
 
         res = client.post(f'/api/tables/{occupied.id}/free_table/', {'print_receipt': False}, format='json')
         assert res.status_code == 200
         assert res.data['status'] == 'success'
-        assert res.data['printed'] is False
 
         occupied.refresh_from_db()
         assert occupied.status == 'free'

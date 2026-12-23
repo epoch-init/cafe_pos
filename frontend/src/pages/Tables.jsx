@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Coffee, Plus, Banknote, X, MonitorSmartphone,
-  Lock, ArrowRightLeft, Printer, Ban, Clock, CheckCircle2
+  Lock, ArrowRightLeft, Printer, Ban, Clock, CheckCircle2, Eye, ShieldAlert
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
@@ -22,6 +22,10 @@ export default function Tables() {
   const [staffUsers, setStaffUsers] = useState([]);
   const [selectedTable, setSelectedTable] = useState(null);
 
+  // Table items inspection summary for Admin read-only mode
+  const [tableOrdersSummary, setTableOrdersSummary] = useState(null);
+  const [loadingSummary, setLoadingSummary] = useState(false);
+
   const [walkinQueue, setWalkinQueue] = useState([]);
   const [selectedWalkinToSettle, setSelectedWalkinToSettle] = useState(null);
   const [settledReceiptData, setSettledReceiptData] = useState(null);
@@ -34,6 +38,10 @@ export default function Tables() {
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [amountTendered, setAmountTendered] = useState('');
   const [loading, setLoading] = useState(false);
+
+  // Admin role check: Admin can only inspect active table items without closing/freeing
+  const isAdminRole = user?.role === 'admin' && !user?.is_superuser;
+  const isSuperadminOrManager = user?.role === 'superadmin' || user?.role === 'manager' || user?.is_superuser;
 
   useEffect(() => {
     fetchTables();
@@ -55,7 +63,6 @@ export default function Tables() {
     }
   };
 
-  // Natural numeric ascending sort: 1, 2, ... 9, 10, 11 (preventing 1 and 10 side-by-side)
   const tables = useMemo(() => {
     return [...rawTables].sort((a, b) => {
       return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
@@ -76,16 +83,18 @@ export default function Tables() {
     } catch (e) { }
   };
 
-  const isUserPrivileged = user?.role === 'admin' || user?.role === 'manager' || user?.role === 'superadmin' || user?.is_superuser;
-
-  const handleTableClick = (table) => {
+  const handleTableClick = async (table) => {
     if (table.status === 'free') {
+      if (isAdminRole) {
+        toast('Admins have read-only inspection access on floor tables.', { icon: 'ℹ️' });
+        return;
+      }
       navigate(`/pos?table_id=${table.id}`);
       return;
     }
 
     const isOpener = table.opener_id === user?.id || table.opener_username === user?.username;
-    const canAccess = isOpener || isUserPrivileged || user?.role === 'cashier';
+    const canAccess = isOpener || isSuperadminOrManager || isAdminRole || user?.role === 'cashier';
 
     if (!canAccess) {
       toast.error(`Table ${table.name} is occupied and assigned to @${table.opener_username}.`, {
@@ -98,6 +107,17 @@ export default function Tables() {
     setSelectedTable(table);
     setAmountTendered(parseFloat(table.running_total).toFixed(2));
     setIsDetailModalOpen(true);
+
+    // Fetch the table's itemized orders summary for inspection
+    setLoadingSummary(true);
+    try {
+      const res = await api.get(`tables/${table.id}/orders_summary/`);
+      setTableOrdersSummary(res.data);
+    } catch (e) {
+      setTableOrdersSummary(null);
+    } finally {
+      setLoadingSummary(false);
+    }
   };
 
   const runningTotal = selectedTable ? parseFloat(selectedTable.running_total) : 0;
@@ -198,8 +218,8 @@ export default function Tables() {
   };
 
   const handleVoidWalkinOrder = async (walkin) => {
-    if (!isUserPrivileged) {
-      return toast.error('Permission Denied: Waitstaff cannot void orders.');
+    if (!isSuperadminOrManager) {
+      return toast.error('Permission Denied: Only Superadmin or Manager can void orders.');
     }
 
     const reason = window.prompt(`Reason for voiding Walk-in Order #${walkin.id}:`, 'Customer Left / Cancelled');
@@ -219,8 +239,8 @@ export default function Tables() {
 
   const handleVoidCurrentTab = async () => {
     if (!selectedTable) return;
-    if (!isUserPrivileged) {
-      return toast.error('Permission Denied: Waitstaff are not authorized to void tabs.');
+    if (!isSuperadminOrManager) {
+      return toast.error('Permission Denied: Only Superadmin or Manager can void tabs.');
     }
 
     const reason = window.prompt(`Reason for voiding Table ${selectedTable.name} tab:`, 'Guest Left / Order Error');
@@ -273,9 +293,11 @@ export default function Tables() {
             {t('dining_floor')}
           </h1>
           <p className="text-text-muted text-xs md:text-sm mt-0.5">
-            {autoSettleOrders
-              ? t('pay_as_you_go_desc')
-              : 'Traditional Tab Mode: Open tabs settled at the end of the customer visit'}
+            {isAdminRole
+              ? 'Administrator Inspection View: Tap any occupied table to view ordered items (Read-Only).'
+              : autoSettleOrders
+                ? t('pay_as_you_go_desc')
+                : 'Traditional Tab Mode: Open tabs settled at the end of the customer visit'}
           </p>
         </div>
 
@@ -328,28 +350,30 @@ export default function Tables() {
                     </div>
                   </div>
 
-                  <div className={`grid ${isUserPrivileged ? 'grid-cols-2' : 'grid-cols-1'} gap-2 pt-2 border-t border-border-light`}>
-                    {isUserPrivileged && (
+                  {!isAdminRole && (
+                    <div className={`grid ${isSuperadminOrManager ? 'grid-cols-2' : 'grid-cols-1'} gap-2 pt-2 border-t border-border-light`}>
+                      {isSuperadminOrManager && (
+                        <button
+                          type="button"
+                          onClick={() => handleVoidWalkinOrder(walkin)}
+                          className="py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1"
+                        >
+                          <Ban size={13} /> {t('cancel')}
+                        </button>
+                      )}
+
                       <button
                         type="button"
-                        onClick={() => handleVoidWalkinOrder(walkin)}
-                        className="py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1"
+                        onClick={() => {
+                          setSelectedWalkinToSettle(walkin);
+                          setAmountTendered(walkin.total.toFixed(2));
+                        }}
+                        className="py-2 bg-brand-orange hover:bg-brand-orange-hover text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1 shadow-sm"
                       >
-                        <Ban size={13} /> {t('cancel')}
+                        <Banknote size={13} /> {t('settle_pay')}
                       </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedWalkinToSettle(walkin);
-                        setAmountTendered(walkin.total.toFixed(2));
-                      }}
-                      className="py-2 bg-brand-orange hover:bg-brand-orange-hover text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1 shadow-sm"
-                    >
-                      <Banknote size={13} /> {t('settle_pay')}
-                    </button>
-                  </div>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -359,15 +383,17 @@ export default function Tables() {
         {/* Naturally Ordered Tables Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 md:gap-6">
 
-          <div
-            onClick={() => navigate('/pos')}
-            className="aspect-square bg-gradient-to-br from-stone-800 to-stone-950 rounded-2xl p-4 cursor-pointer hover:-translate-y-1 hover:shadow-xl transition-all active:scale-95 flex flex-col items-center justify-center text-white border-2 border-transparent hover:border-brand-orange/60 shadow-sm group"
-          >
-            <MonitorSmartphone size={38} className="mb-2 opacity-80 group-hover:opacity-100 group-hover:scale-110 transition-all text-amber-400" />
-            <span className="font-bold text-center leading-tight text-sm">
-              {t('quick_walk_in')}
-            </span>
-          </div>
+          {!isAdminRole && (
+            <div
+              onClick={() => navigate('/pos')}
+              className="aspect-square bg-gradient-to-br from-stone-800 to-stone-950 rounded-2xl p-4 cursor-pointer hover:-translate-y-1 hover:shadow-xl transition-all active:scale-95 flex flex-col items-center justify-center text-white border-2 border-transparent hover:border-brand-orange/60 shadow-sm group"
+            >
+              <MonitorSmartphone size={38} className="mb-2 opacity-80 group-hover:opacity-100 group-hover:scale-110 transition-all text-amber-400" />
+              <span className="font-bold text-center leading-tight text-sm">
+                {t('quick_walk_in')}
+              </span>
+            </div>
+          )}
 
           {tables.map(table => {
             const isFree = table.status === 'free';
@@ -380,7 +406,9 @@ export default function Tables() {
                 onClick={() => handleTableClick(table)}
                 className={`aspect-square rounded-2xl p-4 flex flex-col items-center justify-center border-2 shadow-sm relative overflow-hidden select-none transition-all duration-200
                   ${isFree
-                    ? 'bg-surface border-border-light hover:border-brand-orange text-text-main cursor-pointer hover:-translate-y-1 hover:shadow-lg active:scale-95'
+                    ? isAdminRole
+                      ? 'bg-surface border-border-light text-text-muted cursor-default opacity-60'
+                      : 'bg-surface border-border-light hover:border-brand-orange text-text-main cursor-pointer hover:-translate-y-1 hover:shadow-lg active:scale-95'
                     : isLocked
                       ? 'bg-surface/50 border-stone-300 dark:border-stone-800 text-text-muted opacity-65 cursor-not-allowed hover:border-red-400/40'
                       : autoSettleOrders
@@ -422,31 +450,43 @@ export default function Tables() {
         </div>
       </div>
 
-      {/* Occupied Table Management Modal */}
+      {/* Occupied Table Management & Inspection Modal */}
       {isDetailModalOpen && selectedTable && (() => {
         const isOpener = selectedTable.opener_id === user?.id || selectedTable.opener_username === user?.username;
-        const canSettle = isOpener || isUserPrivileged || user?.role === 'cashier';
-        const canTransfer = isOpener || isUserPrivileged;
+        const canSettle = (isOpener || isSuperadminOrManager || user?.role === 'cashier') && !isAdminRole;
+        const canTransfer = (isOpener || isSuperadminOrManager) && !isAdminRole;
 
         return (
           <div className="fixed inset-0 bg-text-main/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in">
-            <div className="bg-surface p-6 sm:p-8 rounded-[2.5rem] w-full max-w-sm shadow-2xl border border-border-light scale-in-center relative">
+            <div className="bg-surface p-6 sm:p-8 rounded-[2.5rem] w-full max-w-md shadow-2xl border border-border-light scale-in-center relative max-h-[90vh] flex flex-col">
 
-              <button onClick={() => setIsDetailModalOpen(false)} className="absolute top-4 right-4 p-2 text-text-muted hover:text-text-main bg-gray-100 dark:bg-stone-800 rounded-full">
+              <button
+                onClick={() => {
+                  setIsDetailModalOpen(false);
+                  setTableOrdersSummary(null);
+                }}
+                className="absolute top-4 right-4 p-2 text-text-muted hover:text-text-main bg-gray-100 dark:bg-stone-800 rounded-full"
+              >
                 <X size={20} />
               </button>
 
-              <div className="text-center mb-6 mt-1">
-                <div className="w-16 h-16 bg-brand-orange-light rounded-2xl flex items-center justify-center mx-auto mb-3 text-brand-orange shadow-md border border-brand-orange/30">
-                  <Coffee size={30} />
+              <div className="text-center mb-4 mt-1 shrink-0">
+                <div className="w-14 h-14 bg-brand-orange-light rounded-2xl flex items-center justify-center mx-auto mb-2 text-brand-orange shadow-md border border-brand-orange/30">
+                  {isAdminRole ? <Eye size={28} /> : <Coffee size={28} />}
                 </div>
-                <h2 className="text-2xl font-bold text-text-main mb-1">ጠረጴዛ {selectedTable.name}</h2>
+                <h2 className="text-2xl font-bold text-text-main mb-0.5">ጠረጴዛ {selectedTable.name}</h2>
                 <p className="text-xs text-text-muted flex items-center justify-center gap-1 font-mono">
                   {t('server')}: <span className="font-bold text-text-main">@{selectedTable.opener_username}</span>
                 </p>
+                {isAdminRole && (
+                  <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase font-mono bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                    Administrator Read-Only Inspection
+                  </span>
+                )}
               </div>
 
-              <div className="bg-bg-main p-4 rounded-2xl border border-border-light mb-5 flex justify-between items-center">
+              {/* Running Total Box */}
+              <div className="bg-bg-main p-3.5 rounded-2xl border border-border-light mb-3 flex justify-between items-center shrink-0">
                 <span className="font-semibold text-text-muted text-xs uppercase tracking-wider">
                   {autoSettleOrders ? t('seating_total_paid') : t('tab_balance')}
                 </span>
@@ -455,65 +495,116 @@ export default function Tables() {
                 </span>
               </div>
 
-              <div className="flex flex-col gap-2.5">
-                <button
-                  onClick={() => navigate(`/pos?table_id=${selectedTable.id}`)}
-                  className="w-full py-3.5 bg-brand-orange text-white font-bold rounded-xl flex items-center justify-center gap-2 hover:bg-brand-orange-hover shadow-md shadow-brand-orange/20 active:scale-95 transition-all text-sm"
-                >
-                  <Plus size={18} /> {t('add_round')}
-                </button>
+              {/* ORDER ITEMS INSPECTION LIST (Always visible to Admin to review all items ordered at this table) */}
+              <div className="flex-1 overflow-y-auto my-2 border border-border-light rounded-2xl p-3 bg-bg-main space-y-2 text-xs">
+                <div className="text-[11px] font-bold text-text-muted uppercase tracking-wider flex items-center justify-between pb-1 border-b border-border-light">
+                  <span>Ordered Items ({tableOrdersSummary?.rounds_count || 0} Rounds)</span>
+                  <span>Total</span>
+                </div>
 
-                {autoSettleOrders ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleFreeTable(true)}
-                      disabled={loading}
-                      className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-all text-xs sm:text-sm disabled:opacity-50"
-                      title="Prints one consolidated receipt of all rounds and frees the table"
-                    >
-                      <Printer size={16} /> {t('print_final_bill_free')}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleFreeTable(false)}
-                      disabled={loading}
-                      className="w-full py-3 bg-bg-main border border-border-light text-text-muted hover:text-text-main font-bold rounded-xl flex items-center justify-center gap-1.5 text-xs transition-colors"
-                      title="Frees table immediately without paper receipt"
-                    >
-                      <CheckCircle2 size={15} /> {t('free_table_only')}
-                    </button>
-                  </>
+                {loadingSummary ? (
+                  <div className="py-6 text-center text-brand-orange font-bold animate-pulse">
+                    Loading items...
+                  </div>
+                ) : tableOrdersSummary && tableOrdersSummary.rounds.length > 0 ? (
+                  tableOrdersSummary.rounds.map((round, rIdx) => (
+                    <div key={rIdx} className="space-y-1 pt-1 border-b border-border-light/60 last:border-none pb-1.5">
+                      <div className="text-[10px] text-text-muted flex justify-between items-center font-mono">
+                        <span>Round #{rIdx + 1} (@{round.server})</span>
+                        <span>{new Date(round.opened_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                      </div>
+                      {round.items.map((it, itIdx) => (
+                        <div key={itIdx} className="flex justify-between items-center text-text-main font-sans">
+                          <span><strong>{it.qty}x</strong> {it.product_name}</span>
+                          <span className="font-mono text-brand-orange">{it.subtotal.toFixed(2)} Nfk</span>
+                        </div>
+                      ))}
+                    </div>
+                  ))
                 ) : (
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      onClick={() => setIsTransferModalOpen(true)}
-                      disabled={!canTransfer}
-                      className="py-3 bg-bg-main border border-border-light text-text-main font-bold rounded-xl flex items-center justify-center gap-1.5 hover:bg-gray-100 dark:hover:bg-stone-800 text-xs transition-colors disabled:opacity-40"
-                    >
-                      <ArrowRightLeft size={15} /> {t('handover_tab')}
-                    </button>
-
-                    <button
-                      onClick={() => setIsSettleModalOpen(true)}
-                      disabled={!canSettle}
-                      className="py-3 bg-stone-900 dark:bg-white text-white dark:text-stone-900 font-bold rounded-xl flex items-center justify-center gap-1.5 hover:opacity-90 text-xs shadow-sm transition-all disabled:opacity-40"
-                    >
-                      <Banknote size={15} /> {t('settle_pay')}
-                    </button>
+                  <div className="py-6 text-center text-text-muted">
+                    No active round items on this table.
                   </div>
                 )}
+              </div>
 
-                {isUserPrivileged && (
+              {/* ACTION BUTTONS (STRICTLY DISABLED / HIDDEN FOR ADMIN ROLE) */}
+              <div className="shrink-0 pt-2 flex flex-col gap-2">
+                {isAdminRole ? (
+                  /* Admin gets strictly a read-only Close button */
                   <button
                     type="button"
-                    onClick={handleVoidCurrentTab}
-                    disabled={loading}
-                    className="w-full py-2.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/70 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-colors mt-1"
+                    onClick={() => {
+                      setIsDetailModalOpen(false);
+                      setTableOrdersSummary(null);
+                    }}
+                    className="w-full py-3 bg-bg-main border border-border-light text-text-main hover:bg-gray-100 dark:hover:bg-stone-800 rounded-xl font-bold text-xs transition-colors"
                   >
-                    <Ban size={14} /> {t('void_tab_manager')}
+                    Close Inspection
                   </button>
+                ) : (
+                  /* Normal operational flow for Waitstaff, Managers, Superadmins */
+                  <>
+                    <button
+                      onClick={() => navigate(`/pos?table_id=${selectedTable.id}`)}
+                      className="w-full py-3 bg-brand-orange text-white font-bold rounded-xl flex items-center justify-center gap-2 hover:bg-brand-orange-hover shadow-md shadow-brand-orange/20 active:scale-95 transition-all text-xs sm:text-sm"
+                    >
+                      <Plus size={16} /> {t('add_round')}
+                    </button>
+
+                    {autoSettleOrders ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleFreeTable(true)}
+                          disabled={loading}
+                          className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-all text-xs disabled:opacity-50"
+                          title="Prints one consolidated receipt of all rounds and frees the table"
+                        >
+                          <Printer size={15} /> {t('print_final_bill_free')}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleFreeTable(false)}
+                          disabled={loading}
+                          className="w-full py-2.5 bg-bg-main border border-border-light text-text-muted hover:text-text-main font-bold rounded-xl flex items-center justify-center gap-1.5 text-xs transition-colors"
+                          title="Frees table immediately without paper receipt"
+                        >
+                          <CheckCircle2 size={14} /> {t('free_table_only')}
+                        </button>
+                      </>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          onClick={() => setIsTransferModalOpen(true)}
+                          disabled={!canTransfer}
+                          className="py-2.5 bg-bg-main border border-border-light text-text-main font-bold rounded-xl flex items-center justify-center gap-1.5 hover:bg-gray-100 dark:hover:bg-stone-800 text-xs transition-colors disabled:opacity-40"
+                        >
+                          <ArrowRightLeft size={14} /> {t('handover_tab')}
+                        </button>
+
+                        <button
+                          onClick={() => setIsSettleModalOpen(true)}
+                          disabled={!canSettle}
+                          className="py-2.5 bg-stone-900 dark:bg-white text-white dark:text-stone-900 font-bold rounded-xl flex items-center justify-center gap-1.5 hover:opacity-90 text-xs shadow-sm transition-all disabled:opacity-40"
+                        >
+                          <Banknote size={14} /> {t('settle_pay')}
+                        </button>
+                      </div>
+                    )}
+
+                    {isSuperadminOrManager && (
+                      <button
+                        type="button"
+                        onClick={handleVoidCurrentTab}
+                        disabled={loading}
+                        className="w-full py-2 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/70 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-colors mt-0.5"
+                      >
+                        <Ban size={13} /> {t('void_tab_manager')}
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
 
