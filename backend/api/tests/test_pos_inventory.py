@@ -28,6 +28,7 @@ def test_setup():
 
     category = Category.objects.create(name='Kitchen Food', sort_order=1)
     bar_cat = Category.objects.create(name='Bar Spirits', sort_order=2)
+    draft_cat = Category.objects.create(name='Draft Beers', sort_order=3)
     
     burger_product = Product.objects.create(
         name='Classic Burger',
@@ -105,6 +106,32 @@ def test_setup():
         consumption_rate=Decimal('1.0000')
     )
 
+    # 3. Draft Beer with Portion Ratio: 0.5L portion with ratio 0.5
+    draft_product = Product.objects.create(
+        name='Asmara Draft Beer',
+        category=draft_cat,
+        price=Decimal('60.00')
+    )
+    half_liter_variant = ProductVariant.objects.create(
+        product=draft_product,
+        variant_name='0.5L Draft',
+        variant_price=Decimal('35.00'),
+        shots_per_variant=Decimal('0.5000')  # Ratio 0.5
+    )
+    raw_draft_keg = InventoryItem.objects.create(
+        item_name='Draft Beer Keg 50L',
+        category='Draft',
+        unit='liter',
+        stock_quantity=Decimal('50.0000'),
+        unit_cost=Decimal('40.00'),
+        alert_threshold=Decimal('5.0000')
+    )
+    InventoryMapping.objects.create(
+        product=draft_product,
+        inventory_item=raw_draft_keg,
+        consumption_rate=Decimal('1.0000')  # Base rate: 1 liter scaled by variant ratio
+    )
+
     return {
         'admin': super_admin,
         'waiter': waiter,
@@ -115,11 +142,47 @@ def test_setup():
         'gin_product': gin_product,
         'shot_variant': shot_variant,
         'full_bottle_variant': full_bottle_variant,
-        'raw_gin_bottle': raw_gin_bottle
+        'raw_gin_bottle': raw_gin_bottle,
+        'draft_product': draft_product,
+        'half_liter_variant': half_liter_variant,
+        'raw_draft_keg': raw_draft_keg
     }
 
 @pytest.mark.django_db
 class TestUnifiedInventorySuite:
+
+    def test_portion_ratio_deducts_exact_fractional_units(self, client, test_setup):
+        """
+        Ordering 2x 0.5L Draft Beers (ratio 0.5) against a 1.0L consumption rate
+        must deduct exactly 2 * 0.5 * 1.0 = 1.0 Liter from the 50L keg.
+        """
+        waiter = test_setup['waiter']
+        draft = test_setup['draft_product']
+        half_l = test_setup['half_liter_variant']
+        keg = test_setup['raw_draft_keg']
+
+        client.force_authenticate(user=waiter)
+        payload = {
+            'items': [
+                {
+                    'product_id': draft.id,
+                    'variant_id': half_l.id,
+                    'name': draft.name,
+                    'receipt_name': f"{draft.name} ({half_l.variant_name})",
+                    'qty': '2.00',
+                    'price': '35.00'
+                }
+            ],
+            'table_id': None,
+            'payment_method': 'cash'
+        }
+
+        res = client.post('/api/pos/checkout/', payload, format='json')
+        assert res.status_code == 200
+
+        keg.refresh_from_db()
+        # 50.0 - (2 * 0.5 * 1.0) = 49.0 Liters remaining
+        assert keg.stock_quantity == Decimal('49.0000')
 
     def test_recipe_bom_deducts_raw_ingredients_on_sale(self, client, test_setup):
         waiter = test_setup['waiter']
@@ -215,12 +278,6 @@ class TestUnifiedInventorySuite:
         assert raw_bun.stock_quantity == init_bun
 
     def test_receive_stock_computes_moving_weighted_average_cost_avco(self, client, test_setup):
-        """
-        Tests the user's exact scenario:
-        Initial stock: 10 units @ 20.00 Nfk = 200.00 Nfk
-        Incoming batch: 10 units @ 30.00 Nfk = 300.00 Nfk
-        Total value: 500.00 Nfk across 20 units -> New Unit Cost must be 25.00 Nfk!
-        """
         admin = test_setup['admin']
         client.force_authenticate(user=admin)
 
@@ -242,11 +299,9 @@ class TestUnifiedInventorySuite:
 
         beer_item.refresh_from_db()
         assert beer_item.stock_quantity == Decimal('20.0000')
-        # (10 * 20 + 10 * 30) / 20 = 500 / 20 = 25.00 Nfk
         assert beer_item.unit_cost == Decimal('25.00')
         assert data['total_value'] == 500.00
 
-        # Verify audit transaction record
         tx = StockTransaction.objects.get(id=data['transaction_id'])
         assert tx.transaction_type == 'purchase'
         assert tx.quantity_change == Decimal('10.0000')
@@ -254,14 +309,10 @@ class TestUnifiedInventorySuite:
         assert tx.stock_after == Decimal('20.0000')
 
     def test_stock_adjustment_creates_auditable_transaction(self, client, test_setup):
-        """
-        Tests physical count correction and spillage/breakage logging.
-        """
         admin = test_setup['admin']
         client.force_authenticate(user=admin)
         meat = test_setup['raw_meat']
 
-        # 1. Log spillage / breakage of 1.5 kg
         res_spill = client.post(f'/api/inventory/{meat.id}/adjust_stock/', {
             'type': 'spillage',
             'quantity_change': '1.5000',
@@ -277,7 +328,6 @@ class TestUnifiedInventorySuite:
         assert tx_spill.quantity_change == Decimal('-1.5000')
         assert tx_spill.reason == 'Dropped on kitchen floor during prep'
 
-        # 2. Query transactions audit history endpoint
         res_history = client.get(f'/api/inventory/{meat.id}/transactions/')
         assert res_history.status_code == 200
         assert len(res_history.data) == 1

@@ -5,7 +5,8 @@
  * KOT header removes table/walk-in names and defaults General Prep to the business venue name.
  * 1. Customer Receipts (Walk-in & Table Settlement): 72mm compact with left/right padding and safe margin.
  * 2. Kitchen KOT Tickets: 72mm compact with prominent ORDER #, variants, prices, and round total.
- * 3. Z-Reports & Product Audits: Full-page executive A4 layout with alphabetical items sold and auditor void checklists.
+ * 3. Z-Reports: Full-page executive A4 layout with alphabetical items sold and auditor void checklists.
+ * 4. Thermal Z-Report Slip (80mm): Clean, unstyled monospace ASCII preview matching the physical printout.
  */
 
 export function generateCustomerReceiptHtml({
@@ -218,6 +219,102 @@ export function generateKitchenTicketHtml({
   `;
 }
 
+/**
+ * 80mm Compact Monospace Thermal Preview of the Z-Report.
+ * Strictly plain text formatting matching physical paper output without colors or boxes.
+ */
+export function generateThermalZReportPreviewHtml({
+  venueName = 'Zemen Lounge',
+  zReportData = null,
+  printedBy = 'Admin'
+}) {
+  if (!zReportData) return '';
+  const now = new Date();
+  const f = zReportData.financials || {};
+  const emp = zReportData.employee;
+  const scopeStr = emp ? `@${emp.username} (${emp.role?.toUpperCase()})` : 'TOTAL VENUE AGGREGATE';
+
+  const formatRow = (left, right) => {
+    return `<div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
+      <span>${left}</span>
+      <span style="font-weight: bold; font-family: monospace;">${right}</span>
+    </div>`;
+  };
+
+  const sortedItems = [...(zReportData.items_sold || [])].sort((a, b) =>
+    (a.name || '').localeCompare(b.name || '')
+  );
+
+  const voidedOrders = zReportData.voided_orders || [];
+
+  return `
+    <div style="width: 72mm; max-width: 72mm; margin: 0 auto; padding: 2mm 3mm 10mm 3mm; box-sizing: border-box; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; color: #000; font-size: 11px; line-height: 1.35;">
+      
+      <!-- Header -->
+      <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 6px;">
+        <h1 style="font-size: 14px; font-weight: 900; margin: 0 0 2px 0; letter-spacing: 1px;">${venueName.toUpperCase()}</h1>
+        <div style="font-size: 10px; font-weight: bold;">Z-REPORT (SHIFT FINANCIAL AUDIT)</div>
+      </div>
+
+      <!-- Scope / Details -->
+      <div style="border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 6px; font-size: 10px;">
+        <div>Shift: #${zReportData.shift_id} (${zReportData.shift_name})</div>
+        <div>Opened: ${new Date(zReportData.opened_at).toLocaleString()}</div>
+        <div>Printed: ${now.toLocaleDateString()} ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} by @${printedBy}</div>
+        <div>Scope: <strong>${scopeStr}</strong></div>
+      </div>
+
+      <!-- Financial Totals -->
+      <div style="border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 6px;">
+        ${formatRow('Gross Sales:', `${parseFloat(f.gross_sales || 0).toFixed(2)} Nfk`)}
+        ${parseFloat(f.voids || 0) > 0 ? formatRow('Voids / Deductions:', `-${parseFloat(f.voids).toFixed(2)} Nfk`) : ''}
+        ${formatRow('Net Sales:', `${parseFloat(f.net_sales || 0).toFixed(2)} Nfk`)}
+        ${parseFloat(f.expenses || 0) > 0 ? formatRow('Logged Expenses:', `-${parseFloat(f.expenses).toFixed(2)} Nfk`) : ''}
+        <div style="border-top: 1px solid #000; margin-top: 4px; padding-top: 4px; font-size: 12px; font-weight: 900;">
+          ${formatRow('EXPECTED DRAWER:', `${parseFloat(f.expected_drawer || 0).toFixed(2)} Nfk`)}
+        </div>
+      </div>
+
+      <!-- Items Sold (Alphabetical) -->
+      <div style="border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 6px;">
+        <div style="text-align: center; font-weight: bold; font-size: 10px; margin-bottom: 4px;">-- ITEMS SOLD (ALPHABETICAL) --</div>
+        <div style="display: flex; justify-content: space-between; font-weight: bold; font-size: 10px; border-bottom: 1px solid #000; margin-bottom: 4px; padding-bottom: 2px;">
+          <span>QTY  ITEM</span>
+          <span>TOTAL</span>
+        </div>
+        ${sortedItems.map(item => `
+          <div style="display: flex; justify-content: space-between; margin-bottom: 2px; font-size: 10px;">
+            <span style="max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${item.quantity}x ${item.name}</span>
+            <span style="font-family: monospace;">${parseFloat(item.total_price).toFixed(2)} Nfk</span>
+          </div>
+        `).join('') || '<div style="text-align: center; font-size: 10px;">No items sold</div>'}
+      </div>
+
+      <!-- Voided Orders Section -->
+      ${voidedOrders.length > 0 ? `
+        <div style="border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 6px;">
+          <div style="text-align: center; font-weight: bold; font-size: 10px; margin-bottom: 4px;">-- VOIDED ORDERS INSPECTION --</div>
+          ${voidedOrders.map(v => `
+            <div style="margin-bottom: 3px; font-size: 10px;">
+              <div style="display: flex; justify-content: space-between; font-weight: bold;">
+                <span>Order #${v.id} (@${v.server})</span>
+                <span style="font-family: monospace;">-${parseFloat(v.amount).toFixed(2)} Nfk</span>
+              </div>
+              <div style="font-size: 9px; color: #444; padding-left: 6px;">Reason: ${v.reason || 'Unspecified'}</div>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+
+      <!-- Footer -->
+      <div style="text-align: center; font-size: 9px; font-weight: bold; padding-top: 4px;">
+        *** END OF SHIFT Z-REPORT ***
+      </div>
+
+    </div>
+  `;
+}
+
 export function generateZReportA4Html({
   venueName = 'Zemen Lounge',
   zReportData = null,
@@ -229,7 +326,6 @@ export function generateZReportA4Html({
   const isAllStaff = !zReportData.employee;
   const scopeTitle = isAllStaff ? 'TOTAL VENUE AGGREGATE' : `@${zReportData.employee.username} (${zReportData.employee.role.toUpperCase()})`;
 
-  // Order items strictly alphabetically so variants of the same product sit side-by-side
   const sortedItems = [...(zReportData.items_sold || [])].sort((a, b) =>
     (a.name || '').localeCompare(b.name || '')
   );

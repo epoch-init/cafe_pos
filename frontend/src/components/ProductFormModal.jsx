@@ -251,7 +251,7 @@ export default function ProductFormModal({
               : 'border-transparent text-text-muted hover:text-text-main'
               }`}
           >
-            <Layers size={14} /> Portions ({variants.length})
+            <Layers size={14} /> Portions & Ratios ({variants.length})
           </button>
           <button
             type="button"
@@ -417,25 +417,25 @@ export default function ProductFormModal({
               </>
             )}
 
-            {/* TAB 2: PORTIONS & SERVING SIZES */}
+            {/* TAB 2: PORTIONS & INVENTORY REDUCTION RATIOS */}
             {activeTab === 'portions' && (
               <div className="p-4 bg-bg-main rounded-2xl border border-border-light space-y-3">
                 <div className="flex justify-between items-center">
                   <div>
                     <h3 className="text-sm font-bold text-text-main leading-tight">
-                      Portions & Serving Sizes
+                      Portions & Inventory Reduction Ratios
                     </h3>
                     <p className="text-[11px] text-text-muted">
                       {drmStatus && !drmStatus.is_activated
                         ? `Trial Mode: Maximum ${drmStatus.max_variants} portions allowed.`
-                        : 'Configure serving sizes with custom prices (e.g. Single Shot, Double Shot, Half Bottle).'}
+                        : 'Set the price and reduction ratio (e.g. 0.5 for 0.5L draft, 0.0385 for a shot, 2.0 for double burger).'}
                     </p>
                   </div>
 
                   <button
                     type="button"
                     onClick={addVariant}
-                    className="px-3 py-1.5 bg-brand-orange-light text-brand-orange hover:bg-brand-orange hover:text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1 shadow-sm"
+                    className="px-3 py-1.5 bg-brand-orange-light text-brand-orange hover:bg-brand-orange hover:text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1 shadow-sm shrink-0"
                   >
                     <Plus size={14} /> Add Portion
                   </button>
@@ -444,28 +444,29 @@ export default function ProductFormModal({
                 {variants.length > 0 ? (
                   <div className="space-y-2.5 pt-2">
                     <div className="grid grid-cols-12 gap-2 text-[10px] font-bold text-text-muted uppercase tracking-wider px-1">
-                      <span className="col-span-5">Portion Name (EN) *</span>
-                      <span className="col-span-4">Portion Name (ትግርኛ)</span>
+                      <span className="col-span-4">Portion Name (EN) *</span>
+                      <span className="col-span-3">Portion (ትግርኛ)</span>
                       <span className="col-span-2">Price</span>
+                      <span className="col-span-2">Ratio (Deduct) *</span>
                       <span className="col-span-1 text-center">Del</span>
                     </div>
 
                     {variants.map((variant, index) => (
                       <div key={index} className="grid grid-cols-12 gap-2 items-center">
-                        <div className="col-span-5">
+                        <div className="col-span-4">
                           <input
                             type="text"
                             required
-                            placeholder="e.g. Pint, Single Shot"
+                            placeholder="e.g. 0.5L, Single Shot"
                             value={variant.variant_name}
                             onChange={(e) => updateVariant(index, 'variant_name', e.target.value)}
                             className="w-full p-2.5 bg-surface border border-border-light rounded-xl outline-none focus:border-brand-orange text-xs font-bold text-text-main"
                           />
                         </div>
-                        <div className="col-span-4">
+                        <div className="col-span-3">
                           <input
                             type="text"
-                            placeholder="ኣብነት፡ ፓይንት፣ ሾት"
+                            placeholder="ኣብነት፡ 0.5 ሊትሮ፡ ሾት"
                             value={variant.variant_name_ti || ''}
                             onChange={(e) => updateVariant(index, 'variant_name_ti', e.target.value)}
                             className="w-full p-2.5 bg-surface border border-border-light rounded-xl outline-none focus:border-brand-orange text-xs font-bold text-text-main"
@@ -480,6 +481,18 @@ export default function ProductFormModal({
                             value={variant.variant_price}
                             onChange={(e) => updateVariant(index, 'variant_price', e.target.value)}
                             className="w-full p-2.5 bg-surface border border-border-light rounded-xl outline-none focus:border-brand-orange text-xs font-bold text-brand-orange"
+                          />
+                        </div>
+                        <div className="col-span-2">
+                          <input
+                            type="number"
+                            step="0.0001"
+                            required
+                            placeholder="1.0"
+                            value={variant.shots_per_variant}
+                            onChange={(e) => updateVariant(index, 'shots_per_variant', e.target.value)}
+                            className="w-full p-2.5 bg-surface border border-border-light rounded-xl outline-none focus:border-brand-orange text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400"
+                            title="Multiplier for inventory reduction: e.g. 0.5 reduces 0.5 units/liters per order"
                           />
                         </div>
                         <div className="col-span-1 flex justify-center">
@@ -513,7 +526,7 @@ export default function ProductFormModal({
                       Recipe / Raw Inventory Deduction (BOM)
                     </h3>
                     <p className="text-[11px] text-text-muted">
-                      Select which raw stock items (Meat, Buns, Bottles) deduct when this item or portion is ordered.
+                      Select raw stock items (Meat, Buns, Bottles, Draft Kegs) that deduct when this item is ordered.
                     </p>
                   </div>
 
@@ -531,7 +544,7 @@ export default function ProductFormModal({
                     <div className="grid grid-cols-12 gap-2 text-[10px] font-bold text-text-muted uppercase tracking-wider px-1">
                       <span className="col-span-5">Raw Storeroom Item *</span>
                       <span className="col-span-3">Specific Portion</span>
-                      <span className="col-span-3">Deduct Rate</span>
+                      <span className="col-span-3">Base Deduct Rate</span>
                       <span className="col-span-1 text-center">Del</span>
                     </div>
 
@@ -561,10 +574,10 @@ export default function ProductFormModal({
                               onChange={(e) => updateRecipeMapping(index, 'variant', e.target.value)}
                               className="w-full p-2 bg-bg-main border border-border-light rounded-lg text-xs text-text-main outline-none focus:border-brand-orange cursor-pointer"
                             >
-                              <option value="">All / Entire Product</option>
+                              <option value="">All / Uses Portion Ratio</option>
                               {variants.map((v, vIdx) => (
                                 <option key={v.id || vIdx} value={v.id || ''}>
-                                  {v.variant_name}
+                                  {v.variant_name} (x{v.shots_per_variant || 1})
                                 </option>
                               ))}
                             </select>
@@ -575,7 +588,7 @@ export default function ProductFormModal({
                               type="number"
                               step="0.0001"
                               required
-                              placeholder="e.g. 0.18"
+                              placeholder="e.g. 1.0"
                               value={mapping.consumption_rate}
                               onChange={(e) => updateRecipeMapping(index, 'consumption_rate', e.target.value)}
                               className="w-full p-2 bg-bg-main border border-border-light rounded-lg text-xs font-mono font-bold text-brand-orange outline-none focus:border-brand-orange text-right"

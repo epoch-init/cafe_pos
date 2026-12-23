@@ -13,12 +13,13 @@ import useAuthStore from '../../store/authStore';
 import useVenueStore from '../../store/venueStore';
 import { printReport, generateUniqueFileName } from '../../lib/printUtils';
 import { generateZReportA4Html } from '../../lib/receiptTemplate';
+import ThermalZReportModal from '../../components/ThermalZReportModal';
 
 export default function Reports() {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState('dashboard');
   const [loading, setLoading] = useState(false);
-  const [thermalPrinting, setThermalPrinting] = useState(false);
+  const [isThermalPreviewOpen, setIsThermalPreviewOpen] = useState(false);
   const { user } = useAuthStore();
   const venueName = useVenueStore((state) => state.venueName) || 'Zemen POS';
 
@@ -109,23 +110,6 @@ export default function Reports() {
     }
   };
 
-  // Direct 80mm thermal receipt printer (Clean text only, no styling/colors)
-  const handlePrintZReportThermal = async () => {
-    if (!zReportData) return;
-    setThermalPrinting(true);
-    try {
-      const res = await api.post('printers/print-zreport/', {
-        zReportData
-      });
-      toast.success(res.data.message || 'Z-Report printed to thermal printer!');
-    } catch (err) {
-      toast.error(err.response?.data?.error || 'Failed to print thermal Z-Report.');
-    } finally {
-      setThermalPrinting(false);
-    }
-  };
-
-  // Full-page executive A4 document
   const handlePrintZReportA4 = () => {
     if (!zReportData) return;
     const a4Html = generateZReportA4Html({
@@ -375,15 +359,14 @@ export default function Reports() {
                     </div>
                   </div>
 
-                  {/* Dual Print Action: Direct 80mm Thermal Slip vs A4 Executive Document */}
+                  {/* Dual Print Action: Preview & Direct 80mm Thermal Slip vs A4 Executive Document */}
                   <div className="flex items-center gap-2">
                     <button
-                      onClick={handlePrintZReportThermal}
-                      disabled={thermalPrinting}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-md shadow-emerald-600/20 flex items-center gap-2 active:scale-95 transition-all disabled:opacity-50"
-                      title="Print unstyled compact text slip to 80mm thermal receipt printer"
+                      onClick={() => setIsThermalPreviewOpen(true)}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-md shadow-emerald-600/20 flex items-center gap-2 active:scale-95 transition-all"
+                      title="Inspect 80mm unstyled text slip preview and print directly to thermal printer"
                     >
-                      <Printer size={16} /> {thermalPrinting ? 'Printing Slip...' : 'Print Thermal Z-Slip'}
+                      <Printer size={16} /> Thermal Slip Preview & Print
                     </button>
 
                     <button
@@ -531,6 +514,14 @@ export default function Reports() {
           </div>
         </div>
       )}
+
+      {/* 80mm Monospace Thermal Z-Report Preview Modal */}
+      <ThermalZReportModal
+        isOpen={isThermalPreviewOpen}
+        onClose={() => setIsThermalPreviewOpen(false)}
+        zReportData={zReportData}
+        printedBy={user?.username || 'Admin'}
+      />
 
     </div>
   );
