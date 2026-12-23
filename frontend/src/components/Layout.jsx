@@ -45,7 +45,7 @@ export default function Layout() {
   };
 
   const NavItem = ({ to, icon: Icon, active, onClick, className = "", title = "" }) => {
-    const isActive = active || (to && location.pathname === to);
+    const isActive = active || (to && (location.pathname === to || (to === '/' && location.pathname === '/tables')));
     return (
       <button
         onClick={onClick ? onClick : () => to && navigate(to)}
@@ -65,7 +65,6 @@ export default function Layout() {
   const venueInitials = (venueName || 'ZP').substring(0, 2).toUpperCase();
 
   const isCashier = user?.role === 'cashier';
-  // Superadmins, Admins, Managers, and Cashiers have access to management tools
   const canAccessAdmin = ['superadmin', 'admin', 'manager', 'cashier'].includes(user?.role) || user?.is_superuser === true;
 
   const roleConfigs = {
@@ -88,19 +87,17 @@ export default function Layout() {
           {venueInitials}
         </div>
 
-        {/* Primary and Utility Navigation */}
+        {/* Primary Navigation: Floor & Tables is the first action */}
         <div className="flex-1 flex flex-row md:flex-col items-center gap-1 sm:gap-2 md:gap-4 overflow-x-auto md:overflow-visible hide-scrollbar py-1 md:py-0 w-full md:w-auto px-1 md:px-0">
           {isCashier ? (
-            /* Cashier sees Cashier Console + Admin access for Products and Staff */
             <>
               <NavItem to="/cashier" icon={Banknote} title={t('cashier_console')} />
               <NavItem to="/admin" icon={LayoutDashboard} title={t('admin_center')} />
             </>
           ) : (
-            /* Waitstaff, Managers, Admins, and Superadmins */
             <>
-              <NavItem to="/" icon={MonitorSmartphone} title={t('pos_terminal')} />
-              <NavItem to="/tables" icon={Coffee} title={t('dining_floor')} />
+              <NavItem to="/" icon={Coffee} title={t('dining_floor')} />
+              <NavItem to="/pos" icon={MonitorSmartphone} title={t('pos_terminal')} />
               <NavItem to="/my-sales" icon={Receipt} title={t('my_sales')} />
               {canAccessAdmin && (
                 <NavItem to="/admin" icon={LayoutDashboard} title={t('admin_center')} />

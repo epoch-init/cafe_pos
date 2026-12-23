@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -18,13 +18,12 @@ export default function Tables() {
   const venueName = useVenueStore((state) => state.venueName) || 'Zemen POS';
   const autoSettleOrders = useVenueStore((state) => state.autoSettleOrders);
 
-  const [tables, setTables] = useState([]);
+  const [rawTables, setRawTables] = useState([]);
   const [staffUsers, setStaffUsers] = useState([]);
   const [selectedTable, setSelectedTable] = useState(null);
 
   const [walkinQueue, setWalkinQueue] = useState([]);
   const [selectedWalkinToSettle, setSelectedWalkinToSettle] = useState(null);
-
   const [settledReceiptData, setSettledReceiptData] = useState(null);
 
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
@@ -50,11 +49,18 @@ export default function Tables() {
   const fetchTables = async () => {
     try {
       const res = await api.get('tables/');
-      setTables(res.data);
+      setRawTables(res.data);
     } catch (error) {
       toast.error('Failed to load tables');
     }
   };
+
+  // Natural numeric ascending sort: 1, 2, ... 9, 10, 11 (preventing 1 and 10 side-by-side)
+  const tables = useMemo(() => {
+    return [...rawTables].sort((a, b) => {
+      return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+    });
+  }, [rawTables]);
 
   const fetchStaff = async () => {
     try {
@@ -74,7 +80,7 @@ export default function Tables() {
 
   const handleTableClick = (table) => {
     if (table.status === 'free') {
-      navigate(`/?table_id=${table.id}`);
+      navigate(`/pos?table_id=${table.id}`);
       return;
     }
 
@@ -282,7 +288,7 @@ export default function Tables() {
 
       <div className="p-6 md:p-8 space-y-6 flex-1">
 
-        {/* 1. ACTIVE WALK-IN QUEUE SECTION (Active in tab mode) */}
+        {/* Active Walk-in Queue */}
         {!autoSettleOrders && walkinQueue.length > 0 && (
           <div className="bg-surface rounded-3xl p-5 border border-amber-500/30 shadow-sm">
             <div className="flex items-center justify-between mb-3 pb-2 border-b border-border-light">
@@ -350,11 +356,11 @@ export default function Tables() {
           </div>
         )}
 
-        {/* 2. TABLE GRID */}
+        {/* Naturally Ordered Tables Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 md:gap-6">
 
           <div
-            onClick={() => navigate('/')}
+            onClick={() => navigate('/pos')}
             className="aspect-square bg-gradient-to-br from-stone-800 to-stone-950 rounded-2xl p-4 cursor-pointer hover:-translate-y-1 hover:shadow-xl transition-all active:scale-95 flex flex-col items-center justify-center text-white border-2 border-transparent hover:border-brand-orange/60 shadow-sm group"
           >
             <MonitorSmartphone size={38} className="mb-2 opacity-80 group-hover:opacity-100 group-hover:scale-110 transition-all text-amber-400" />
@@ -440,7 +446,6 @@ export default function Tables() {
                 </p>
               </div>
 
-              {/* Status Header Box */}
               <div className="bg-bg-main p-4 rounded-2xl border border-border-light mb-5 flex justify-between items-center">
                 <span className="font-semibold text-text-muted text-xs uppercase tracking-wider">
                   {autoSettleOrders ? t('seating_total_paid') : t('tab_balance')}
@@ -451,15 +456,13 @@ export default function Tables() {
               </div>
 
               <div className="flex flex-col gap-2.5">
-                {/* 1. Order Another Round */}
                 <button
-                  onClick={() => navigate(`/?table_id=${selectedTable.id}`)}
+                  onClick={() => navigate(`/pos?table_id=${selectedTable.id}`)}
                   className="w-full py-3.5 bg-brand-orange text-white font-bold rounded-xl flex items-center justify-center gap-2 hover:bg-brand-orange-hover shadow-md shadow-brand-orange/20 active:scale-95 transition-all text-sm"
                 >
                   <Plus size={18} /> {t('add_round')}
                 </button>
 
-                {/* 2. Pay-as-You-Go Mode Exit Actions */}
                 {autoSettleOrders ? (
                   <>
                     <button
@@ -483,7 +486,6 @@ export default function Tables() {
                     </button>
                   </>
                 ) : (
-                  /* Traditional Tab Mode Settlement */
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       onClick={() => setIsTransferModalOpen(true)}
@@ -503,7 +505,6 @@ export default function Tables() {
                   </div>
                 )}
 
-                {/* Void & Cancel Tab Button for Managers */}
                 {isUserPrivileged && (
                   <button
                     type="button"

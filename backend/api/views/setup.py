@@ -1,3 +1,4 @@
+import socket
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -9,10 +10,22 @@ from api.permissions import IsSuperAdminUser
 
 User = get_user_model()
 
+def get_server_lan_ip():
+    """Resolves the actual local network IP (e.g. 192.168.x.x) so phones can connect."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(('10.255.255.255', 1))
+        ip = s.getsockname()[0]
+    except Exception:
+        ip = '127.0.0.1'
+    finally:
+        s.close()
+    return ip
+
 class SetupStatusView(APIView):
     """
-    Public endpoint to check if the initial system onboarding has occurred.
-    Reads directly from the backend database Setting record.
+    Public endpoint to check if initial system onboarding has occurred.
+    Resolves the server's local LAN URL for the mobile connection QR code.
     """
     authentication_classes = []
     permission_classes = []
@@ -26,11 +39,23 @@ class SetupStatusView(APIView):
         if setting.login_background:
             bg_url = request.build_absolute_uri(setting.login_background.url) if request else setting.login_background.url
 
+        # Build accurate LAN URL so scanning the QR code on a mobile device opens the server
+        host = request.get_host()
+        scheme = request.scheme
+        host_name = host.split(':')[0]
+        if host_name in ('localhost', '127.0.0.1', '0.0.0.0'):
+            lan_ip = get_server_lan_ip()
+            port = request.get_port()
+            server_url = f"{scheme}://{lan_ip}:{port}" if port and port not in ('80', '443') else f"{scheme}://{lan_ip}"
+        else:
+            server_url = f"{scheme}://{host}"
+
         return Response({
             'is_setup_completed': is_ready,
             'venue_name': setting.venue_name,
             'footer_text': setting.footer_text,
             'login_background': bg_url,
+            'server_url': server_url,
             'printer_target': setting.printer_target,
             'auto_print_receipt': setting.auto_print_receipt,
             'auto_settle_orders': setting.auto_settle_orders,
@@ -137,7 +162,7 @@ class SetupInitializeView(APIView):
         })
 
 class VenueSettingView(APIView):
-    """Allows Super-Admin to inspect and update venue settings stored in the database."""
+    """Allows Super-Admin and Admin to inspect and update venue settings stored in the database."""
     permission_classes = [IsSuperAdminUser]
 
     def get(self, request):

@@ -3,6 +3,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.db import transaction
 from django.db.models import Sum, Q
+from django.db.models.functions import Length
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from decimal import Decimal
@@ -18,8 +19,14 @@ from api.services.printer_service import (
 User = get_user_model()
 
 class TableViewSet(viewsets.ModelViewSet):
-    queryset = Table.objects.all().order_by('name')
     serializer_class = TableSerializer
+
+    def get_queryset(self):
+        """
+        Orders tables in natural numeric ascending sequence:
+        1, 2, 3 ... 9, 10, 11 (preventing '10' from appearing next to '1').
+        """
+        return Table.objects.all().annotate(name_len=Length('name')).order_by('name_len', 'name')
 
     def get_permissions(self):
         if self.action in ['create', 'destroy']:

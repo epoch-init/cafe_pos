@@ -28,7 +28,7 @@ export default function POS() {
   const autoSettleOrders = useVenueStore((state) => state.autoSettleOrders);
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
-  const [tables, setTables] = useState([]);
+  const [rawTables, setRawTables] = useState([]);
   const [activeCategory, setActiveCategory] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedProductForVariant, setSelectedProductForVariant] = useState(null);
@@ -49,6 +49,13 @@ export default function POS() {
     fetchInitialData();
     fetchWalkinQueueCount();
   }, []);
+
+  // Natural numeric ascending sort on tables list
+  const tables = useMemo(() => {
+    return [...rawTables].sort((a, b) => {
+      return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+    });
+  }, [rawTables]);
 
   useEffect(() => {
     if (initialTableId > 0 && tables.length > 0) {
@@ -75,7 +82,7 @@ export default function POS() {
       ]);
       setCategories(catRes.data);
       setProducts(prodRes.data);
-      setTables(tableRes.data);
+      setRawTables(tableRes.data);
     } catch (error) {
       toast.error('Failed to load menu or table data.');
     }
@@ -96,7 +103,6 @@ export default function POS() {
     return (isTigrinya && cat.name_ti) ? cat.name_ti : cat.name;
   };
 
-  // Sorts products strictly by indexed order_count descending when in 'Most Ordered' (activeCategory === 0)
   const filteredProducts = useMemo(() => {
     let list = products.filter(p => {
       const matchesCat = activeCategory === 0 || p.category === activeCategory;
@@ -157,7 +163,6 @@ export default function POS() {
     try {
       const res = await api.post('pos/checkout/', payload);
 
-      // Increment local order_count for purchased items to update "Most Ordered" without re-fetching
       const purchasedProductIds = new Set(items.map(i => i.product_id));
       setProducts(prev => prev.map(p => {
         if (purchasedProductIds.has(p.id)) {
@@ -181,8 +186,9 @@ export default function POS() {
       setIsKitchenOrderModalOpen(false);
       setIsMobileCartOpen(false);
 
+      // Return waitstaff directly to Dining Floor & Tables
       if (!isWalkin) {
-        navigate('/tables');
+        navigate('/');
       }
     } catch (error) {
       toast.error(error.response?.data?.error || 'Failed to dispatch order');
@@ -217,7 +223,7 @@ export default function POS() {
           <div className="flex items-center gap-3">
             {!autoSettleOrders && walkinQueueCount > 0 && (
               <button
-                onClick={() => navigate('/tables')}
+                onClick={() => navigate('/')}
                 className="flex items-center gap-1.5 px-3 py-2 bg-amber-500/10 border border-amber-500/30 text-brand-orange rounded-xl text-xs font-bold font-mono animate-pulse hover:bg-amber-500/20 transition-colors"
                 title="View active open walk-in orders in queue"
               >

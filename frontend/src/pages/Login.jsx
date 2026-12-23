@@ -14,15 +14,19 @@ import {
   Moon,
   KeyRound,
   X,
-  LogIn
+  LogIn,
+  QrCode,
+  Smartphone,
+  Copy,
+  Check
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
 import useAuthStore from '../store/authStore';
 import useThemeStore from '../store/themeStore';
 import useVenueStore from '../store/venueStore';
+import { generateQrSvg } from '../lib/qrGenerator';
 
-// Isolated Clock component: updates its own state every second without re-rendering the 50+ staff cards
 const ClockHUD = memo(function ClockHUD({ isDark }) {
   const [time, setTime] = useState(() => new Date());
 
@@ -55,6 +59,11 @@ export default function Login() {
   const [superPassword, setSuperPassword] = useState('');
   const [superLoading, setSuperLoading] = useState(false);
 
+  // Server QR Code Modal State
+  const [isQrModalOpen, setIsQrModalOpen] = useState(false);
+  const [serverUrl, setServerUrl] = useState('');
+  const [copiedUrl, setCopiedUrl] = useState(false);
+
   const login = useAuthStore((state) => state.login);
   const { theme, toggleTheme, initTheme } = useThemeStore();
   const venueName = useVenueStore((state) => state.venueName);
@@ -69,11 +78,23 @@ export default function Login() {
     api.get('auth/public-users/')
       .then(res => setUsers(res.data))
       .catch(() => { });
+
+    api.get('setup/status/')
+      .then(res => {
+        if (res.data?.server_url) {
+          setServerUrl(res.data.server_url);
+        } else if (typeof window !== 'undefined') {
+          setServerUrl(window.location.origin);
+        }
+      })
+      .catch(() => {
+        if (typeof window !== 'undefined') setServerUrl(window.location.origin);
+      });
   }, []);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (isSuperAdminModalOpen) return;
+      if (isSuperAdminModalOpen || isQrModalOpen) return;
 
       if (!selectedUser) {
         if (e.key === '/') {
@@ -99,7 +120,7 @@ export default function Login() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedUser, isSuperAdminModalOpen]);
+  }, [selectedUser, isSuperAdminModalOpen, isQrModalOpen]);
 
   useEffect(() => {
     if (pin.length === 4 && selectedUser) {
@@ -130,6 +151,7 @@ export default function Login() {
       if (selectedUser.role === 'cashier') {
         navigate('/cashier');
       } else {
+        // Landing screen is now Dining Floor & Tables
         navigate('/');
       }
     } catch (err) {
@@ -155,6 +177,14 @@ export default function Login() {
     } finally {
       setSuperLoading(false);
     }
+  };
+
+  const handleCopyUrl = () => {
+    if (!serverUrl) return;
+    navigator.clipboard.writeText(serverUrl);
+    setCopiedUrl(true);
+    toast.success('Server URL copied to clipboard!');
+    setTimeout(() => setCopiedUrl(false), 2000);
   };
 
   const getInitials = (name) => (name || 'U').substring(0, 2).toUpperCase();
@@ -205,6 +235,8 @@ export default function Login() {
   const isDark = theme === 'dark';
   const activeBg = loginBackground || '/background.jpg';
 
+  const qrSvg = serverUrl ? generateQrSvg(serverUrl, 200) : '';
+
   return (
     <div className={`relative h-[100dvh] w-screen overflow-hidden flex flex-col items-center justify-between p-3 sm:p-6 md:p-8 select-none transition-colors duration-300 ${isDark ? 'bg-[#090807] text-stone-100' : 'bg-slate-100 text-stone-800'}`}>
 
@@ -236,6 +268,21 @@ export default function Login() {
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
+          {/* Scan QR to Connect Mobile Device */}
+          <button
+            type="button"
+            onClick={() => setIsQrModalOpen(true)}
+            className={`px-3 py-1.5 rounded-xl font-mono text-xs font-bold transition-all flex items-center gap-1.5 border shadow-sm ${isDark
+              ? 'bg-stone-900/90 border-white/10 text-stone-300 hover:text-white hover:border-brand-orange'
+              : 'bg-white/90 border-slate-200 text-stone-700 hover:text-black hover:border-brand-orange'
+              }`}
+            title="Scan QR Code to open POS directly on mobile phone"
+          >
+            <Smartphone size={14} className="text-brand-orange" />
+            <span className="hidden sm:inline">Connect Phone</span>
+            <QrCode size={14} className="opacity-80" />
+          </button>
+
           <button
             type="button"
             onClick={toggleTheme}
@@ -245,7 +292,6 @@ export default function Login() {
             {isDark ? <Sun size={16} /> : <Moon size={16} />}
           </button>
 
-          {/* Isolated Clock: Zero root re-renders */}
           <ClockHUD isDark={isDark} />
         </div>
       </header>
@@ -442,6 +488,7 @@ export default function Login() {
 
       </main>
 
+      {/* 1. Master Super-Admin Credentials Modal */}
       {isSuperAdminModalOpen && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-md z-[999] flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-surface p-6 sm:p-8 rounded-[2rem] w-full max-w-sm shadow-2xl border border-border-light scale-in-vault relative">
@@ -491,6 +538,56 @@ export default function Login() {
                 <LogIn size={16} /> {superLoading ? 'Verifying...' : 'Authenticate'}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* 2. Server Connect Mobile QR Code Modal */}
+      {isQrModalOpen && (
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-md z-[999] flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-surface p-6 sm:p-8 rounded-[2.5rem] w-full max-w-sm shadow-2xl border border-brand-orange/30 scale-in-vault relative text-center">
+            <button
+              onClick={() => setIsQrModalOpen(false)}
+              className="absolute top-4 right-4 p-2 text-text-muted hover:text-text-main bg-bg-main rounded-full"
+            >
+              <X size={18} />
+            </button>
+
+            <div className="w-14 h-14 bg-brand-orange-light text-brand-orange rounded-2xl flex items-center justify-center mx-auto mb-3 border border-brand-orange/30">
+              <Smartphone size={28} />
+            </div>
+
+            <h2 className="text-xl font-bold text-text-main mb-1">Connect Mobile Terminal</h2>
+            <p className="text-xs text-text-muted mb-4">
+              Scan this QR code with any phone or tablet connected to the venue Wi-Fi to open the POS directly.
+            </p>
+
+            <div className="bg-white p-4 rounded-2xl shadow-inner border border-stone-300 w-max mx-auto mb-4 flex flex-col items-center">
+              <div dangerouslySetInnerHTML={{ __html: qrSvg }} />
+              <div className="text-[10px] text-stone-500 font-mono mt-1 font-bold">
+                SCAN WITH PHONE CAMERA
+              </div>
+            </div>
+
+            <div className="bg-bg-main p-3 rounded-2xl border border-border-light font-mono text-xs text-brand-orange font-bold truncate mb-4 flex items-center justify-between">
+              <span className="truncate">{serverUrl}</span>
+              <button
+                type="button"
+                onClick={handleCopyUrl}
+                className="p-1.5 text-text-muted hover:text-text-main rounded-lg ml-2 shrink-0"
+                title="Copy Server Link"
+              >
+                {copiedUrl ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsQrModalOpen(false)}
+              className="w-full py-3 bg-bg-main border border-border-light rounded-xl font-bold text-xs text-text-main hover:bg-gray-100 dark:hover:bg-stone-800 transition-colors"
+            >
+              Close
+            </button>
           </div>
         </div>
       )}

@@ -5,12 +5,12 @@ import useAuthStore from './store/authStore';
 import useVenueStore from './store/venueStore';
 import Layout from './components/Layout';
 
-// Core screens needed immediately on startup
-import Login from './pages/Login';
+// Core screens: Tables is now the primary landing screen
+import Tables from './pages/Tables';
 import POS from './pages/POS';
+import Login from './pages/Login';
 
 // Code-split heavy routes to load on-demand
-const Tables = lazy(() => import('./pages/Tables'));
 const MySales = lazy(() => import('./pages/MySales'));
 const CashierSummary = lazy(() => import('./pages/CashierSummary'));
 const Settings = lazy(() => import('./pages/Settings'));
@@ -93,8 +93,10 @@ export default function App() {
               </ProtectedRoute>
             }
           >
-            <Route index element={<POS />} />
+            {/* Primary default view is now the Dining Floor & Tables */}
+            <Route index element={<Tables />} />
             <Route path="tables" element={<Tables />} />
+            <Route path="pos" element={<POS />} />
             <Route path="my-sales" element={<MySales />} />
             <Route
               path="cashier"
