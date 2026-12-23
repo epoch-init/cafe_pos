@@ -40,14 +40,22 @@ def hr_setup():
 class TestHRPayrollSuite:
 
     def test_hr_permissions(self, client, hr_setup):
-        """Non-admin users cannot access HR or Salary endpoints."""
+        """Waitstaff cannot access HR or Salary endpoints, while Cashiers and Admins can."""
+        # 1. Waitstaff is denied access (403 Forbidden)
+        client.force_authenticate(user=hr_setup['waitstaff'])
+        res_users_waiter = client.get('/api/hr-users/')
+        assert res_users_waiter.status_code == 403
+
+        res_salaries_waiter = client.get('/api/salaries/')
+        assert res_salaries_waiter.status_code == 403
+
+        # 2. Cashier is authorized to access HR endpoints (200 OK)
         client.force_authenticate(user=hr_setup['cashier'])
+        res_users_cashier = client.get('/api/hr-users/')
+        assert res_users_cashier.status_code == 200
 
-        res_users = client.get('/api/hr-users/')
-        assert res_users.status_code == 403
-
-        res_salaries = client.get('/api/salaries/')
-        assert res_salaries.status_code == 403
+        res_salaries_cashier = client.get('/api/salaries/')
+        assert res_salaries_cashier.status_code == 200
 
     def test_onboard_staff_creates_user(self, client, hr_setup):
         """Admin can onboard a new staff user via HR."""
@@ -65,6 +73,19 @@ class TestHRPayrollSuite:
         user = User.objects.get(id=user_id)
         assert user.role == 'waitstaff'
         assert user.has_usable_password() is False
+
+    def test_cashier_can_onboard_staff_user(self, client, hr_setup):
+        """Cashier can also onboard staff via HR."""
+        client.force_authenticate(user=hr_setup['cashier'])
+
+        payload = {
+            'username': 'waitstaff_mike',
+            'role': 'waitstaff',
+            'is_active_user': True
+        }
+        res = client.post('/api/hr-users/', payload, format='json')
+        assert res.status_code == 201
+        assert User.objects.filter(username='waitstaff_mike').exists()
 
     def test_salary_adjust_bonus_and_debt(self, client, hr_setup):
         """Adjusting bonus and debt accurately modifies balances and creates logs."""
