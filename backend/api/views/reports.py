@@ -7,6 +7,7 @@ from datetime import timedelta
 from django.utils import timezone
 from api.models import Sale, SaleItem, AccountingDay, Expense, User
 from api.permissions import IsAdminUserRole
+from api.utils import get_canonical_english_name
 
 class ReportDashboardView(APIView):
     permission_classes = [IsAdminUserRole]
@@ -55,7 +56,7 @@ class ReportDashboardView(APIView):
         )
         prod_map = {}
         for item in top_products_qs:
-            eng_name = f"{item.product.name} ({item.variant.variant_name})" if (item.product and item.variant) else (item.product.name if item.product else item.product_name)
+            eng_name = get_canonical_english_name(item)
             if eng_name not in prod_map:
                 prod_map[eng_name] = {'name': eng_name, 'qty': 0.0, 'revenue': 0.0}
             prod_map[eng_name]['qty'] += float(item.qty)
@@ -137,18 +138,14 @@ class ZReportView(APIView):
         completed_sales = sales.filter(is_void=False)
 
         # Group items strictly alphabetically by canonical English product name
-        # This prevents duplicate product entries caused by ordering under different localization choices
+        # Normalizes any historical Tigrinya-saved items to their English equivalent
         items_qs = (
             SaleItem.objects.filter(sale__in=completed_sales)
             .select_related('product', 'variant')
         )
         items_map = {}
         for item in items_qs:
-            if item.product:
-                eng_name = f"{item.product.name} ({item.variant.variant_name})" if item.variant else item.product.name
-            else:
-                eng_name = item.product_name
-
+            eng_name = get_canonical_english_name(item)
             u_price = float(item.unit_price)
             key = (eng_name, u_price)
             if key not in items_map:

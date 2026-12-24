@@ -16,6 +16,7 @@ from api.services.printer_service import (
     build_customer_receipt_bytes,
     dispatch_print_in_background
 )
+from api.utils import get_canonical_english_name
 
 class SaleViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Sale.objects.all().order_by('-created_at')
@@ -255,7 +256,7 @@ class WalkinQueueView(views.APIView):
                 "total": float(s.total),
                 "items": [
                     {
-                        "name": f"{item.product.name} ({item.variant.variant_name})" if (item.product and item.variant) else (item.product.name if item.product else item.product_name),
+                        "name": get_canonical_english_name(item),
                         "qty": float(item.qty),
                         "unit_price": float(item.unit_price),
                         "subtotal": float(item.subtotal)
@@ -291,7 +292,7 @@ class SettleWalkinView(views.APIView):
 
         items_list = []
         for item in sale.items.select_related('product', 'variant'):
-            canonical_name = f"{item.product.name} ({item.variant.variant_name})" if (item.product and item.variant) else (item.product.name if item.product else item.product_name)
+            canonical_name = get_canonical_english_name(item)
             items_list.append({
                 "name": canonical_name,
                 "receipt_name": canonical_name,
@@ -485,10 +486,7 @@ class MyShiftSalesView(views.APIView):
         )
         items_map = {}
         for item in items_qs:
-            if item.product:
-                eng_name = f"{item.product.name} ({item.variant.variant_name})" if item.variant else item.product.name
-            else:
-                eng_name = item.product_name
+            eng_name = get_canonical_english_name(item)
             u_price = float(item.unit_price)
             key = (eng_name, u_price)
             if key not in items_map:
@@ -516,7 +514,7 @@ class MyShiftSalesView(views.APIView):
                 "void_reason": sale.void_reason,
                 "items": [
                     {
-                        "name": f"{item.product.name} ({item.variant.variant_name})" if (item.product and item.variant) else (item.product.name if item.product else item.product_name),
+                        "name": get_canonical_english_name(item),
                         "qty": float(item.qty),
                         "unit_price": float(item.unit_price),
                         "subtotal": float(item.subtotal),
@@ -636,7 +634,7 @@ class CashierShiftSummaryView(views.APIView):
                     "void_reason": s.void_reason,
                     "items": [
                         {
-                            "name": f"{item.product.name} ({item.variant.variant_name})" if (item.product and item.variant) else (item.product.name if item.product else item.product_name),
+                            "name": get_canonical_english_name(item),
                             "qty": float(item.qty),
                             "unit_price": float(item.unit_price),
                             "subtotal": float(item.subtotal),

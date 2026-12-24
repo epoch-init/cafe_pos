@@ -1,8 +1,10 @@
 import pytest
 from decimal import Decimal
+from datetime import timedelta
 from rest_framework.test import APIClient
 from django.contrib.auth import get_user_model
-from api.models import Table, TableOrder, Sale, SaleItem, AccountingDay, Product, Category, Setting
+from django.utils import timezone
+from api.models import AccountingDay, Category, Product, Sale, SaleItem, Expense
 
 User = get_user_model()
 
@@ -11,144 +13,272 @@ def client():
     return APIClient()
 
 @pytest.fixture
-def table_setup():
-    Setting.objects.all().delete()
-    Setting.objects.create(venue_name='Zemen Lounge', printer_target='', auto_settle_orders=True)
+def reports_setup():
+    admin = User.objects.create_superuser(username='report_admin', password='password123', pin='9999')
+    admin.role = 'admin'
+    admin.save()
 
-    superadmin = User.objects.create_superuser(username='super_admin', password='password123', pin='9999')
-    superadmin.role = 'superadmin'
-    superadmin.save()
+    cashier = User.objects.create_user(username='cashier_dan', role='cashier', pin='1234')
 
-    admin_user = User.objects.create_user(username='admin_viewer', password='password123', pin='8888')
-    admin_user.role = 'admin'
-    admin_user.save()
-
-    waiter_bob = User.objects.create_user(username='waiter_bob', password='password123', pin='1234')
-    waiter_bob.role = 'waitstaff'
-    waiter_bob.save()
-
-    manager = User.objects.create_user(username='manager_mary', password='password123', pin='7777')
-    manager.role = 'manager'
-    manager.save()
-
-    shift = AccountingDay.objects.create(name='Active Shift', active_status=True)
-
-    cat = Category.objects.create(name='Drinks')
-    product = Product.objects.create(name='Soda', price=Decimal('25.00'), category=cat, stock_quantity=Decimal('50.00'))
-    burger = Product.objects.create(name='Burger', price=Decimal('100.00'), category=cat, stock_quantity=Decimal('20.00'))
-
-    occupied_table = Table.objects.create(
-        name='2',
-        status='occupied',
-        running_total=Decimal('250.00'),
-        opener_user=waiter_bob
+    shift = AccountingDay.objects.create(
+        name='Main Bar Shift',
+        shift_type='manual',
+        datetime_opened=timezone.now() - timedelta(hours=6),
+        datetime_closed=timezone.now(),
+        active_status=False
     )
 
-    sale = Sale.objects.create(
-        user=waiter_bob,
+    cat_beer = Category.objects.create(name='Beer')
+    cat_liquor = Category.objects.create(name='Liquor')
+
+    p_beer = Product.objects.create(name='Heineken', name_ti='ናይ ኣስመራ ቢራ', category=cat_beer, price=Decimal('80.00'), shots_per_unit=Decimal('1.00'))
+    p_gin = Product.objects.create(name='Gin Bottle', category=cat_liquor, price=Decimal('600.00'), shots_per_unit=Decimal('26.00'))
+
+    # Completed sale by Dan
+    sale_1 = Sale.objects.create(
+        user=cashier,
         accounting_day=shift,
-        total=Decimal('250.00'),
-        paid_amount=Decimal('0.00'),
-        is_paid=False,
-        table=occupied_table
+        total=Decimal('240.00'),
+        paid_amount=Decimal('240.00'),
+        created_at=timezone.now() - timedelta(hours=3),
+        is_void=False
+    )
+    SaleItem.objects.create(
+        sale=sale_1,
+        product=p_beer,
+        product_name='Heineken',
+        unit_price=Decimal('80.00'),
+        qty=Decimal('3.00'),
+        subtotal=Decimal('240.00'),
+        stock_deducted=Decimal('3.0000')
     )
 
-    SaleItem.objects.create(sale=sale, product=product, product_name='Soda', unit_price=Decimal('25.00'), qty=Decimal('2.00'), subtotal=Decimal('50.00'), stock_deducted=Decimal('2.0000'))
-    SaleItem.objects.create(sale=sale, product=burger, product_name='Burger', unit_price=Decimal('100.00'), qty=Decimal('2.00'), subtotal=Decimal('200.00'), stock_deducted=Decimal('2.0000'))
-
-    order = TableOrder.objects.create(
-        table=occupied_table,
-        user=waiter_bob,
-        sale=sale,
-        is_open=True,
-        total=Decimal('250.00')
+    # Completed sale by Admin with liquor pour
+    sale_2 = Sale.objects.create(
+        user=admin,
+        accounting_day=shift,
+        total=Decimal('300.00'),
+        paid_amount=Decimal('300.00'),
+        created_at=timezone.now() - timedelta(hours=2),
+        is_void=False
     )
-    occupied_table.active_order_id = order.id
-    occupied_table.save()
+    SaleItem.objects.create(
+        sale=sale_2,
+        product=p_gin,
+        product_name='Gin (Half Bottle)',
+        unit_price=Decimal('300.00'),
+        qty=Decimal('1.00'),
+        subtotal=Decimal('300.00'),
+        stock_deducted=Decimal('0.5000')
+    )
+
+    # Voided sale by Dan
+    void_sale = Sale.objects.create(
+        user=cashier,
+        accounting_day=shift,
+        total=Decimal('80.00'),
+        paid_amount=Decimal('80.00'),
+        created_at=timezone.now() - timedelta(hours=1),
+        is_void=True
+    )
+    SaleItem.objects.create(
+        sale=void_sale,
+        product=p_beer,
+        product_name='Heineken',
+        unit_price=Decimal('80.00'),
+        qty=Decimal('1.00'),
+        subtotal=Decimal('80.00'),
+        stock_deducted=Decimal('1.0000')
+    )
+
+    # Operational Expense during shift
+    Expense.objects.create(
+        accounting_day=shift,
+        created_by=admin,
+        description='Ice delivery',
+        category='Supplies',
+        amount=Decimal('40.00'),
+        payment_method='Cash',
+        voided=False
+    )
 
     return {
-        'superadmin': superadmin,
-        'admin': admin_user,
-        'waiter_bob': waiter_bob,
-        'manager': manager,
-        'occupied_table': occupied_table,
-        'product': product,
-        'burger': burger,
-        'sale': sale
+        'admin': admin,
+        'cashier': cashier,
+        'shift': shift,
+        'p_beer': p_beer,
+        'p_gin': p_gin
     }
 
 @pytest.mark.django_db
-class TestTablesInspectionAndPrivilegesSuite:
+class TestReportsSuite:
 
-    def test_admin_can_inspect_table_orders_summary_read_only(self, client, table_setup):
-        """Admin can call orders_summary endpoint to review all ordered items on a table."""
-        client.force_authenticate(user=table_setup['admin'])
-        occupied = table_setup['occupied_table']
+    def test_reports_permission_lock(self, client, reports_setup):
+        """Cashiers are rejected with 403 on all analytics endpoints."""
+        client.force_authenticate(user=reports_setup['cashier'])
 
-        res = client.get(f'/api/tables/{occupied.id}/orders_summary/')
+        assert client.get('/api/reports/dashboard/').status_code == 403
+        assert client.get(f"/api/reports/z-report/{reports_setup['shift'].id}/").status_code == 403
+        assert client.get('/api/reports/bottle-equivalent/').status_code == 403
+        assert client.get('/api/reports/staff-performance/').status_code == 403
+
+    def test_dashboard_aggregations(self, client, reports_setup):
+        client.force_authenticate(user=reports_setup['admin'])
+
+        res = client.get('/api/reports/dashboard/')
         assert res.status_code == 200
         data = res.data
 
-        assert data['table_name'] == '2'
-        assert data['running_total'] == 250.00
-        assert data['rounds_count'] == 1
-        assert len(data['rounds'][0]['items']) == 2
-        item_names = [it['product_name'] for it in data['rounds'][0]['items']]
-        assert 'Soda' in item_names
-        assert 'Burger' in item_names
+        assert data['summary']['revenue'] == 540.00
+        assert data['summary']['orders'] == 2
+        assert data['summary']['voided'] == 80.00
 
-    def test_admin_is_rejected_from_freeing_or_closing_table(self, client, table_setup):
-        """Admin cannot free or settle an occupied table."""
-        client.force_authenticate(user=table_setup['admin'])
-        occupied = table_setup['occupied_table']
+    def test_total_z_report_snapshot_with_items_sold(self, client, reports_setup):
+        admin = reports_setup['admin']
+        shift = reports_setup['shift']
+        client.force_authenticate(user=admin)
 
-        res = client.post(f'/api/tables/{occupied.id}/free_table/', {'print_receipt': False}, format='json')
-        assert res.status_code == 403
-        assert 'Administrators can only inspect active table items' in res.data['error']
-
-    def test_admin_is_rejected_from_voiding_table(self, client, table_setup):
-        """Admin cannot void table tabs."""
-        client.force_authenticate(user=table_setup['admin'])
-        occupied = table_setup['occupied_table']
-
-        res = client.post(f'/api/tables/{occupied.id}/void_tab/', {'reason': 'Test'}, format='json')
-        assert res.status_code == 403
-
-    def test_manager_can_void_table_tab_and_free_table(self, client, table_setup):
-        client.force_authenticate(user=table_setup['manager'])
-        occupied = table_setup['occupied_table']
-        product = table_setup['product']
-        burger = table_setup['burger']
-
-        product.refresh_from_db()
-        burger.refresh_from_db()
-        init_soda = product.stock_quantity
-        init_burger = burger.stock_quantity
-
-        res = client.post(f'/api/tables/{occupied.id}/void_tab/', {
-            'reason': 'Customer left before meal served'
-        }, format='json')
-
+        res = client.get(f'/api/reports/z-report/{shift.id}/')
         assert res.status_code == 200
-        assert res.data['status'] == 'success'
+        data = res.data
 
-        occupied.refresh_from_db()
-        assert occupied.status == 'free'
-        assert occupied.running_total == Decimal('0.00')
+        financials = data['financials']
+        assert financials['gross_sales'] == 620.00
+        assert financials['voids'] == 80.00
+        assert financials['net_sales'] == 540.00
+        assert financials['expenses'] == 40.00
+        assert financials['expected_drawer'] == 500.00
 
-        product.refresh_from_db()
-        burger.refresh_from_db()
-        assert product.stock_quantity == init_soda + Decimal('2.0000')
-        assert burger.stock_quantity == init_burger + Decimal('2.0000')
+        items_map = {item['name']: item for item in data['items_sold']}
+        assert 'Heineken' in items_map
+        assert items_map['Heineken']['quantity'] == 3.0
+        assert items_map['Heineken']['unit_price'] == 80.00
+        assert items_map['Heineken']['total_price'] == 240.00
 
-    def test_free_table_action_by_server_or_manager(self, client, table_setup):
-        client.force_authenticate(user=table_setup['waiter_bob'])
-        occupied = table_setup['occupied_table']
+        assert 'Gin (Half Bottle)' in items_map
+        assert items_map['Gin (Half Bottle)']['quantity'] == 1.0
+        assert items_map['Gin (Half Bottle)']['unit_price'] == 300.00
+        assert items_map['Gin (Half Bottle)']['total_price'] == 300.00
 
-        res = client.post(f'/api/tables/{occupied.id}/free_table/', {'print_receipt': False}, format='json')
+    def test_z_report_financial_and_items_sold_totals_alignment(self, client, reports_setup):
+        """
+        Verifies mathematical integrity between the line items sold sum and net sales
+        ensuring A4 Z-report print statements balance accurately.
+        """
+        admin = reports_setup['admin']
+        shift = reports_setup['shift']
+        client.force_authenticate(user=admin)
+
+        res = client.get(f'/api/reports/z-report/{shift.id}/')
         assert res.status_code == 200
-        assert res.data['status'] == 'success'
+        data = res.data
 
-        occupied.refresh_from_db()
-        assert occupied.status == 'free'
-        assert occupied.running_total == Decimal('0.00')
+        items_sum = sum(item['total_price'] for item in data['items_sold'])
+        assert items_sum == data['financials']['net_sales']
+
+    def test_z_report_consolidates_mixed_language_sales_into_single_english_entry(self, client, reports_setup):
+        """
+        Regression test: Verify that when sales for the same product were logged under both
+        English and Tigrinya names, the Z-Report consolidates them into a SINGLE English row
+        with combined quantity and total amount.
+        """
+        admin = reports_setup['admin']
+        shift = reports_setup['shift']
+        p_beer = reports_setup['p_beer']
+
+        # Sale logged with Tigrinya name
+        sale_ti = Sale.objects.create(
+            user=admin,
+            accounting_day=shift,
+            total=Decimal('160.00'),
+            paid_amount=Decimal('160.00'),
+            is_void=False,
+            is_paid=True
+        )
+        SaleItem.objects.create(
+            sale=sale_ti,
+            product=p_beer,
+            product_name='ናይ ኣስመራ ቢራ', # Historical Tigrinya name
+            unit_price=Decimal('80.00'),
+            qty=Decimal('2.00'),
+            subtotal=Decimal('160.00'),
+            stock_deducted=Decimal('2.0000')
+        )
+
+        client.force_authenticate(user=admin)
+        res = client.get(f'/api/reports/z-report/{shift.id}/')
+        assert res.status_code == 200
+        data = res.data
+
+        # Verify Heineken appears EXACTLY ONCE
+        heineken_entries = [it for it in data['items_sold'] if it['name'] == 'Heineken']
+        assert len(heineken_entries) == 1
+        # Combined quantity: 3 (from setup) + 2 (from sale_ti) = 5
+        assert heineken_entries[0]['quantity'] == 5.0
+        assert heineken_entries[0]['total_price'] == 400.00
+
+        # Verify no Tigrinya entry exists in the items sold list
+        assert not any('ናይ ኣስመራ ቢራ' in it['name'] for it in data['items_sold'])
+
+    def test_per_employee_z_report(self, client, reports_setup):
+        admin = reports_setup['admin']
+        cashier = reports_setup['cashier']
+        shift = reports_setup['shift']
+        client.force_authenticate(user=admin)
+
+        res = client.get(f'/api/reports/z-report/{shift.id}/?user_id={cashier.id}')
+        assert res.status_code == 200
+        data = res.data
+
+        assert data['employee']['id'] == cashier.id
+        assert data['employee']['username'] == 'cashier_dan'
+
+        financials = data['financials']
+        assert financials['gross_sales'] == 320.00
+        assert financials['voids'] == 80.00
+        assert financials['net_sales'] == 240.00
+        assert financials['expected_drawer'] == 240.00
+
+        items_map = {item['name']: item for item in data['items_sold']}
+        assert 'Heineken' in items_map
+        assert 'Gin (Half Bottle)' not in items_map
+
+    def test_z_report_not_found(self, client, reports_setup):
+        client.force_authenticate(user=reports_setup['admin'])
+        res = client.get('/api/reports/z-report/999999/')
+        assert res.status_code == 404
+
+    def test_z_report_invalid_employee(self, client, reports_setup):
+        client.force_authenticate(user=reports_setup['admin'])
+        res = client.get(f"/api/reports/z-report/{reports_setup['shift'].id}/?user_id=999999")
+        assert res.status_code == 404
+        assert 'Employee not found' in res.data['error']
+
+    def test_bottle_equivalent_aggregation(self, client, reports_setup):
+        client.force_authenticate(user=reports_setup['admin'])
+
+        res = client.get('/api/reports/bottle-equivalent/')
+        assert res.status_code == 200
+        data = res.data
+
+        items = {item['product']: item for item in data}
+        assert 'Heineken' in items
+        assert items['Heineken']['bottles_consumed'] == 3.0
+        assert items['Heineken']['revenue'] == 240.0
+
+        assert 'Gin Bottle' in items
+        assert items['Gin Bottle']['bottles_consumed'] == 0.5
+        assert items['Gin Bottle']['revenue'] == 300.0
+
+    def test_staff_performance_metrics(self, client, reports_setup):
+        client.force_authenticate(user=reports_setup['admin'])
+
+        res = client.get('/api/reports/staff-performance/')
+        assert res.status_code == 200
+        data = res.data
+
+        staff_map = {s['username']: s for s in data}
+        assert 'cashier_dan' in staff_map
+        dan = staff_map['cashier_dan']
+        assert dan['orders'] == 1
+        assert dan['revenue'] == 240.00

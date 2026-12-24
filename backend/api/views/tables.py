@@ -15,6 +15,7 @@ from api.services.printer_service import (
     build_customer_receipt_bytes,
     dispatch_print_in_background
 )
+from api.utils import get_canonical_english_name
 
 User = get_user_model()
 
@@ -53,7 +54,7 @@ class TableViewSet(viewsets.ModelViewSet):
             items_list = []
             if order.sale:
                 for item in order.sale.items.select_related('product', 'variant'):
-                    eng_name = f"{item.product.name} ({item.variant.variant_name})" if (item.product and item.variant) else (item.product.name if item.product else item.product_name)
+                    eng_name = get_canonical_english_name(item)
                     items_list.append({
                         "id": item.id,
                         "product_name": eng_name,
@@ -216,7 +217,7 @@ class TableViewSet(viewsets.ModelViewSet):
         # Aggregate items strictly by canonical English names so identical items are never duplicated on receipts
         items_map = {}
         for item in sale_items:
-            eng_name = f"{item.product.name} ({item.variant.variant_name})" if (item.product and item.variant) else (item.product.name if item.product else item.product_name)
+            eng_name = get_canonical_english_name(item)
             u_price = float(item.unit_price)
             key = (eng_name, u_price)
             if key not in items_map:
