@@ -122,12 +122,9 @@ export default function POS() {
     if (product.variants && product.variants.length > 0) {
       setSelectedProductForVariant(product);
     } else {
-      const displayName = getProductTitle(product);
-      addToCart({
-        ...product,
-        receipt_name: displayName
-      });
-      toast.success(`${displayName} added`, { icon: '🛒', position: 'top-center' });
+      const uiDisplayName = getProductTitle(product);
+      addToCart(product, null, uiDisplayName);
+      toast.success(`${uiDisplayName} added`, { icon: '🛒', position: 'top-center' });
     }
   };
 
@@ -150,8 +147,8 @@ export default function POS() {
       items: items.map(i => ({
         product_id: i.product_id,
         variant_id: i.variant_id,
-        name: i.name,
-        receipt_name: i.receipt_name,
+        name: i.name, // Strictly English
+        receipt_name: i.receipt_name, // Strictly English
         qty: i.qty,
         price: i.price
       })),
@@ -394,7 +391,9 @@ export default function POS() {
                     {item.img ? <img src={item.img} className="w-full h-full object-cover" /> : <div className="w-full h-full bg-brand-orange-light"></div>}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="font-bold text-text-main text-sm truncate leading-tight mb-1">{item.receipt_name}</div>
+                    <div className="font-bold text-text-main text-sm truncate leading-tight mb-1">
+                      {item.display_name || item.receipt_name}
+                    </div>
                     <div className="font-bold text-brand-orange text-sm md:text-base">${item.price.toFixed(2)}</div>
                   </div>
                   <div className="flex items-center bg-bg-main border border-border-light rounded-full p-1 shadow-sm shrink-0">
@@ -444,20 +443,14 @@ export default function POS() {
           product={selectedProductForVariant}
           onClose={() => setSelectedProductForVariant(null)}
           onSelect={(product, variant) => {
-            const prodName = getProductTitle(product);
-            const varName = (isTigrinya && variant.variant_name_ti) ? variant.variant_name_ti : variant.variant_name;
-            const combinedName = `${prodName} (${varName})`;
+            const prodUiTitle = getProductTitle(product);
+            const varUiTitle = (isTigrinya && variant.variant_name_ti) ? variant.variant_name_ti : variant.variant_name;
+            const combinedUiTitle = `${prodUiTitle} (${varUiTitle})`;
 
-            addToCart({
-              ...product,
-              name: prodName,
-              receipt_name: combinedName
-            }, {
-              ...variant,
-              variant_name: varName
-            });
+            // Pass the original product & variant objects so canonical English names are preserved for receipts
+            addToCart(product, variant, combinedUiTitle);
 
-            toast.success(`${combinedName} added`, { icon: '🛒' });
+            toast.success(`${combinedUiTitle} added`, { icon: '🛒' });
             setSelectedProductForVariant(null);
           }}
         />

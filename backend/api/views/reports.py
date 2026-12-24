@@ -48,13 +48,20 @@ class ReportDashboardView(APIView):
         )
         trend_data = [{"date": e['date'].strftime('%b %d'), "revenue": float(e['revenue']), "orders": e['orders']} for e in sales_trend]
 
-        top_products = (
+        # Aggregate top products using canonical English product and variant names
+        top_products_qs = (
             SaleItem.objects.filter(sale__in=completed_sales)
-            .values('product_name')
-            .annotate(total_qty=Sum('qty'), total_revenue=Sum('subtotal'))
-            .order_by('-total_qty')[:10]
+            .select_related('product', 'variant')
         )
-        product_data = [{"name": e['product_name'], "qty": float(e['total_qty']), "revenue": float(e['total_revenue'])} for e in top_products]
+        prod_map = {}
+        for item in top_products_qs:
+            eng_name = f"{item.product.name} ({item.variant.variant_name})" if (item.product and item.variant) else (item.product.name if item.product else item.product_name)
+            if eng_name not in prod_map:
+                prod_map[eng_name] = {'name': eng_name, 'qty': 0.0, 'revenue': 0.0}
+            prod_map[eng_name]['qty'] += float(item.qty)
+            prod_map[eng_name]['revenue'] += float(item.subtotal)
+
+        product_data = sorted(prod_map.values(), key=lambda x: x['qty'], reverse=True)[:10]
 
         hourly_data = (
             completed_sales.annotate(hour=ExtractHour('created_at'))
@@ -129,25 +136,32 @@ class ZReportView(APIView):
 
         completed_sales = sales.filter(is_void=False)
 
-        # Order items strictly alphabetically by product_name so variants appear together
-        items_sold_qs = (
+        # Group items strictly alphabetically by canonical English product name
+        # This prevents duplicate product entries caused by ordering under different localization choices
+        items_qs = (
             SaleItem.objects.filter(sale__in=completed_sales)
-            .values('product_name', 'unit_price')
-            .annotate(
-                total_qty=Sum('qty'),
-                total_price=Sum('subtotal')
-            )
-            .order_by('product_name', 'unit_price')
+            .select_related('product', 'variant')
         )
-        items_sold = [
-            {
-                "name": item['product_name'],
-                "unit_price": float(item['unit_price']),
-                "quantity": float(item['total_qty']),
-                "total_price": float(item['total_price'])
-            }
-            for item in items_sold_qs
-        ]
+        items_map = {}
+        for item in items_qs:
+            if item.product:
+                eng_name = f"{item.product.name} ({item.variant.variant_name})" if item.variant else item.product.name
+            else:
+                eng_name = item.product_name
+
+            u_price = float(item.unit_price)
+            key = (eng_name, u_price)
+            if key not in items_map:
+                items_map[key] = {
+                    "name": eng_name,
+                    "unit_price": u_price,
+                    "quantity": 0.0,
+                    "total_price": 0.0
+                }
+            items_map[key]["quantity"] += float(item.qty)
+            items_map[key]["total_price"] += float(item.subtotal)
+
+        items_sold = sorted(items_map.values(), key=lambda x: (x['name'].lower(), x['unit_price']))
 
         categories = (
             SaleItem.objects.filter(sale__in=completed_sales)

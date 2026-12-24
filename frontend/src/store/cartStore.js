@@ -3,7 +3,7 @@ import { create } from 'zustand';
 const useCartStore = create((set, get) => ({
   items: [],
 
-  addToCart: (product, variant = null) => {
+  addToCart: (product, variant = null, displayName = null) => {
     set((state) => {
       const key = variant ? `${product.id}-${variant.id}` : `${product.id}-0`;
 
@@ -15,20 +15,25 @@ const useCartStore = create((set, get) => ({
         return { items: newItems };
       }
 
-      const variantName = variant ? (variant.variant_name || variant.variant_name_ti) : '';
-      const receipt_name = variant
-        ? `${product.name} (${variantName})`
-        : (product.receipt_name || product.name);
+      // Canonical English names for printing and storage
+      const englishProductName = product.name;
+      const englishVariantName = variant ? (variant.variant_name || '') : '';
+      const englishReceiptName = englishVariantName
+        ? `${englishProductName} (${englishVariantName})`
+        : englishProductName;
 
+      // Localized display name strictly for the touchscreen tablet UI
+      const uiDisplayName = displayName || englishReceiptName;
       const price = variant ? parseFloat(variant.variant_price) : parseFloat(product.price);
 
       const newItem = {
         key,
         product_id: product.id,
         variant_id: variant ? variant.id : 0,
-        name: product.name,
-        variant_name: variantName,
-        receipt_name: receipt_name,
+        name: englishProductName,
+        variant_name: englishVariantName,
+        receipt_name: englishReceiptName,
+        display_name: uiDisplayName,
         kitchen_id: product.kitchen || product.kitchen_id || 0,
         kitchen_name: product.kitchen_name || 'General Prep',
         printer_target: product.printer_target || product.kitchen_printer_target || '',

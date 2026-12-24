@@ -3,6 +3,7 @@
  * All prices are tax-inclusive; tax line removed as requested.
  * 'Hospitality Terminal' header removed as requested.
  * KOT header removes table/walk-in names and defaults General Prep to the business venue name.
+ * All printed templates strictly use English names regardless of UI language selection.
  * 1. Customer Receipts (Walk-in & Table Settlement): 72mm compact with left/right padding and safe margin.
  * 2. Kitchen KOT Tickets: 72mm compact with prominent ORDER #, variants, prices, and round total.
  * 3. Z-Reports: Full-page executive A4 layout with alphabetical items sold and auditor void checklists.
@@ -30,6 +31,7 @@ export function generateCustomerReceiptHtml({
     const price = parseFloat(item.price || item.unit_price || 0);
     const lineTotal = (qty * price).toFixed(2);
     const variant = item.variant_name || item.variant || item.portion_name;
+    // Always prioritize English receipt_name or name
     let displayName = item.receipt_name || item.name || item.product_name || "Item";
     if (variant && !displayName.includes(`(${variant})`)) {
       displayName = `${displayName} (${variant})`;
@@ -152,6 +154,7 @@ export function generateKitchenTicketHtml({
     roundTotal += lineTotal;
 
     const variant = item.variant_name || item.variant || item.portion_name;
+    // Always prioritize English receipt_name or name
     let displayName = item.receipt_name || item.name || item.product_name || "Item";
     if (variant && !displayName.includes(`(${variant})`)) {
       displayName = `${displayName} (${variant})`;
@@ -275,7 +278,7 @@ export function generateThermalZReportPreviewHtml({
         </div>
       </div>
 
-      <!-- Items Sold (Alphabetical) -->
+      <!-- Items Sold (Alphabetical English Only) -->
       <div style="border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 6px;">
         <div style="text-align: center; font-weight: bold; font-size: 10px; margin-bottom: 4px;">-- ITEMS SOLD (ALPHABETICAL) --</div>
         <div style="display: flex; justify-content: space-between; font-weight: bold; font-size: 10px; border-bottom: 1px solid #000; margin-bottom: 4px; padding-bottom: 2px;">
@@ -468,7 +471,7 @@ export function generateProductAuditA4Html({
           <p style="font-size: 12px; color: #6b7280; margin: 2px 0 0 0;">Product Inventory & Sales Audit Statement</p>
         </div>
         <div style="text-align: right;">
-          <div style="font-size: 16px; font-weight: 800; color: #f97316;">${prod.name || 'Product'} ${prod.name_ti ? `(${prod.name_ti})` : ''}</div>
+          <div style="font-size: 16px; font-weight: 800; color: #f97316;">${prod.name || 'Product'}</div>
           <div style="font-size: 11px; color: #6b7280; margin-top: 2px;">Period: ${dateRange.start_date || '—'} → ${dateRange.end_date || '—'}</div>
         </div>
       </div>
@@ -512,7 +515,7 @@ export function generateProductAuditA4Html({
             <tbody>
               ${variants.map(v => `
                 <tr style="border-bottom: 1px solid #e5e7eb;">
-                  <td style="padding: 7px 10px; font-weight: 600;">${v.variant_name} ${v.variant_name_ti ? `(${v.variant_name_ti})` : ''}</td>
+                  <td style="padding: 7px 10px; font-weight: 600;">${v.variant_name}</td>
                   <td style="padding: 7px 10px; text-align: right; color: #6b7280;">${Number(v.unit_price || 0).toFixed(2)} Nfk</td>
                   <td style="padding: 7px 10px; text-align: right; font-weight: 700;">${v.quantity_sold || 0}</td>
                   <td style="padding: 7px 10px; text-align: right; font-weight: 800; color: #f97316;">${Number(v.revenue || 0).toFixed(2)} Nfk</td>

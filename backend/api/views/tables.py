@@ -43,7 +43,7 @@ class TableViewSet(viewsets.ModelViewSet):
         """
         Read-only inspection endpoint: returns all orders and itemized lines
         served at this table during the current active seating.
-        Used by admins to inspect tables without modifying or settling them.
+        Always returns canonical English product names.
         """
         table = self.get_object()
         open_orders = table.orders.filter(is_open=True).select_related('user', 'sale').order_by('opened_at')
@@ -52,10 +52,11 @@ class TableViewSet(viewsets.ModelViewSet):
         for order in open_orders:
             items_list = []
             if order.sale:
-                for item in order.sale.items.all():
+                for item in order.sale.items.select_related('product', 'variant'):
+                    eng_name = f"{item.product.name} ({item.variant.variant_name})" if (item.product and item.variant) else (item.product.name if item.product else item.product_name)
                     items_list.append({
                         "id": item.id,
-                        "product_name": item.product_name,
+                        "product_name": eng_name,
                         "qty": float(item.qty),
                         "unit_price": float(item.unit_price),
                         "subtotal": float(item.subtotal),
@@ -210,24 +211,27 @@ class TableViewSet(viewsets.ModelViewSet):
 
         open_orders = table.orders.filter(is_open=True)
         sale_ids = [order.sale_id for order in open_orders if order.sale_id]
-        sale_items = SaleItem.objects.filter(sale_id__in=sale_ids)
+        sale_items = SaleItem.objects.filter(sale_id__in=sale_ids).select_related('product', 'variant')
 
-        items_summary = (
-            sale_items.values('product_name', 'unit_price')
-            .annotate(qty=Sum('qty'), subtotal=Sum('subtotal'))
-            .order_by('product_name')
-        )
-        items_list = [
-            {
-                'name': item['product_name'],
-                'receipt_name': item['product_name'],
-                'qty': float(item['qty']),
-                'unit_price': float(item['unit_price']),
-                'price': float(item['unit_price']),
-                'subtotal': float(item['subtotal'])
-            }
-            for item in items_summary
-        ]
+        # Aggregate items strictly by canonical English names so identical items are never duplicated on receipts
+        items_map = {}
+        for item in sale_items:
+            eng_name = f"{item.product.name} ({item.variant.variant_name})" if (item.product and item.variant) else (item.product.name if item.product else item.product_name)
+            u_price = float(item.unit_price)
+            key = (eng_name, u_price)
+            if key not in items_map:
+                items_map[key] = {
+                    'name': eng_name,
+                    'receipt_name': eng_name,
+                    'qty': 0.0,
+                    'unit_price': u_price,
+                    'price': u_price,
+                    'subtotal': 0.0
+                }
+            items_map[key]['qty'] += float(item.qty)
+            items_map[key]['subtotal'] += float(item.subtotal)
+
+        items_list = sorted(items_map.values(), key=lambda x: x['name'])
 
         total_amount = float(table.running_total)
         opener_name = table.opener_user.username if table.opener_user else user.username

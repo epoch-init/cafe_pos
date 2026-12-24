@@ -176,6 +176,50 @@ class TestReportsSuite:
         items_sum = sum(item['total_price'] for item in data['items_sold'])
         assert items_sum == data['financials']['net_sales']
 
+    def test_z_report_consolidates_mixed_language_sales_into_single_english_entry(self, client, reports_setup):
+        """
+        Regression test: Verify that when sales for the same product were logged under both
+        English and Tigrinya names, the Z-Report consolidates them into a SINGLE English row
+        with combined quantity and total amount.
+        """
+        admin = reports_setup['admin']
+        shift = reports_setup['shift']
+        p_beer = reports_setup['p_beer']
+
+        # Sale logged with Tigrinya name
+        sale_ti = Sale.objects.create(
+            user=admin,
+            accounting_day=shift,
+            total=Decimal('160.00'),
+            paid_amount=Decimal('160.00'),
+            is_void=False,
+            is_paid=True
+        )
+        SaleItem.objects.create(
+            sale=sale_ti,
+            product=p_beer,
+            product_name='ናይ ኣስመራ ቢራ', # Historical Tigrinya name
+            unit_price=Decimal('80.00'),
+            qty=Decimal('2.00'),
+            subtotal=Decimal('160.00'),
+            stock_deducted=Decimal('2.0000')
+        )
+
+        client.force_authenticate(user=admin)
+        res = client.get(f'/api/reports/z-report/{shift.id}/')
+        assert res.status_code == 200
+        data = res.data
+
+        # Verify Heineken appears EXACTLY ONCE
+        heineken_entries = [it for it in data['items_sold'] if it['name'] == 'Heineken']
+        assert len(heineken_entries) == 1
+        # Combined quantity: 3 (from setup) + 2 (from sale_ti) = 5
+        assert heineken_entries[0]['quantity'] == 5.0
+        assert heineken_entries[0]['total_price'] == 400.00
+
+        # Verify no Tigrinya entry exists in the items sold list
+        assert not any('ናይ ኣስመራ ቢራ' in it['name'] for it in data['items_sold'])
+
     def test_per_employee_z_report(self, client, reports_setup):
         admin = reports_setup['admin']
         cashier = reports_setup['cashier']

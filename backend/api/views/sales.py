@@ -115,9 +115,8 @@ class CheckoutAPIView(views.APIView):
                 except ProductVariant.DoesNotExist:
                     pass
             
-            p_name = item.get('receipt_name') or product.name
-            if variant and f"({variant.variant_name})" not in p_name:
-                p_name = f"{product.name} ({variant.variant_name})"
+            # STRICTLY store canonical English names for consistent receipts, reports, and audits
+            p_name = f"{product.name} ({variant.variant_name})" if variant else product.name
 
             # Unified Inventory & BOM Recipe Deduction
             deduct_qty = deduct_inventory_for_sale_item(product, variant, qty)
@@ -245,7 +244,7 @@ class WalkinQueueView(views.APIView):
             is_paid=False,
             is_void=False,
             accounting_day__active_status=True
-        ).select_related('user').prefetch_related('items').order_by('-created_at')
+        ).select_related('user').prefetch_related('items__product', 'items__variant').order_by('-created_at')
 
         data = [
             {
@@ -256,7 +255,7 @@ class WalkinQueueView(views.APIView):
                 "total": float(s.total),
                 "items": [
                     {
-                        "name": item.product_name,
+                        "name": f"{item.product.name} ({item.variant.variant_name})" if (item.product and item.variant) else (item.product.name if item.product else item.product_name),
                         "qty": float(item.qty),
                         "unit_price": float(item.unit_price),
                         "subtotal": float(item.subtotal)
@@ -290,17 +289,17 @@ class SettleWalkinView(views.APIView):
         sale.change_amount = max(Decimal('0.00'), paid_amount - sale.total)
         sale.save()
 
-        items_list = [
-            {
-                "name": item.product_name,
-                "receipt_name": item.product_name,
+        items_list = []
+        for item in sale.items.select_related('product', 'variant'):
+            canonical_name = f"{item.product.name} ({item.variant.variant_name})" if (item.product and item.variant) else (item.product.name if item.product else item.product_name)
+            items_list.append({
+                "name": canonical_name,
+                "receipt_name": canonical_name,
                 "qty": float(item.qty),
                 "price": float(item.unit_price),
                 "unit_price": float(item.unit_price),
                 "subtotal": float(item.subtotal)
-            }
-            for item in sale.items.all()
-        ]
+            })
 
         setting = Setting.objects.first()
         if setting and setting.auto_print_receipt and setting.printer_target:
@@ -479,26 +478,32 @@ class MyShiftSalesView(views.APIView):
         void_count = voided_sales.count()
         void_amount = float(voided_sales.aggregate(val=Sum('total'))['val'] or 0)
 
-        items_sold_qs = (
+        # Aggregate items sold using English canonical names
+        items_qs = (
             SaleItem.objects.filter(sale__in=completed_sales)
-            .values('product_name', 'unit_price')
-            .annotate(
-                quantity=Sum('qty'),
-                total_price=Sum('subtotal')
-            )
-            .order_by('-total_price')
+            .select_related('product', 'variant')
         )
-        items_sold = [
-            {
-                "name": item['product_name'],
-                "unit_price": float(item['unit_price']),
-                "quantity": float(item['quantity']),
-                "total_price": float(item['total_price']),
-            }
-            for item in items_sold_qs
-        ]
+        items_map = {}
+        for item in items_qs:
+            if item.product:
+                eng_name = f"{item.product.name} ({item.variant.variant_name})" if item.variant else item.product.name
+            else:
+                eng_name = item.product_name
+            u_price = float(item.unit_price)
+            key = (eng_name, u_price)
+            if key not in items_map:
+                items_map[key] = {
+                    "name": eng_name,
+                    "unit_price": u_price,
+                    "quantity": 0.0,
+                    "total_price": 0.0
+                }
+            items_map[key]["quantity"] += float(item.qty)
+            items_map[key]["total_price"] += float(item.subtotal)
 
-        orders_qs = user_sales.select_related('table').prefetch_related('items').order_by('-created_at')
+        items_sold = sorted(items_map.values(), key=lambda x: x['total_price'], reverse=True)
+
+        orders_qs = user_sales.select_related('table').prefetch_related('items__product', 'items__variant').order_by('-created_at')
         orders_data = [
             {
                 "id": sale.id,
@@ -511,7 +516,7 @@ class MyShiftSalesView(views.APIView):
                 "void_reason": sale.void_reason,
                 "items": [
                     {
-                        "name": item.product_name,
+                        "name": f"{item.product.name} ({item.variant.variant_name})" if (item.product and item.variant) else (item.product.name if item.product else item.product_name),
                         "qty": float(item.qty),
                         "unit_price": float(item.unit_price),
                         "subtotal": float(item.subtotal),
@@ -618,7 +623,7 @@ class CashierShiftSummaryView(views.APIView):
             u_grand = float(u_completed.aggregate(val=Sum('total'))['val'] or 0)
             u_void_amt = float(u_voided.aggregate(val=Sum('total'))['val'] or 0)
 
-            orders_for_user = shift_sales.filter(user=u).select_related('table').prefetch_related('items').order_by('-created_at')
+            orders_for_user = shift_sales.filter(user=u).select_related('table').prefetch_related('items__product', 'items__variant').order_by('-created_at')
             u_orders = [
                 {
                     "id": s.id,
@@ -631,7 +636,7 @@ class CashierShiftSummaryView(views.APIView):
                     "void_reason": s.void_reason,
                     "items": [
                         {
-                            "name": item.product_name,
+                            "name": f"{item.product.name} ({item.variant.variant_name})" if (item.product and item.variant) else (item.product.name if item.product else item.product_name),
                             "qty": float(item.qty),
                             "unit_price": float(item.unit_price),
                             "subtotal": float(item.subtotal),
