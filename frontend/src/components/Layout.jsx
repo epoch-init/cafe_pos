@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import useAuthStore from '../store/authStore';
 import useThemeStore from '../store/themeStore';
 import useVenueStore from '../store/venueStore';
+import useChangelogStore from '../store/changelogStore';
 import {
   LogOut,
   LayoutDashboard,
@@ -26,6 +27,7 @@ export default function Layout() {
   const { user, logout } = useAuthStore();
   const { theme, toggleTheme, initTheme } = useThemeStore();
   const venueName = useVenueStore((state) => state.venueName);
+  const hasUnreadChangelog = useChangelogStore((state) => state.hasUnread());
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -44,20 +46,23 @@ export default function Layout() {
     localStorage.setItem('lang', newLang);
   };
 
-  const NavItem = ({ to, icon: Icon, active, onClick, className = "", title = "" }) => {
+  const NavItem = ({ to, icon: Icon, active, onClick, className = "", title = "", hasBadge = false }) => {
     const isActive = active || (to && (location.pathname === to || (to === '/' && location.pathname === '/tables')));
     return (
       <button
         onClick={onClick ? onClick : () => to && navigate(to)}
         title={title}
         aria-label={title}
-        className={`p-2.5 md:p-3 rounded-xl transition-all duration-200 flex items-center justify-center shrink-0
+        className={`p-2.5 md:p-3 rounded-xl transition-all duration-200 flex items-center justify-center shrink-0 relative
           ${isActive
             ? 'bg-brand-orange text-white shadow-md md:shadow-lg shadow-brand-orange/30'
             : 'text-text-muted hover:bg-brand-orange-light hover:text-brand-orange'
           } ${className}`}
       >
         <Icon size={20} className="md:w-6 md:h-6" strokeWidth={isActive ? 2.5 : 2} />
+        {hasBadge && (
+          <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-surface animate-pulse" />
+        )}
       </button>
     );
   };
@@ -110,6 +115,7 @@ export default function Layout() {
             <div className="w-px h-6 bg-border-light shrink-0 mx-0.5" />
             <NavItem icon={theme === 'dark' ? Sun : Moon} onClick={toggleTheme} active={false} title={t('toggle_theme')} />
             <NavItem icon={Globe} onClick={toggleLanguage} active={false} title={t('switch_language')} />
+            <NavItem to="/changelog" icon={Sparkles} active={location.pathname === '/changelog'} title={t('changelog') || "What's New"} hasBadge={hasUnreadChangelog} />
             <NavItem to="/settings" icon={Settings} active={false} title={t('settings')} />
           </div>
         </div>
@@ -141,6 +147,7 @@ export default function Layout() {
         <div className="hidden md:flex flex-col gap-4 items-center shrink-0">
           <NavItem icon={theme === 'dark' ? Sun : Moon} onClick={toggleTheme} active={false} title={t('toggle_theme')} />
           <NavItem icon={Globe} onClick={toggleLanguage} active={false} title={t('switch_language')} />
+          <NavItem to="/changelog" icon={Sparkles} active={location.pathname === '/changelog'} title={t('changelog') || "What's New"} hasBadge={hasUnreadChangelog} />
           <NavItem to="/settings" icon={Settings} title={t('settings')} />
 
           <div

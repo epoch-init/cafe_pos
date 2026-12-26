@@ -1,0 +1,108 @@
+[
+  {
+    "version": "2.4.0",
+    "release_date": "2026-12-26",
+    "title": "Shift Table History, Font Scaling & English Printing",
+    "changes": [
+      {
+        "id": "2.4.0-1",
+        "type": "feature",
+        "title": "Shift-Based Table Order History",
+        "description": "Added shift selection dropdown in table history to inspect food and drink sales, top items, and server performance per shift."
+      },
+      {
+        "id": "2.4.0-2",
+        "type": "feature",
+        "title": "Admin Table Ordering",
+        "description": "Admins can now place orders on empty floor tables or add rounds to occupied tables directly from the floor layout."
+      },
+      {
+        "id": "2.4.0-3",
+        "type": "feature",
+        "title": "Configurable Display Font Scale",
+        "description": "Super-admins can now scale typography across the application in 10% steps (70% - 150%) from Settings."
+      },
+      {
+        "id": "2.4.0-4",
+        "type": "security",
+        "title": "Super-Admin Only Settings Access",
+        "description": "Strictly restricted hardware and operational system settings to Super-Admin accounts only."
+      },
+      {
+        "id": "2.4.0-5",
+        "type": "fix",
+        "title": "Standardized English Receipt & Z-Report Printing",
+        "description": "Receipts, KOTs, and Z-reports now strictly output in English, eliminating duplicate bilingual item splits."
+      }
+    ]
+  },
+  {
+    "version": "2.3.0",
+    "release_date": "2026-12-21",
+    "title": "Unified Storeroom Inventory & AVCO Costing",
+    "changes": [
+      {
+        "id": "2.3.0-1",
+        "type": "feature",
+        "title": "Raw Storeroom Inventory (BOM)",
+        "description": "Recipe-based inventory deduction linking menu items to raw storeroom ingredients with fractional portion ratios."
+      },
+      {
+        "id": "2.3.0-2",
+        "type": "feature",
+        "title": "Moving Weighted Average Cost (AVCO)",
+        "description": "Automatic re-costing of storeroom stock upon receiving purchase batches at fluctuating prices."
+      },
+      {
+        "id": "2.3.0-3",
+        "type": "feature",
+        "title": "Stock Movements & Spillage Audit",
+        "description": "Auditable transaction logging for purchases, manual count corrections, and kitchen wastage."
+      }
+    ]
+  },
+  {
+    "version": "2.2.0",
+    "release_date": "2026-12-18",
+    "title": "Multi-Station Kitchen Routing & Hardware Licensing",
+    "changes": [
+      {
+        "id": "2.2.0-1",
+        "type": "feature",
+        "title": "Direct Thermal ESC/POS Engine",
+        "description": "Cross-platform hardware printing support for Nigachi NC-TP300 via USB, CUPS, Windows spooler, and LAN sockets."
+      },
+      {
+        "id": "2.2.0-2",
+        "type": "feature",
+        "title": "Multi-Station KOT Dispatching",
+        "description": "Automatic order ticket splitting between Main Kitchen, Bar, Coffee Station, and Grill."
+      },
+      {
+        "id": "2.2.0-3",
+        "type": "security",
+        "title": "Anti-Cloning Hardware DRM",
+        "description": "Hardware signature binding and QR challenge-response licensing."
+      }
+    ]
+  },
+  {
+    "version": "2.1.0",
+    "release_date": "2026-11-25",
+    "title": "24-Hour Automated Shift Scheduling",
+    "changes": [
+      {
+        "id": "2.1.0-1",
+        "type": "feature",
+        "title": "Overnight Multi-Day Shifts",
+        "description": "Automatic shift turnover engine with overnight (+1 Day) support and 30-minute handover grace period."
+      },
+      {
+        "id": "2.1.0-2",
+        "type": "feature",
+        "title": "Table Floor Handover",
+        "description": "Seamless transfer of active dining tables between waitstaff on duty."
+      }
+    ]
+  }
+]

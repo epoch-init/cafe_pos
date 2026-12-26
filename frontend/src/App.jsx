@@ -17,6 +17,7 @@ import POS from './pages/POS';
 import MySales from './pages/MySales';
 import CashierSummary from './pages/CashierSummary';
 import Settings from './pages/Settings';
+import Changelog from './pages/Changelog';
 
 // Admin Center Pages
 import Dashboard from './pages/admin/Dashboard';
@@ -99,6 +100,7 @@ export default function App() {
             <Route path="/my-sales" element={<MySales />} />
             <Route path="/cashier" element={<CashierSummary />} />
             <Route path="/settings" element={<Settings />} />
+            <Route path="/changelog" element={<Changelog />} />
 
             {/* Back-Office Administration Center */}
             <Route path="/admin" element={<AdminLayout />}>
