@@ -2,7 +2,10 @@ import pytest
 from rest_framework.test import APIRequestFactory, APIClient
 from django.contrib.auth import get_user_model
 from django.contrib import admin
-from api.permissions import IsSuperAdminUser, IsSuperAdminOrReadOnly, IsProductAndStaffManager, IsAdminUserRole, IsCashierOrAdmin
+from api.permissions import (
+    IsStrictSuperAdminUser, IsSuperAdminUser, IsSuperAdminOrReadOnly,
+    IsProductAndStaffManager, IsAdminUserRole, IsCashierOrAdmin
+)
 from api.models import Category, Product, ShiftSchedule, Expense, Sale
 
 User = get_user_model()
@@ -18,6 +21,30 @@ def client():
 @pytest.mark.django_db
 class TestPermissionsSuite:
 
+    def test_is_strict_super_admin_user_allows_only_superadmin(self, factory):
+        perm = IsStrictSuperAdminUser()
+        request = factory.get('/')
+
+        request.user = None
+        assert perm.has_permission(request, None) is False
+
+        cashier = User.objects.create_user(username='cashier_1', role='cashier')
+        request.user = cashier
+        assert perm.has_permission(request, None) is False
+
+        admin_user = User.objects.create_user(username='admin_1', role='admin')
+        request.user = admin_user
+        # Standard admin is strictly forbidden from super-admin operations
+        assert perm.has_permission(request, None) is False
+
+        superadmin = User.objects.create_user(username='super_1', role='superadmin')
+        request.user = superadmin
+        assert perm.has_permission(request, None) is True
+
+        superuser = User.objects.create_superuser(username='root_1', password='password123')
+        request.user = superuser
+        assert perm.has_permission(request, None) is True
+
     def test_is_super_admin_user_allows_admin_and_superadmin(self, factory):
         perm = IsSuperAdminUser()
         request = factory.get('/')
@@ -31,7 +58,6 @@ class TestPermissionsSuite:
 
         admin_user = User.objects.create_user(username='admin_1', role='admin')
         request.user = admin_user
-        # Admin holds same application privileges as super-admin
         assert perm.has_permission(request, None) is True
 
         superadmin = User.objects.create_user(username='super_1', role='superadmin')

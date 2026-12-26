@@ -19,8 +19,9 @@ export default function Settings() {
     setVenueDetails
   } = useVenueStore();
 
-  // Super-Admins and Admins hold full venue & hardware configuration privileges
-  const canManageVenue = ['superadmin', 'admin'].includes(user?.role) || user?.is_superuser === true;
+  // ONLY Super-Admins (role === 'superadmin' or is_superuser === true) can view and change system settings
+  const isSuperAdmin = user?.role === 'superadmin' || user?.is_superuser === true;
+  const canManageVenue = isSuperAdmin;
 
   // PIN Form State
   const [pin, setPin] = useState('');
@@ -80,6 +81,9 @@ export default function Settings() {
 
   const handleVenueSubmit = async (e) => {
     e.preventDefault();
+    if (!isSuperAdmin) {
+      return toast.error('Permission Denied: Only Super-Admin can update system settings.');
+    }
     if (!formVenueName.trim()) return toast.error('Establishment name is required.');
 
     setVenueLoading(true);
@@ -161,7 +165,7 @@ export default function Settings() {
     <div className="flex-1 flex flex-col items-center p-4 sm:p-8 overflow-y-auto">
       <div className="w-full max-w-2xl space-y-8">
 
-        {/* SECTION 1: VENUE, OPERATIONS & THERMAL PRINTER CONFIGURATION */}
+        {/* SECTION 1: SYSTEM SETTINGS (STRICTLY RESTRICTED TO SUPER-ADMIN) */}
         {canManageVenue && (
           <div className="bg-surface p-6 sm:p-8 rounded-[2.5rem] shadow-sm border border-border-light">
             <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-light">
@@ -172,7 +176,7 @@ export default function Settings() {
                 <div className="flex items-center gap-2">
                   <h2 className="text-xl font-bold text-text-main">{t('venue_appearance') || 'Venue, Hardware & Operations'}</h2>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300">
-                    Administrator
+                    Super Admin
                   </span>
                 </div>
                 <p className="text-text-muted text-xs mt-0.5">Configure your Nigachi NC-TP300 receipt printer, operational workflow, and login wallpaper.</p>

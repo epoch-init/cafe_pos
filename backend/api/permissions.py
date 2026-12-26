@@ -1,9 +1,22 @@
 from rest_framework import permissions
 
+class IsStrictSuperAdminUser(permissions.BasePermission):
+    """
+    Strictly allows access to Super Admins (role == 'superadmin' or is_superuser == True).
+    Normal admins, managers, cashiers, and waitstaff are strictly forbidden.
+    Used for sensitive operations like changing system settings.
+    """
+    def has_permission(self, request, view):
+        return bool(
+            request.user and
+            request.user.is_authenticated and
+            (request.user.role == 'superadmin' or request.user.is_superuser)
+        )
+
 class IsSuperAdminUser(permissions.BasePermission):
     """
     Allows full master access to Super Admins and Admins (or Django superusers).
-    Admin role holds identical application-level privileges to Super-Admin.
+    Admin role holds operational application-level privileges.
     """
     def has_permission(self, request, view):
         return bool(

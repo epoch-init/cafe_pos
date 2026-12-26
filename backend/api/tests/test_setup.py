@@ -129,8 +129,16 @@ class TestSetupSuite:
         assert 'new_bar' in setting.login_background.name
         assert setting.login_background.name.endswith('.jpg')
 
+    def test_standard_admin_forbidden_from_editing_venue_settings(self, client):
+        """Standard admin (role='admin') cannot alter venue settings; only super-admin is allowed."""
+        admin_user = User.objects.create_user(username='admin_regular', password='password123', role='admin')
+        client.force_authenticate(user=admin_user)
+
+        res = client.patch('/api/setup/settings/', {'venue_name': 'Admin Changed Name'}, format='json')
+        assert res.status_code == 403
+
     def test_non_superadmin_forbidden_from_editing_venue_settings(self, client):
-        """Regular cashier or standard admin cannot alter venue settings."""
+        """Regular cashier cannot alter venue settings."""
         cashier = User.objects.create_user(username='cashier_ian', password='password123', role='cashier')
         client.force_authenticate(user=cashier)
 

@@ -6,7 +6,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from api.models import Setting
-from api.permissions import IsSuperAdminUser
+from api.permissions import IsStrictSuperAdminUser
 
 User = get_user_model()
 
@@ -162,8 +162,11 @@ class SetupInitializeView(APIView):
         })
 
 class VenueSettingView(APIView):
-    """Allows Super-Admin and Admin to inspect and update venue settings stored in the database."""
-    permission_classes = [IsSuperAdminUser]
+    """
+    Allows Super-Admin strictly to inspect and update venue settings stored in the database.
+    Normal admins, managers, and staff are forbidden from modifying system settings.
+    """
+    permission_classes = [IsStrictSuperAdminUser]
 
     def get(self, request):
         setting, _ = Setting.objects.get_or_create(id=1)
