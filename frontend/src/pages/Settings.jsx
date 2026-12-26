@@ -2,13 +2,13 @@ import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   KeyRound, CheckCircle2, Building2, Image as ImageIcon,
-  Upload, Save, Sparkles, ShieldCheck, Printer, Play, Search, Check,
-  CreditCard, Utensils
+  Upload, Save, Printer, Play, Search, Check,
+  CreditCard, Type, Minus, Plus, RotateCcw
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
 import useAuthStore from '../store/authStore';
-import useVenueStore from '../store/venueStore';
+import useVenueStore, { applyFontScaleToDOM } from '../store/venueStore';
 
 export default function Settings() {
   const { t } = useTranslation();
@@ -16,7 +16,7 @@ export default function Settings() {
   const {
     venueName, footerText, loginBackground,
     printerTarget, autoPrintReceipt, autoSettleOrders, printPriceOnKot,
-    setVenueDetails
+    fontScale, setVenueDetails
   } = useVenueStore();
 
   // ONLY Super-Admins (role === 'superadmin' or is_superuser === true) can view and change system settings
@@ -35,6 +35,7 @@ export default function Settings() {
   const [formAutoPrint, setFormAutoPrint] = useState(autoPrintReceipt || false);
   const [formAutoSettle, setFormAutoSettle] = useState(autoSettleOrders || false);
   const [formPrintKotPrice, setFormPrintKotPrice] = useState(printPriceOnKot !== undefined ? printPriceOnKot : true);
+  const [formFontScale, setFormFontScale] = useState(fontScale || 100);
   const [newBgFile, setNewBgFile] = useState(null);
   const [bgPreview, setBgPreview] = useState(loginBackground || null);
   const [venueLoading, setVenueLoading] = useState(false);
@@ -50,8 +51,26 @@ export default function Settings() {
     setFormAutoPrint(autoPrintReceipt || false);
     setFormAutoSettle(autoSettleOrders || false);
     setFormPrintKotPrice(printPriceOnKot !== undefined ? printPriceOnKot : true);
+    setFormFontScale(fontScale || 100);
     setBgPreview(loginBackground || null);
-  }, [venueName, footerText, loginBackground, printerTarget, autoPrintReceipt, autoSettleOrders, printPriceOnKot]);
+  }, [venueName, footerText, loginBackground, printerTarget, autoPrintReceipt, autoSettleOrders, printPriceOnKot, fontScale]);
+
+  // Stepper handlers: increase / decrease proportionally by 10%
+  const handleScaleStep = (delta) => {
+    const next = Math.max(70, Math.min(150, formFontScale + delta));
+    setFormFontScale(next);
+    applyFontScaleToDOM(next); // Immediate live visual preview across the terminal
+  };
+
+  const handleSelectPreset = (preset) => {
+    setFormFontScale(preset);
+    applyFontScaleToDOM(preset);
+  };
+
+  const handleResetScale = () => {
+    setFormFontScale(100);
+    applyFontScaleToDOM(100);
+  };
 
   const handlePinSubmit = async (e) => {
     e.preventDefault();
@@ -95,6 +114,8 @@ export default function Settings() {
       payload.append('auto_print_receipt', formAutoPrint ? 'true' : 'false');
       payload.append('auto_settle_orders', formAutoSettle ? 'true' : 'false');
       payload.append('print_price_on_kot', formPrintKotPrice ? 'true' : 'false');
+      payload.append('font_scale', formFontScale.toString());
+
       if (newBgFile instanceof File) {
         payload.append('login_background', newBgFile);
       }
@@ -111,6 +132,7 @@ export default function Settings() {
         autoPrintReceipt: res.data.auto_print_receipt,
         autoSettleOrders: res.data.auto_settle_orders,
         printPriceOnKot: res.data.print_price_on_kot,
+        fontScale: res.data.font_scale,
         isSetupCompleted: res.data.is_setup_completed
       });
       setNewBgFile(null);
@@ -179,7 +201,7 @@ export default function Settings() {
                     Super Admin
                   </span>
                 </div>
-                <p className="text-text-muted text-xs mt-0.5">Configure your Nigachi NC-TP300 receipt printer, operational workflow, and login wallpaper.</p>
+                <p className="text-text-muted text-xs mt-0.5">Configure your establishment display, typography scaling, receipt printer, and service flow.</p>
               </div>
             </div>
 
@@ -207,6 +229,94 @@ export default function Settings() {
                   onChange={(e) => setFormFooterText(e.target.value)}
                   className="w-full p-3.5 bg-bg-main border border-border-light rounded-xl outline-none focus:border-brand-orange text-xs text-text-main font-mono"
                 />
+              </div>
+
+              {/* Proportional Font Size Configuration (Percentage in 10% steps) */}
+              <div className="p-4 bg-bg-main border border-border-light rounded-2xl space-y-3">
+                <div className="flex justify-between items-start gap-2">
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-text-main flex items-center gap-2">
+                      <Type size={16} className="text-brand-orange" />
+                      {t('system_font_size') || 'System Font Size & Display Scale'}
+                    </h3>
+                    <p className="text-[11px] text-text-muted mt-0.5 leading-relaxed">
+                      {t('system_font_size_desc') || 'Adjust text size proportionally across all POS screens in 10% increments (100% is standard).'}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleResetScale}
+                    className="flex items-center gap-1 px-2.5 py-1 text-[11px] font-mono font-bold text-text-muted hover:text-brand-orange border border-border-light rounded-lg bg-surface hover:bg-gray-100 dark:hover:bg-stone-800 transition-colors shrink-0"
+                    title="Reset to 100% default scale"
+                  >
+                    <RotateCcw size={12} />
+                    <span>100%</span>
+                  </button>
+                </div>
+
+                {/* 10% Stepper Controls */}
+                <div className="flex items-center justify-between gap-3 p-3 bg-surface border border-border-light rounded-xl">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleScaleStep(-10)}
+                      disabled={formFontScale <= 70}
+                      className="w-9 h-9 rounded-xl bg-bg-main hover:bg-brand-orange hover:text-white border border-border-light flex items-center justify-center font-bold transition-all active:scale-95 disabled:opacity-40"
+                      title="Decrease font size by 10%"
+                    >
+                      <Minus size={16} />
+                    </button>
+
+                    <div className="flex flex-col items-center justify-center px-3 min-w-[75px]">
+                      <span className="text-lg font-black font-mono text-brand-orange leading-none">
+                        {formFontScale}%
+                      </span>
+                      <span className="text-[9px] font-mono text-text-muted uppercase tracking-wider mt-0.5">
+                        {formFontScale === 100 ? 'Standard' : formFontScale < 100 ? 'Compact' : 'Large'}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleScaleStep(10)}
+                      disabled={formFontScale >= 150}
+                      className="w-9 h-9 rounded-xl bg-bg-main hover:bg-brand-orange hover:text-white border border-border-light flex items-center justify-center font-bold transition-all active:scale-95 disabled:opacity-40"
+                      title="Increase font size by 10%"
+                    >
+                      <Plus size={16} />
+                    </button>
+                  </div>
+
+                  {/* 1-Click Percentage Preset Pills */}
+                  <div className="flex flex-wrap items-center justify-end gap-1">
+                    {[80, 90, 100, 110, 120, 130].map((preset) => {
+                      const isActive = formFontScale === preset;
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => handleSelectPreset(preset)}
+                          className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold transition-all border ${isActive
+                              ? 'bg-brand-orange text-white border-brand-orange shadow-sm'
+                              : 'bg-bg-main text-text-muted border-border-light hover:text-text-main'
+                            }`}
+                        >
+                          {preset}%
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Live Proportion Preview Box */}
+                <div className="p-3 bg-surface border border-dashed border-border-light rounded-xl flex items-center justify-between text-text-main">
+                  <div>
+                    <div className="font-bold text-sm">Sample Menu Item (Zigni Beef)</div>
+                    <div className="text-xs text-text-muted">Table 4 • 2x Portions @ 180.00 Nfk</div>
+                  </div>
+                  <span className="font-mono font-extrabold text-base text-brand-orange">360.00 Nfk</span>
+                </div>
               </div>
 
               {/* Operational Workflow Settings: Pay-as-you-go & KOT Prices */}

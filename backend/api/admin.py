@@ -12,7 +12,6 @@ admin.site.site_title = "Zemen POS Admin"
 admin.site.index_title = "Back-Office Administration"
 
 # Strictly restrict Django Admin Panel (/admin/) access to superadmin and Django superusers only.
-# Standard 'admin' role has full POS app rights but is rejected from this Django admin portal.
 admin.site.has_permission = lambda request: bool(
     request.user and
     request.user.is_active and
@@ -359,4 +358,4 @@ class LogAdmin(admin.ModelAdmin):
 
 @admin.register(Setting)
 class SettingAdmin(admin.ModelAdmin):
-    list_display = ('venue_name', 'printer_target', 'auto_print_receipt', 'auto_settle_orders', 'print_price_on_kot', 'is_setup_completed')
+    list_display = ('venue_name', 'font_scale', 'printer_target', 'auto_print_receipt', 'auto_settle_orders', 'print_price_on_kot', 'is_setup_completed')

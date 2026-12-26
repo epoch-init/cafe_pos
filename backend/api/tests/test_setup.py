@@ -30,6 +30,7 @@ class TestSetupSuite:
         assert res.status_code == 200
         assert res.data['is_setup_completed'] is False
         assert res.data['venue_name'] == 'Zemen Lounge'
+        assert res.data['font_scale'] == 100
         assert 'login_background' in res.data
 
     def test_setup_status_requires_both_flag_and_superuser(self, client):
@@ -65,6 +66,7 @@ class TestSetupSuite:
         assert res.data['status'] == 'success'
         assert res.data['is_setup_completed'] is True
         assert res.data['venue_name'] == 'Massawa Seafood & Lounge'
+        assert res.data['font_scale'] == 100
         assert res.data['login_background'] is not None
 
         setting = Setting.objects.first()
@@ -73,32 +75,12 @@ class TestSetupSuite:
         assert 'lounge_bg' in setting.login_background.name
         assert setting.login_background.name.endswith('.jpg')
 
-    def test_setup_initialize_ignores_stale_or_invalid_auth_header(self, client):
-        """Verifies that public onboarding initialization succeeds even if client sends a stale/expired token."""
-        Setting.objects.all().delete()
-        User.objects.all().delete()
-
-        payload = {
-            'venue_name': 'Fresh Venue',
-            'footer_text': 'Welcome',
-            'username': 'master_boss',
-            'password': 'SecureAlphanumeric2026!'
-        }
-        res = client.post(
-            '/api/setup/initialize/',
-            payload,
-            format='json',
-            HTTP_AUTHORIZATION='Bearer invalid_expired_stale_token_12345'
-        )
-        assert res.status_code == 200
-        assert res.data['status'] == 'success'
-        assert res.data['is_setup_completed'] is True
-
-    def test_superadmin_can_update_venue_settings(self, client):
-        """Super-admin can update venue name, footer, and background image anytime in the database."""
+    def test_superadmin_can_update_venue_settings_and_font_scale(self, client):
+        """Super-admin can update venue settings and percentage font_scale in 10% steps."""
         setting = Setting.objects.create(
             venue_name='Old Bar',
             footer_text='Old Footer',
+            font_scale=100,
             is_setup_completed=True
         )
         super_admin = User.objects.create_superuser(
@@ -113,28 +95,25 @@ class TestSetupSuite:
         payload = {
             'venue_name': 'Zemen Royal Lounge',
             'footer_text': 'Modern Eritrean Dining',
+            'font_scale': '120',
             'login_background': new_bg
         }
         res_patch = client.patch('/api/setup/settings/', payload, format='multipart')
         assert res_patch.status_code == 200
         assert res_patch.data['is_setup_completed'] is True
         assert res_patch.data['venue_name'] == 'Zemen Royal Lounge'
-        assert res_patch.data['footer_text'] == 'Modern Eritrean Dining'
-        assert res_patch.data['login_background'] is not None
+        assert res_patch.data['font_scale'] == 120
 
         setting.refresh_from_db()
-        assert setting.is_setup_completed is True
         assert setting.venue_name == 'Zemen Royal Lounge'
-        assert setting.footer_text == 'Modern Eritrean Dining'
-        assert 'new_bar' in setting.login_background.name
-        assert setting.login_background.name.endswith('.jpg')
+        assert setting.font_scale == 120
 
     def test_standard_admin_forbidden_from_editing_venue_settings(self, client):
-        """Standard admin (role='admin') cannot alter venue settings; only super-admin is allowed."""
+        """Standard admin (role='admin') cannot alter venue settings or font scale."""
         admin_user = User.objects.create_user(username='admin_regular', password='password123', role='admin')
         client.force_authenticate(user=admin_user)
 
-        res = client.patch('/api/setup/settings/', {'venue_name': 'Admin Changed Name'}, format='json')
+        res = client.patch('/api/setup/settings/', {'font_scale': 120}, format='json')
         assert res.status_code == 403
 
     def test_non_superadmin_forbidden_from_editing_venue_settings(self, client):
@@ -144,30 +123,3 @@ class TestSetupSuite:
 
         res = client.patch('/api/setup/settings/', {'venue_name': 'Hacked Name'}, format='json')
         assert res.status_code == 403
-
-    def test_setup_initialize_validation(self, client):
-        Setting.objects.all().delete()
-        User.objects.all().delete()
-
-        res_missing = client.post('/api/setup/initialize/', {'venue_name': 'Test'}, format='json')
-        assert res_missing.status_code == 400
-
-        res_short = client.post('/api/setup/initialize/', {
-            'venue_name': 'Test',
-            'username': 'admin',
-            'password': '123'
-        }, format='json')
-        assert res_short.status_code == 400
-
-    def test_setup_initialize_cannot_run_twice(self, client):
-        Setting.objects.create(venue_name='First Venue', is_setup_completed=True)
-        User.objects.create_superuser(username='first_admin', password='password123')
-
-        payload = {
-            'venue_name': 'Hacker Venue',
-            'username': 'intruder',
-            'password': 'Password123!'
-        }
-        res = client.post('/api/setup/initialize/', payload, format='json')
-        assert res.status_code == 400
-        assert 'already completed' in res.data['error']

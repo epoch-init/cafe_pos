@@ -25,7 +25,7 @@ def get_server_lan_ip():
 class SetupStatusView(APIView):
     """
     Public endpoint to check if initial system onboarding has occurred.
-    Resolves the server's local LAN URL for the mobile connection QR code.
+    Resolves the server's local LAN URL for the mobile connection QR code and font scaling.
     """
     authentication_classes = []
     permission_classes = []
@@ -60,6 +60,7 @@ class SetupStatusView(APIView):
             'auto_print_receipt': setting.auto_print_receipt,
             'auto_settle_orders': setting.auto_settle_orders,
             'print_price_on_kot': setting.print_price_on_kot,
+            'font_scale': getattr(setting, 'font_scale', 100),
         })
 
 class SetupInitializeView(APIView):
@@ -151,6 +152,7 @@ class SetupInitializeView(APIView):
             'auto_print_receipt': setting.auto_print_receipt,
             'auto_settle_orders': setting.auto_settle_orders,
             'print_price_on_kot': setting.print_price_on_kot,
+            'font_scale': setting.font_scale,
             'access': str(refresh.access_token),
             'refresh': str(refresh),
             'user': {
@@ -186,6 +188,7 @@ class VenueSettingView(APIView):
             'auto_print_receipt': setting.auto_print_receipt,
             'auto_settle_orders': setting.auto_settle_orders,
             'print_price_on_kot': setting.print_price_on_kot,
+            'font_scale': setting.font_scale,
         })
 
     @transaction.atomic
@@ -216,6 +219,16 @@ class VenueSettingView(APIView):
         if print_kot_price is not None:
             setting.print_price_on_kot = bool(str(print_kot_price).lower() in ('true', '1', 'yes'))
 
+        font_scale = request.data.get('font_scale')
+        if font_scale is not None:
+            try:
+                scale_val = int(font_scale)
+                # Clamp between 70% and 150% in steps of 10%
+                scale_val = max(70, min(150, round(scale_val / 10) * 10))
+                setting.font_scale = scale_val
+            except (ValueError, TypeError):
+                pass
+
         if 'login_background' in request.FILES:
             setting.login_background = request.FILES['login_background']
         elif 'login_background' in request.data and request.data['login_background'] in ('', 'null', None):
@@ -240,4 +253,5 @@ class VenueSettingView(APIView):
             'auto_print_receipt': setting.auto_print_receipt,
             'auto_settle_orders': setting.auto_settle_orders,
             'print_price_on_kot': setting.print_price_on_kot,
+            'font_scale': setting.font_scale,
         })

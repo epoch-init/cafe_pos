@@ -44,6 +44,9 @@ class Setting(models.Model):
     auto_settle_orders = models.BooleanField(default=False)
     print_price_on_kot = models.BooleanField(default=True)
 
+    # UI Customization & Proportional Font Size Scaling (100% is standard)
+    font_scale = models.PositiveSmallIntegerField(default=100)
+
     def __str__(self):
         return self.venue_name
 
