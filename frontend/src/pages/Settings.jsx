@@ -8,7 +8,7 @@ import {
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
 import useAuthStore from '../store/authStore';
-import useVenueStore, { applyFontScaleToDOM } from '../store/venueStore';
+import useVenueStore, { getInitialFontScale } from '../store/venueStore';
 
 export default function Settings() {
   const { t } = useTranslation();
@@ -16,7 +16,7 @@ export default function Settings() {
   const {
     venueName, footerText, loginBackground,
     printerTarget, autoPrintReceipt, autoSettleOrders, printPriceOnKot,
-    fontScale, setVenueDetails
+    fontScale, setFontScale, setVenueDetails
   } = useVenueStore();
 
   // ONLY Super-Admins (role === 'superadmin' or is_superuser === true) can view and change system settings
@@ -28,6 +28,9 @@ export default function Settings() {
   const [confirmPin, setConfirmPin] = useState('');
   const [pinLoading, setPinLoading] = useState(false);
 
+  // Active scale resolved from store or local storage fallback
+  const activeScale = fontScale || getInitialFontScale();
+
   // Venue Settings State
   const [formVenueName, setFormVenueName] = useState(venueName || '');
   const [formFooterText, setFormFooterText] = useState(footerText || '');
@@ -35,7 +38,7 @@ export default function Settings() {
   const [formAutoPrint, setFormAutoPrint] = useState(autoPrintReceipt || false);
   const [formAutoSettle, setFormAutoSettle] = useState(autoSettleOrders || false);
   const [formPrintKotPrice, setFormPrintKotPrice] = useState(printPriceOnKot !== undefined ? printPriceOnKot : true);
-  const [formFontScale, setFormFontScale] = useState(fontScale || 100);
+  const [formFontScale, setFormFontScale] = useState(activeScale);
   const [newBgFile, setNewBgFile] = useState(null);
   const [bgPreview, setBgPreview] = useState(loginBackground || null);
   const [venueLoading, setVenueLoading] = useState(false);
@@ -51,25 +54,40 @@ export default function Settings() {
     setFormAutoPrint(autoPrintReceipt || false);
     setFormAutoSettle(autoSettleOrders || false);
     setFormPrintKotPrice(printPriceOnKot !== undefined ? printPriceOnKot : true);
-    setFormFontScale(fontScale || 100);
+    setFormFontScale(fontScale || getInitialFontScale());
     setBgPreview(loginBackground || null);
   }, [venueName, footerText, loginBackground, printerTarget, autoPrintReceipt, autoSettleOrders, printPriceOnKot, fontScale]);
 
   // Stepper handlers: increase / decrease proportionally by 10%
-  const handleScaleStep = (delta) => {
+  const handleScaleStep = async (delta) => {
     const next = Math.max(70, Math.min(150, formFontScale + delta));
     setFormFontScale(next);
-    applyFontScaleToDOM(next); // Immediate live visual preview across the terminal
+    setFontScale(next); // Synchronizes venueStore, localStorage, and document style
+    try {
+      await api.patch('setup/settings/', { font_scale: next });
+    } catch (e) {
+      // Backend sync occurs on explicit save if offline
+    }
   };
 
-  const handleSelectPreset = (preset) => {
+  const handleSelectPreset = async (preset) => {
     setFormFontScale(preset);
-    applyFontScaleToDOM(preset);
+    setFontScale(preset); // Synchronizes venueStore, localStorage, and document style
+    try {
+      await api.patch('setup/settings/', { font_scale: preset });
+    } catch (e) {
+      // Handled
+    }
   };
 
-  const handleResetScale = () => {
+  const handleResetScale = async () => {
     setFormFontScale(100);
-    applyFontScaleToDOM(100);
+    setFontScale(100);
+    try {
+      await api.patch('setup/settings/', { font_scale: 100 });
+    } catch (e) {
+      // Handled
+    }
   };
 
   const handlePinSubmit = async (e) => {

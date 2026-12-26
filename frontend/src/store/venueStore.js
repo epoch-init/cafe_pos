@@ -48,7 +48,7 @@ const useVenueStore = create((set) => ({
   fetchSetupStatus: async () => {
     try {
       const res = await api.get('setup/status/');
-      const serverScale = res.data.font_scale ? parseInt(res.data.font_scale, 10) : 100;
+      const serverScale = res.data.font_scale ? parseInt(res.data.font_scale, 10) : getInitialFontScale();
       applyFontScaleToDOM(serverScale);
 
       set({
@@ -71,8 +71,9 @@ const useVenueStore = create((set) => ({
   },
 
   setFontScale: (scale) => {
-    applyFontScaleToDOM(scale);
-    set({ fontScale: scale });
+    const validScale = Math.max(70, Math.min(150, parseInt(scale, 10) || 100));
+    applyFontScaleToDOM(validScale);
+    set({ fontScale: validScale });
   },
 
   setVenueDetails: ({ venueName, footerText, loginBackground, printerTarget, autoPrintReceipt, autoSettleOrders, printPriceOnKot, fontScale, isSetupCompleted }) => {
