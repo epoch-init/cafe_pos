@@ -31,7 +31,8 @@ def table_setup():
     manager.role = 'manager'
     manager.save()
 
-    shift = AccountingDay.objects.create(name='Active Shift', active_status=True)
+    shift_1 = AccountingDay.objects.create(name='Morning Shift', active_status=False)
+    shift_2 = AccountingDay.objects.create(name='Evening Shift', active_status=True)
 
     cat = Category.objects.create(name='Drinks')
     product = Product.objects.create(name='Soda', price=Decimal('25.00'), category=cat, stock_quantity=Decimal('50.00'))
@@ -45,9 +46,10 @@ def table_setup():
         opener_user=waiter_bob
     )
 
+    # Sale in shift_2 on Table 2
     sale = Sale.objects.create(
         user=waiter_bob,
-        accounting_day=shift,
+        accounting_day=shift_2,
         total=Decimal('250.00'),
         paid_amount=Decimal('0.00'),
         is_paid=False,
@@ -74,6 +76,8 @@ def table_setup():
         'manager': manager,
         'free_table': free_table,
         'occupied_table': occupied_table,
+        'shift_1': shift_1,
+        'shift_2': shift_2,
         'product': product,
         'burger': burger,
         'sale': sale
@@ -88,7 +92,6 @@ class TestTablesInspectionAndPrivilegesSuite:
         free_tbl = table_setup['free_table']
         product = table_setup['product']
 
-        # 1. Place order on free table as Admin
         payload = {
             "items": [
                 {
@@ -109,6 +112,32 @@ class TestTablesInspectionAndPrivilegesSuite:
         assert free_tbl.status == 'occupied'
         assert free_tbl.running_total == Decimal('50.00')
 
+    def test_table_history_endpoint_shift_based_filtering(self, client, table_setup):
+        """Verifies table history can be queried with shift_id parameter and defaults to active shift."""
+        client.force_authenticate(user=table_setup['admin'])
+        occupied = table_setup['occupied_table']
+        shift_2 = table_setup['shift_2']
+        shift_1 = table_setup['shift_1']
+
+        # Query specific shift_2
+        res = client.get(f'/api/tables/{occupied.id}/history/?shift_id={shift_2.id}')
+        assert res.status_code == 200
+        data = res.data
+
+        assert data['table']['name'] == '2'
+        assert data['selected_shift']['id'] == shift_2.id
+        assert data['summary']['total_orders'] == 1
+        assert data['summary']['total_revenue'] == 250.00
+        assert len(data['orders']) == 1
+        assert len(data['shifts']) >= 2
+
+        # Query shift_1 (which had zero orders on Table 2)
+        res_empty = client.get(f'/api/tables/{occupied.id}/history/?shift_id={shift_1.id}')
+        assert res_empty.status_code == 200
+        assert res_empty.data['summary']['total_orders'] == 0
+        assert res_empty.data['summary']['total_revenue'] == 0.0
+        assert len(res_empty.data['orders']) == 0
+
     def test_admin_can_inspect_table_orders_summary_read_only(self, client, table_setup):
         """Admin can call orders_summary endpoint to review all ordered items on a table."""
         client.force_authenticate(user=table_setup['admin'])
@@ -125,22 +154,6 @@ class TestTablesInspectionAndPrivilegesSuite:
         item_names = [it['product_name'] for it in data['rounds'][0]['items']]
         assert 'Soda' in item_names
         assert 'Burger' in item_names
-
-    def test_table_history_endpoint(self, client, table_setup):
-        """Verifies the table history audit endpoint returns top items, orders, and KPIs."""
-        client.force_authenticate(user=table_setup['admin'])
-        occupied = table_setup['occupied_table']
-
-        res = client.get(f'/api/tables/{occupied.id}/history/')
-        assert res.status_code == 200
-        data = res.data
-
-        assert data['table']['name'] == '2'
-        assert data['summary']['total_orders'] == 1
-        assert data['summary']['total_revenue'] == 250.00
-        assert len(data['orders']) == 1
-        assert len(data['top_items']) >= 1
-        assert data['server_activity'][0]['username'] == 'waiter_bob'
 
     def test_admin_is_rejected_from_freeing_or_closing_table(self, client, table_setup):
         """Admin cannot free or settle an occupied table."""

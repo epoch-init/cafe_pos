@@ -9,7 +9,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 from datetime import timedelta
 from decimal import Decimal
-from api.models import Table, TableOrder, Sale, SaleItem, Product, Log, Setting
+from api.models import Table, TableOrder, Sale, SaleItem, Product, Log, Setting, AccountingDay
 from api.serializers.tables import TableSerializer
 from api.permissions import IsCashierOrAdmin, IsSuperAdminUser
 from api.services.inventory_service import restore_inventory_for_sale_item
@@ -86,24 +86,68 @@ class TableViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['get'])
     def history(self, request, pk=None):
         """
-        Table sales and order history audit endpoint.
-        Returns historical sales, revenue metrics, top items ordered at this table,
-        server activity breakdown, and itemized orders within the date range.
+        Shift-based and date-based table sales history audit endpoint.
+        Filters by shift_id if provided (defaulting to active shift), or custom date range.
+        Returns shifts list for dropdown, summary KPIs, top items, server breakdown, and orders.
         """
         table = self.get_object()
 
+        shift_id = request.query_params.get('shift_id')
         start_date_str = request.query_params.get('start_date')
         end_date_str = request.query_params.get('end_date')
 
-        end_date = parse_date(end_date_str) if end_date_str else timezone.localtime(timezone.now()).date()
-        start_date = parse_date(start_date_str) if start_date_str else end_date - timedelta(days=30)
-        end_date_inclusive = end_date + timedelta(days=1)
+        all_shifts = AccountingDay.objects.all().order_by('-datetime_opened')
+        shifts_data = [
+            {
+                "id": s.id,
+                "name": s.name,
+                "shift_type": s.shift_type,
+                "datetime_opened": s.datetime_opened,
+                "datetime_closed": s.datetime_closed,
+                "active_status": s.active_status,
+            }
+            for s in all_shifts[:60]
+        ]
 
-        table_sales = Sale.objects.filter(
-            table=table,
-            created_at__gte=start_date,
-            created_at__lt=end_date_inclusive
-        ).select_related('user').prefetch_related('items__product', 'items__variant').order_by('-created_at')
+        selected_shift = None
+        filter_mode = "shift"
+
+        if shift_id and shift_id not in ('all', ''):
+            try:
+                selected_shift = AccountingDay.objects.get(id=shift_id)
+            except (AccountingDay.DoesNotExist, ValueError):
+                selected_shift = None
+
+        # Default to active shift or latest shift if no explicit filter is given
+        if not selected_shift and not start_date_str and not end_date_str and shift_id != 'all':
+            selected_shift = all_shifts.filter(active_status=True).first() or all_shifts.first()
+
+        if selected_shift:
+            table_sales = Sale.objects.filter(
+                table=table,
+                accounting_day=selected_shift
+            ).select_related('user').prefetch_related('items__product', 'items__variant').order_by('-created_at')
+
+            date_range_info = {
+                "start_date": str(selected_shift.datetime_opened.date()),
+                "end_date": str((selected_shift.datetime_closed or timezone.now()).date())
+            }
+        else:
+            filter_mode = "date_range"
+            end_date = parse_date(end_date_str) if end_date_str else timezone.localtime(timezone.now()).date()
+            start_date = parse_date(start_date_str) if start_date_str else end_date - timedelta(days=30)
+            end_date_inclusive = end_date + timedelta(days=1)
+
+            table_sales = Sale.objects.filter(
+                table=table,
+                created_at__gte=start_date,
+                created_at__lt=end_date_inclusive
+            ).select_related('user').prefetch_related('items__product', 'items__variant').order_by('-created_at')
+
+            date_range_info = {
+                "start_date": str(start_date),
+                "end_date": str(end_date)
+            }
 
         completed_sales = table_sales.filter(is_void=False)
         voided_sales = table_sales.filter(is_void=True)
@@ -168,10 +212,17 @@ class TableViewSet(viewsets.ModelViewSet):
                 "running_total": float(table.running_total),
                 "opener_username": table.opener_user.username if table.opener_user else None,
             },
-            "date_range": {
-                "start_date": str(start_date),
-                "end_date": str(end_date)
-            },
+            "shifts": shifts_data,
+            "selected_shift": {
+                "id": selected_shift.id,
+                "name": selected_shift.name,
+                "shift_type": selected_shift.shift_type,
+                "datetime_opened": selected_shift.datetime_opened,
+                "datetime_closed": selected_shift.datetime_closed,
+                "active_status": selected_shift.active_status,
+            } if selected_shift else None,
+            "filter_mode": filter_mode,
+            "date_range": date_range_info,
             "summary": {
                 "total_revenue": total_revenue,
                 "total_orders": total_orders,

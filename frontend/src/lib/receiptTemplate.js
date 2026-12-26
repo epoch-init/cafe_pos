@@ -32,7 +32,6 @@ export function generateCustomerReceiptHtml({
     const price = parseFloat(item.price || item.unit_price || 0);
     const lineTotal = (qty * price).toFixed(2);
     const variant = item.variant_name || item.variant || item.portion_name;
-    // Always prioritize English receipt_name or name
     let displayName = item.receipt_name || item.name || item.product_name || "Item";
     if (variant && !displayName.includes(`(${variant})`)) {
       displayName = `${displayName} (${variant})`;
@@ -155,7 +154,6 @@ export function generateKitchenTicketHtml({
     roundTotal += lineTotal;
 
     const variant = item.variant_name || item.variant || item.portion_name;
-    // Always prioritize English receipt_name or name
     let displayName = item.receipt_name || item.name || item.product_name || "Item";
     if (variant && !displayName.includes(`(${variant})`)) {
       displayName = `${displayName} (${variant})`;
@@ -576,9 +574,14 @@ export function generateTableAuditA4Html({
   const now = new Date();
   const tbl = reportData.table || {};
   const sum = reportData.summary || {};
+  const shift = reportData.selected_shift;
   const topItems = reportData.top_items || [];
   const serverActivity = reportData.server_activity || [];
   const orders = reportData.orders || [];
+
+  const scopeLabel = shift
+    ? `Shift #${shift.id}: ${shift.name} (${new Date(shift.datetime_opened).toLocaleString()})`
+    : `Period: ${dateRange.start_date || '—'} → ${dateRange.end_date || '—'}`;
 
   return `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #111827; line-height: 1.5;">
@@ -590,7 +593,7 @@ export function generateTableAuditA4Html({
         </div>
         <div style="text-align: right;">
           <div style="font-size: 18px; font-weight: 800; color: #f97316;">TABLE: ${tbl.name || 'Table'}</div>
-          <div style="font-size: 11px; color: #6b7280; margin-top: 2px;">Period: ${dateRange.start_date || '—'} → ${dateRange.end_date || '—'}</div>
+          <div style="font-size: 11px; color: #6b7280; margin-top: 2px;">${scopeLabel}</div>
         </div>
       </div>
 
