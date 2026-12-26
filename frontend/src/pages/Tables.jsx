@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Coffee, Plus, Banknote, X, MonitorSmartphone,
-  Lock, ArrowRightLeft, Printer, Ban, Clock, CheckCircle2, Eye, ShieldAlert
+  Lock, ArrowRightLeft, Printer, Ban, Clock, CheckCircle2, Eye, History
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
@@ -22,7 +22,7 @@ export default function Tables() {
   const [staffUsers, setStaffUsers] = useState([]);
   const [selectedTable, setSelectedTable] = useState(null);
 
-  // Table items inspection summary for Admin read-only mode
+  // Table items inspection summary for active table view
   const [tableOrdersSummary, setTableOrdersSummary] = useState(null);
   const [loadingSummary, setLoadingSummary] = useState(false);
 
@@ -39,7 +39,7 @@ export default function Tables() {
   const [amountTendered, setAmountTendered] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // Admin role check: Admin can only inspect active table items without closing/freeing
+  // Role checks
   const isAdminRole = user?.role === 'admin' && !user?.is_superuser;
   const isSuperadminOrManager = user?.role === 'superadmin' || user?.role === 'manager' || user?.is_superuser;
 
@@ -84,15 +84,13 @@ export default function Tables() {
   };
 
   const handleTableClick = async (table) => {
+    // If the table is free, both staff and admin can place orders directly
     if (table.status === 'free') {
-      if (isAdminRole) {
-        toast('Admins have read-only inspection access on floor tables.', { icon: 'ℹ️' });
-        return;
-      }
       navigate(`/pos?table_id=${table.id}`);
       return;
     }
 
+    // Occupied table
     const isOpener = table.opener_id === user?.id || table.opener_username === user?.username;
     const canAccess = isOpener || isSuperadminOrManager || isAdminRole || user?.role === 'cashier';
 
@@ -108,7 +106,7 @@ export default function Tables() {
     setAmountTendered(parseFloat(table.running_total).toFixed(2));
     setIsDetailModalOpen(true);
 
-    // Fetch the table's itemized orders summary for inspection
+    // Fetch itemized orders summary for inspection
     setLoadingSummary(true);
     try {
       const res = await api.get(`tables/${table.id}/orders_summary/`);
@@ -293,18 +291,30 @@ export default function Tables() {
             {t('dining_floor')}
           </h1>
           <p className="text-text-muted text-xs md:text-sm mt-0.5">
-            {isAdminRole
-              ? 'Administrator Inspection View: Tap any occupied table to view ordered items (Read-Only).'
-              : autoSettleOrders
-                ? t('pay_as_you_go_desc')
-                : 'Traditional Tab Mode: Open tabs settled at the end of the customer visit'}
+            {autoSettleOrders
+              ? t('pay_as_you_go_desc')
+              : 'Traditional Tab Mode: Open tabs settled at the end of the customer visit'}
           </p>
         </div>
 
-        <div className="hidden sm:flex items-center gap-2 px-3.5 py-1.5 rounded-xl border border-border-light bg-bg-main text-xs font-mono font-bold">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="text-text-muted uppercase tracking-wider">{user?.role}:</span>
-          <span className="text-text-main">@{user?.username}</span>
+        <div className="flex items-center gap-2">
+          {/* Admin / Manager direct link to Table Analytics & History */}
+          {(isAdminRole || isSuperadminOrManager) && (
+            <button
+              onClick={() => navigate('/admin/floor')}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-bg-main border border-border-light text-text-main hover:border-brand-orange hover:text-brand-orange text-xs font-bold transition-all shadow-sm"
+              title="View all tables history, orders, and turnover analytics"
+            >
+              <History size={15} className="text-brand-orange" />
+              <span className="hidden sm:inline">{t('table_history') || 'Table History'}</span>
+            </button>
+          )}
+
+          <div className="hidden sm:flex items-center gap-2 px-3.5 py-1.5 rounded-xl border border-border-light bg-bg-main text-xs font-mono font-bold">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="text-text-muted uppercase tracking-wider">{user?.role}:</span>
+            <span className="text-text-main">@{user?.username}</span>
+          </div>
         </div>
       </header>
 
@@ -383,17 +393,16 @@ export default function Tables() {
         {/* Naturally Ordered Tables Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 md:gap-6">
 
-          {!isAdminRole && (
-            <div
-              onClick={() => navigate('/pos')}
-              className="aspect-square bg-gradient-to-br from-stone-800 to-stone-950 rounded-2xl p-4 cursor-pointer hover:-translate-y-1 hover:shadow-xl transition-all active:scale-95 flex flex-col items-center justify-center text-white border-2 border-transparent hover:border-brand-orange/60 shadow-sm group"
-            >
-              <MonitorSmartphone size={38} className="mb-2 opacity-80 group-hover:opacity-100 group-hover:scale-110 transition-all text-amber-400" />
-              <span className="font-bold text-center leading-tight text-sm">
-                {t('quick_walk_in')}
-              </span>
-            </div>
-          )}
+          {/* Quick Walk-in: Available for Staff & Admin */}
+          <div
+            onClick={() => navigate('/pos')}
+            className="aspect-square bg-gradient-to-br from-stone-800 to-stone-950 rounded-2xl p-4 cursor-pointer hover:-translate-y-1 hover:shadow-xl transition-all active:scale-95 flex flex-col items-center justify-center text-white border-2 border-transparent hover:border-brand-orange/60 shadow-sm group"
+          >
+            <MonitorSmartphone size={38} className="mb-2 opacity-80 group-hover:opacity-100 group-hover:scale-110 transition-all text-amber-400" />
+            <span className="font-bold text-center leading-tight text-sm">
+              {t('quick_walk_in')}
+            </span>
+          </div>
 
           {tables.map(table => {
             const isFree = table.status === 'free';
@@ -406,9 +415,7 @@ export default function Tables() {
                 onClick={() => handleTableClick(table)}
                 className={`aspect-square rounded-2xl p-4 flex flex-col items-center justify-center border-2 shadow-sm relative overflow-hidden select-none transition-all duration-200
                   ${isFree
-                    ? isAdminRole
-                      ? 'bg-surface border-border-light text-text-muted cursor-default opacity-60'
-                      : 'bg-surface border-border-light hover:border-brand-orange text-text-main cursor-pointer hover:-translate-y-1 hover:shadow-lg active:scale-95'
+                    ? 'bg-surface border-border-light hover:border-brand-orange text-text-main cursor-pointer hover:-translate-y-1 hover:shadow-lg active:scale-95'
                     : isLocked
                       ? 'bg-surface/50 border-stone-300 dark:border-stone-800 text-text-muted opacity-65 cursor-not-allowed hover:border-red-400/40'
                       : autoSettleOrders
@@ -480,7 +487,7 @@ export default function Tables() {
                 </p>
                 {isAdminRole && (
                   <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase font-mono bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
-                    Administrator Read-Only Inspection
+                    Administrator Inspection & Order Mode
                   </span>
                 )}
               </div>
@@ -495,7 +502,7 @@ export default function Tables() {
                 </span>
               </div>
 
-              {/* ORDER ITEMS INSPECTION LIST (Always visible to Admin to review all items ordered at this table) */}
+              {/* ORDER ITEMS INSPECTION LIST */}
               <div className="flex-1 overflow-y-auto my-2 border border-border-light rounded-2xl p-3 bg-bg-main space-y-2 text-xs">
                 <div className="text-[11px] font-bold text-text-muted uppercase tracking-wider flex items-center justify-between pb-1 border-b border-border-light">
                   <span>Ordered Items ({tableOrdersSummary?.rounds_count || 0} Rounds)</span>
@@ -528,30 +535,41 @@ export default function Tables() {
                 )}
               </div>
 
-              {/* ACTION BUTTONS (STRICTLY DISABLED / HIDDEN FOR ADMIN ROLE) */}
+              {/* ACTION BUTTONS: Admin can add rounds and view history */}
               <div className="shrink-0 pt-2 flex flex-col gap-2">
+                {/* Add Round button: enabled for Servers and Admins alike */}
+                <button
+                  onClick={() => navigate(`/pos?table_id=${selectedTable.id}`)}
+                  className="w-full py-3 bg-brand-orange text-white font-bold rounded-xl flex items-center justify-center gap-2 hover:bg-brand-orange-hover shadow-md shadow-brand-orange/20 active:scale-95 transition-all text-xs sm:text-sm"
+                >
+                  <Plus size={16} /> {t('add_round')}
+                </button>
+
+                {/* Direct Link to Full Table Order History */}
+                <button
+                  type="button"
+                  onClick={() => navigate(`/admin/floor/${selectedTable.id}`)}
+                  className="w-full py-2.5 bg-bg-main border border-border-light text-text-main hover:border-brand-orange hover:text-brand-orange rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-colors shadow-sm"
+                >
+                  <History size={15} className="text-brand-orange" />
+                  {t('view_table_history') || 'View Table Order History'}
+                </button>
+
                 {isAdminRole ? (
-                  /* Admin gets strictly a read-only Close button */
+                  /* Admin gets Close Inspection button without settle/closing permissions */
                   <button
                     type="button"
                     onClick={() => {
                       setIsDetailModalOpen(false);
                       setTableOrdersSummary(null);
                     }}
-                    className="w-full py-3 bg-bg-main border border-border-light text-text-main hover:bg-gray-100 dark:hover:bg-stone-800 rounded-xl font-bold text-xs transition-colors"
+                    className="w-full py-2.5 bg-bg-main border border-border-light text-text-muted hover:text-text-main rounded-xl font-bold text-xs transition-colors"
                   >
-                    Close Inspection
+                    {t('close') || 'Close'}
                   </button>
                 ) : (
-                  /* Normal operational flow for Waitstaff, Managers, Superadmins */
+                  /* Operational actions for Waitstaff, Managers, Superadmins */
                   <>
-                    <button
-                      onClick={() => navigate(`/pos?table_id=${selectedTable.id}`)}
-                      className="w-full py-3 bg-brand-orange text-white font-bold rounded-xl flex items-center justify-center gap-2 hover:bg-brand-orange-hover shadow-md shadow-brand-orange/20 active:scale-95 transition-all text-xs sm:text-sm"
-                    >
-                      <Plus size={16} /> {t('add_round')}
-                    </button>
-
                     {autoSettleOrders ? (
                       <>
                         <button

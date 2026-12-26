@@ -8,6 +8,7 @@
  * 2. Kitchen KOT Tickets: 72mm compact with prominent ORDER #, variants, prices, and round total.
  * 3. Z-Reports: Full-page executive A4 layout with alphabetical items sold and auditor void checklists.
  * 4. Thermal Z-Report Slip (80mm): Clean, unstyled monospace ASCII preview matching the physical printout.
+ * 5. Table History Audit (A4): Executive document showing table sales performance, turnover, and orders ledger.
  */
 
 export function generateCustomerReceiptHtml({
@@ -554,6 +555,142 @@ export function generateProductAuditA4Html({
                 <td style="padding: 6px 10px; text-align: right; font-weight: 800; color: #f97316;">$${Number(s.subtotal || 0).toFixed(2)} Nfk</td>
               </tr>
             `).join('') || '<tr><td colspan="7" style="text-align: center; padding: 12px; color: #6b7280;">No transactions recorded.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+
+      <div style="text-align: center; border-top: 1px solid #e5e7eb; padding-top: 12px; font-size: 10px; color: #9ca3af;">
+        ${venueName} • Certified Management Audit Document • Generated ${now.toLocaleString()}
+      </div>
+
+    </div>
+  `;
+}
+
+export function generateTableAuditA4Html({
+  venueName = 'Zemen Lounge',
+  reportData = null,
+  dateRange = {}
+}) {
+  if (!reportData) return '';
+  const now = new Date();
+  const tbl = reportData.table || {};
+  const sum = reportData.summary || {};
+  const topItems = reportData.top_items || [];
+  const serverActivity = reportData.server_activity || [];
+  const orders = reportData.orders || [];
+
+  return `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #111827; line-height: 1.5;">
+      
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e5e7eb; padding-bottom: 16px; margin-bottom: 20px;">
+        <div>
+          <h1 style="font-size: 24px; font-weight: 900; margin: 0; color: #111827;">${(venueName || 'Zemen POS').toUpperCase()}</h1>
+          <p style="font-size: 12px; color: #6b7280; margin: 2px 0 0 0;">Table Performance & Turnover Audit Statement</p>
+        </div>
+        <div style="text-align: right;">
+          <div style="font-size: 18px; font-weight: 800; color: #f97316;">TABLE: ${tbl.name || 'Table'}</div>
+          <div style="font-size: 11px; color: #6b7280; margin-top: 2px;">Period: ${dateRange.start_date || '—'} → ${dateRange.end_date || '—'}</div>
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px;">
+        <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px;">
+          <div style="font-size: 10px; color: #6b7280; font-weight: 700; text-transform: uppercase;">Total Revenue</div>
+          <div style="font-size: 18px; font-weight: 900; color: #f97316; margin-top: 4px;">${Number(sum.total_revenue || 0).toFixed(2)} Nfk</div>
+        </div>
+        <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px;">
+          <div style="font-size: 10px; color: #6b7280; font-weight: 700; text-transform: uppercase;">Orders Served</div>
+          <div style="font-size: 18px; font-weight: 900; color: #111827; margin-top: 4px;">${sum.total_orders || 0} rounds</div>
+        </div>
+        <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px;">
+          <div style="font-size: 10px; color: #6b7280; font-weight: 700; text-transform: uppercase;">Average Ticket</div>
+          <div style="font-size: 18px; font-weight: 900; color: #10b981; margin-top: 4px;">${Number(sum.avg_ticket || 0).toFixed(2)} Nfk</div>
+        </div>
+        <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px;">
+          <div style="font-size: 10px; color: #6b7280; font-weight: 700; text-transform: uppercase;">Table Status</div>
+          <div style="font-size: 16px; font-weight: 900; color: ${sum.currently_occupied ? '#ea580c' : '#15803d'}; margin-top: 4px;">
+            ${sum.currently_occupied ? `Occupied (${Number(sum.active_running_total || 0).toFixed(2)} Nfk)` : 'Free'}
+          </div>
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px;">
+        <div>
+          <h3 style="font-size: 12px; font-weight: 800; text-transform: uppercase; margin-bottom: 8px; color: #374151;">
+            Top Items Ordered at this Table (${topItems.length})
+          </h3>
+          <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
+            <thead>
+              <tr style="background: #f3f4f6; border-top: 1px solid #d1d5db; border-bottom: 1px solid #d1d5db; text-align: left;">
+                <th style="padding: 6px 8px;">Item</th>
+                <th style="padding: 6px 8px; text-align: right;">Qty</th>
+                <th style="padding: 6px 8px; text-align: right;">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${topItems.map(it => `
+                <tr style="border-bottom: 1px solid #e5e7eb;">
+                  <td style="padding: 5px 8px; font-weight: 600;">${it.name}</td>
+                  <td style="padding: 5px 8px; text-align: right;">${it.qty}</td>
+                  <td style="padding: 5px 8px; text-align: right; font-weight: 700; color: #f97316;">${Number(it.revenue || 0).toFixed(2)} Nfk</td>
+                </tr>
+              `).join('') || '<tr><td colspan="3" style="text-align: center; padding: 8px; color: #6b7280;">No data recorded.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+
+        <div>
+          <h3 style="font-size: 12px; font-weight: 800; text-transform: uppercase; margin-bottom: 8px; color: #374151;">
+            Staff Service Breakdown (${serverActivity.length})
+          </h3>
+          <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
+            <thead>
+              <tr style="background: #f3f4f6; border-top: 1px solid #d1d5db; border-bottom: 1px solid #d1d5db; text-align: left;">
+                <th style="padding: 6px 8px;">Server</th>
+                <th style="padding: 6px 8px; text-align: right;">Orders</th>
+                <th style="padding: 6px 8px; text-align: right;">Total Sales</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${serverActivity.map(s => `
+                <tr style="border-bottom: 1px solid #e5e7eb;">
+                  <td style="padding: 5px 8px; font-weight: 600;">@${s.username}</td>
+                  <td style="padding: 5px 8px; text-align: right;">${s.orders}</td>
+                  <td style="padding: 5px 8px; text-align: right; font-weight: 700; color: #10b981;">${Number(s.revenue || 0).toFixed(2)} Nfk</td>
+                </tr>
+              `).join('') || '<tr><td colspan="3" style="text-align: center; padding: 8px; color: #6b7280;">No data recorded.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div style="margin-bottom: 30px;">
+        <h3 style="font-size: 13px; font-weight: 800; text-transform: uppercase; margin-bottom: 8px; color: #374151;">
+          Table Order Audit Trail (${orders.length})
+        </h3>
+        <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
+          <thead>
+            <tr style="background: #f3f4f6; border-top: 1px solid #d1d5db; border-bottom: 1px solid #d1d5db; text-align: left;">
+              <th style="padding: 8px 10px;">Order #</th>
+              <th style="padding: 8px 10px;">Date & Time</th>
+              <th style="padding: 8px 10px;">Server</th>
+              <th style="padding: 8px 10px;">Payment</th>
+              <th style="padding: 8px 10px;">Items Ordered</th>
+              <th style="padding: 8px 10px; text-align: right;">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${orders.map(o => `
+              <tr style="border-bottom: 1px solid #e5e7eb; ${o.is_void ? 'background:#fff1f2;' : ''}">
+                <td style="padding: 6px 10px; font-weight: 700;">#${o.id} ${o.is_void ? '<span style="color:#e11d48;font-size:9px;">[VOID]</span>' : ''}</td>
+                <td style="padding: 6px 10px; color: #6b7280;">${new Date(o.created_at).toLocaleString()}</td>
+                <td style="padding: 6px 10px;">@${o.server_username}</td>
+                <td style="padding: 6px 10px; text-transform: uppercase;">${o.payment_method}</td>
+                <td style="padding: 6px 10px; max-width: 200px;">${(o.items || []).map(i => `${i.qty}x ${i.name}`).join(', ')}</td>
+                <td style="padding: 6px 10px; text-align: right; font-weight: 800; color: ${o.is_void ? '#e11d48' : '#f97316'};">${Number(o.total || 0).toFixed(2)} Nfk</td>
+              </tr>
+            `).join('') || '<tr><td colspan="6" style="text-align: center; padding: 12px; color: #6b7280;">No orders recorded for this table in this range.</td></tr>'}
           </tbody>
         </table>
       </div>

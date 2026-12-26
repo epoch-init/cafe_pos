@@ -6,6 +6,8 @@ from django.db.models import Sum, Q
 from django.db.models.functions import Length
 from django.contrib.auth import get_user_model
 from django.utils import timezone
+from django.utils.dateparse import parse_date
+from datetime import timedelta
 from decimal import Decimal
 from api.models import Table, TableOrder, Sale, SaleItem, Product, Log, Setting
 from api.serializers.tables import TableSerializer
@@ -79,6 +81,109 @@ class TableViewSet(viewsets.ModelViewSet):
             "opener_username": table.opener_user.username if table.opener_user else "Staff",
             "rounds_count": len(rounds),
             "rounds": rounds
+        })
+
+    @action(detail=True, methods=['get'])
+    def history(self, request, pk=None):
+        """
+        Table sales and order history audit endpoint.
+        Returns historical sales, revenue metrics, top items ordered at this table,
+        server activity breakdown, and itemized orders within the date range.
+        """
+        table = self.get_object()
+
+        start_date_str = request.query_params.get('start_date')
+        end_date_str = request.query_params.get('end_date')
+
+        end_date = parse_date(end_date_str) if end_date_str else timezone.localtime(timezone.now()).date()
+        start_date = parse_date(start_date_str) if start_date_str else end_date - timedelta(days=30)
+        end_date_inclusive = end_date + timedelta(days=1)
+
+        table_sales = Sale.objects.filter(
+            table=table,
+            created_at__gte=start_date,
+            created_at__lt=end_date_inclusive
+        ).select_related('user').prefetch_related('items__product', 'items__variant').order_by('-created_at')
+
+        completed_sales = table_sales.filter(is_void=False)
+        voided_sales = table_sales.filter(is_void=True)
+
+        total_revenue = float(completed_sales.aggregate(val=Sum('total'))['val'] or 0)
+        total_orders = completed_sales.count()
+        avg_ticket = round(total_revenue / total_orders, 2) if total_orders > 0 else 0.0
+        void_count = voided_sales.count()
+        void_amount = float(voided_sales.aggregate(val=Sum('total'))['val'] or 0)
+
+        # Top items ordered at this table
+        items_qs = SaleItem.objects.filter(sale__in=completed_sales).select_related('product', 'variant')
+        items_map = {}
+        for item in items_qs:
+            eng_name = get_canonical_english_name(item)
+            if eng_name not in items_map:
+                items_map[eng_name] = {'name': eng_name, 'qty': 0.0, 'revenue': 0.0}
+            items_map[eng_name]['qty'] += float(item.qty)
+            items_map[eng_name]['revenue'] += float(item.subtotal)
+
+        top_items = sorted(items_map.values(), key=lambda x: x['qty'], reverse=True)[:15]
+
+        # Servers who served this table
+        server_map = {}
+        for sale in completed_sales:
+            username = sale.user.username if sale.user else "Staff"
+            if username not in server_map:
+                server_map[username] = {'username': username, 'orders': 0, 'revenue': 0.0}
+            server_map[username]['orders'] += 1
+            server_map[username]['revenue'] += float(sale.total)
+
+        server_activity = sorted(server_map.values(), key=lambda x: x['revenue'], reverse=True)
+
+        orders_list = []
+        for s in table_sales:
+            items_data = [
+                {
+                    "name": get_canonical_english_name(it),
+                    "qty": float(it.qty),
+                    "unit_price": float(it.unit_price),
+                    "subtotal": float(it.subtotal)
+                }
+                for it in s.items.all()
+            ]
+            orders_list.append({
+                "id": s.id,
+                "created_at": s.created_at,
+                "server_username": s.user.username if s.user else "Staff",
+                "payment_method": s.payment_method,
+                "total": float(s.total),
+                "is_paid": s.is_paid,
+                "is_void": s.is_void,
+                "void_reason": s.void_reason,
+                "items": items_data
+            })
+
+        return Response({
+            "table": {
+                "id": table.id,
+                "name": table.name,
+                "status": table.status,
+                "running_total": float(table.running_total),
+                "opener_username": table.opener_user.username if table.opener_user else None,
+            },
+            "date_range": {
+                "start_date": str(start_date),
+                "end_date": str(end_date)
+            },
+            "summary": {
+                "total_revenue": total_revenue,
+                "total_orders": total_orders,
+                "avg_ticket": avg_ticket,
+                "void_count": void_count,
+                "void_amount": void_amount,
+                "currently_occupied": table.status == 'occupied',
+                "active_running_total": float(table.running_total),
+            },
+            "top_items": top_items,
+            "server_activity": server_activity,
+            "orders": orders_list
         })
 
     @action(detail=True, methods=['post'])
@@ -188,7 +293,7 @@ class TableViewSet(viewsets.ModelViewSet):
         if table.status == 'free':
             return Response({"error": "Table is already free."}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Admins are strictly read-only on active table operations
+        # Admins are strictly read-only on active table operations (cannot close or settle tabs)
         if user.role == 'admin' and not user.is_superuser:
             return Response(
                 {"error": "Permission Denied: Administrators can only inspect active table items without closing or freeing tabs."},
