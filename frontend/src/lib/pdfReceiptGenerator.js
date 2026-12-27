@@ -1,7 +1,6 @@
 /**
- * Zero-dependency, client-side vector PDF 1.4 generator for 80mm thermal receipts and kitchen tickets.
- * All prices are tax-inclusive; tax lines removed.
- * 'Hospitality Receipt' text removed as requested.
+ * Zero-dependency client-side vector PDF 1.4 generator for 80mm thermal receipts and kitchen tickets.
+ * Prints table number prominently on both customer receipts and KOTs.
  */
 import { generateUniqueFileName } from './printUtils';
 
@@ -21,7 +20,7 @@ export function generateReceiptPdfBytes({
   const now = new Date();
   const dateStr = `${now.toLocaleDateString()} ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
 
-  const pageWidth = 226; // 80mm in PostScript points
+  const pageWidth = 226;
   const headerHeight = 90;
   const itemsHeight = items.length * 20;
   const totalsHeight = 50;
@@ -70,7 +69,11 @@ export function generateReceiptPdfBytes({
   curY -= 10;
   writeRow('Server:', `@${serverName}`, curY, 'F1', 7.5);
   curY -= 10;
-  writeRow('Destination:', tableName, curY, 'F2', 7.5);
+
+  // Prominent Table #
+  const tableLabel = tableName ? (tableName.toLowerCase().includes('table') || tableName.toLowerCase().includes('walk') ? tableName : `Table ${tableName}`) : 'Walk-in';
+  writeRow('Table #:', tableLabel.toUpperCase(), curY, 'F2', 8.5);
+
   if (saleId) {
     curY -= 10;
     writeRow('Order #:', `#${saleId}`, curY, 'F1', 7.5);
@@ -104,7 +107,6 @@ export function generateReceiptPdfBytes({
   drawDashedLine(curY);
   curY -= 12;
 
-  // Clean Total Due Box
   stream += `0.75 w ${leftMargin} ${(curY - 3).toFixed(2)} ${usableWidth} 16 re S\n`;
   writeText('TOTAL DUE:', leftMargin + 4, curY, 'F2', 9.5);
   const totalStr = `${total.toFixed(2)} Nfk`;
@@ -202,7 +204,8 @@ export function generateKitchenTicketPdfBytes({
   drawLine(curY, 1.5);
   curY -= 14;
 
-  writeCentered(tableName.toUpperCase(), curY, 'F2', 14);
+  const cleanTable = tableName ? (tableName.toLowerCase().includes('table') || tableName.toLowerCase().includes('walk') ? tableName : `Table ${tableName}`) : 'Walk-in';
+  writeCentered(cleanTable.toUpperCase(), curY, 'F2', 14);
   curY -= 12;
   writeCentered(`Server: @${serverName} • Time: ${timeStr}`, curY, 'F1', 8);
   curY -= 10;

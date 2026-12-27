@@ -56,6 +56,7 @@ export default function KitchenOrderPreviewModal({
         await api.post('printers/print-kot/', {
           stationName: station.kitchen_name,
           serverName,
+          tableName,
           order_id: orderId,
           items: station.items,
           kitchen_id: station.kitchen_id,
@@ -111,7 +112,7 @@ export default function KitchenOrderPreviewModal({
           </div>
         )}
 
-        {/* Active Station Ticket Preview (Table / Walk-In text removed) */}
+        {/* Active Station Ticket Preview with Prominent Table # */}
         <div className="flex-1 overflow-y-auto py-2">
           {currentStation && (
             <div className="w-full bg-white text-black p-4 rounded-2xl shadow-md border border-stone-300 mx-auto max-w-[340px]">
@@ -120,6 +121,7 @@ export default function KitchenOrderPreviewModal({
                   venueName,
                   stationName: currentStation.kitchen_name,
                   serverName,
+                  tableName,
                   orderId,
                   items: currentStation.items,
                   printPrices: printPriceOnKot
@@ -139,7 +141,6 @@ export default function KitchenOrderPreviewModal({
           >
             <Printer size={16} /> {printingDirect ? t('scanning') : t('print_all_stations_dispatch')}
           </button>
-
         </div>
       </div>
     </div>

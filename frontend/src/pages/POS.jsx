@@ -26,6 +26,8 @@ export default function POS() {
 
   const { user } = useAuthStore();
   const autoSettleOrders = useVenueStore((state) => state.autoSettleOrders);
+  const manualTableAssignment = useVenueStore((state) => state.manualTableAssignment);
+
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [rawTables, setRawTables] = useState([]);
@@ -50,7 +52,6 @@ export default function POS() {
     fetchWalkinQueueCount();
   }, []);
 
-  // Natural numeric ascending sort on tables list
   const tables = useMemo(() => {
     return [...rawTables].sort((a, b) => {
       return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
@@ -60,18 +61,20 @@ export default function POS() {
   useEffect(() => {
     if (initialTableId > 0 && tables.length > 0) {
       const targetTable = tables.find(t => t.id === initialTableId);
-      if (targetTable && targetTable.status === 'occupied') {
-        const isOpener = targetTable.opener_id === user?.id || targetTable.opener_username === user?.username;
-        const isPrivileged = user?.role === 'admin' || user?.role === 'manager' || user?.role === 'superadmin' || user?.is_superuser;
-        if (!isOpener && !isPrivileged && user?.role === 'waitstaff') {
-          toast.error(`Table ${targetTable.name} is assigned to @${targetTable.opener_username}. Selecting Walk-in.`);
-          setSelectedTableId(0);
-          return;
+      if (targetTable) {
+        // When assignment mode is ON, waitstaff can only order on assigned tables
+        if (manualTableAssignment && user?.role === 'waitstaff') {
+          const isAssigned = targetTable.assigned_staff_id === user?.id || targetTable.assigned_staff_username === user?.username;
+          if (!isAssigned) {
+            toast.error(`Table ${targetTable.name} is not assigned to you. Selecting Walk-in.`);
+            setSelectedTableId(0);
+            return;
+          }
         }
       }
       setSelectedTableId(initialTableId);
     }
-  }, [initialTableId, tables, user]);
+  }, [initialTableId, tables, user, manualTableAssignment]);
 
   const fetchInitialData = async () => {
     try {
@@ -147,8 +150,8 @@ export default function POS() {
       items: items.map(i => ({
         product_id: i.product_id,
         variant_id: i.variant_id,
-        name: i.name, // Strictly English
-        receipt_name: i.receipt_name, // Strictly English
+        name: i.name,
+        receipt_name: i.receipt_name,
         qty: i.qty,
         price: i.price
       })),
@@ -183,7 +186,6 @@ export default function POS() {
       setIsKitchenOrderModalOpen(false);
       setIsMobileCartOpen(false);
 
-      // Return waitstaff directly to Dining Floor & Tables
       if (!isWalkin) {
         navigate('/');
       }
@@ -354,9 +356,13 @@ export default function POS() {
             <option value={0}>{t('walk_in_send_kitchen')}</option>
             {tables.map(tItem => {
               const isFree = tItem.status === 'free';
-              const isMyTable = tItem.opener_id === user?.id || tItem.opener_username === user?.username;
-              const isPrivileged = user?.role === 'admin' || user?.role === 'manager' || user?.role === 'superadmin' || user?.is_superuser;
-              const isLocked = !isFree && !isMyTable && !isPrivileged && user?.role === 'waitstaff';
+
+              // Lock calculation: if manual assignment is ON, check assignment
+              let isLocked = false;
+              if (manualTableAssignment && user?.role === 'waitstaff') {
+                const isAssigned = tItem.assigned_staff_id === user?.id || tItem.assigned_staff_username === user?.username;
+                isLocked = !isAssigned;
+              }
 
               return (
                 <option
@@ -364,13 +370,13 @@ export default function POS() {
                   value={tItem.id}
                   disabled={isLocked}
                 >
-                  {isFree
-                    ? `ጠረጴዛ ${tItem.name} (${t('free')})`
-                    : isLocked
-                      ? `🔒 ጠረጴዛ ${tItem.name} (@${tItem.opener_username})`
+                  {isLocked
+                    ? `🔒 ጠረጴዛ ${tItem.name} (@${tItem.assigned_staff_username || 'Unassigned'})`
+                    : isFree
+                      ? `ጠረጴዛ ${tItem.name} (${t('free')})`
                       : autoSettleOrders
-                        ? `ጠረጴዛ ${tItem.name} (${isMyTable ? t('my_table') : '@' + tItem.opener_username} - ${t('seated_paid')})`
-                        : `ጠረጴዛ ${tItem.name} (${isMyTable ? t('my_table') : '@' + tItem.opener_username} - ${parseFloat(tItem.running_total).toFixed(2)} Nfk)`}
+                        ? `ጠረጴዛ ${tItem.name} (@${tItem.opener_username} - ${t('seated_paid')})`
+                        : `ጠረጴዛ ${tItem.name} (@${tItem.opener_username} - ${parseFloat(tItem.running_total).toFixed(2)} Nfk)`}
                 </option>
               );
             })}
@@ -447,7 +453,6 @@ export default function POS() {
             const varUiTitle = (isTigrinya && variant.variant_name_ti) ? variant.variant_name_ti : variant.variant_name;
             const combinedUiTitle = `${prodUiTitle} (${varUiTitle})`;
 
-            // Pass the original product & variant objects so canonical English names are preserved for receipts
             addToCart(product, variant, combinedUiTitle);
 
             toast.success(`${combinedUiTitle} added`, { icon: '🛒' });

@@ -1,5 +1,30 @@
 [
   {
+    "version": "2.5.0",
+    "release_date": "2026-12-27",
+    "title": "Manual Table Assignment & Receipt Table Numbering",
+    "changes": [
+      {
+        "id": "2.5.0-1",
+        "type": "feature",
+        "title": "Manual Table Assignment Mode",
+        "description": "Admins can toggle assignment mode on the table management page. When active, waitstaff can only place orders on tables assigned to them. When off, any waitstaff can order on any table."
+      },
+      {
+        "id": "2.5.0-2",
+        "type": "feature",
+        "title": "Prominent Table Number on Printed Receipts & KOTs",
+        "description": "Kitchen preparation tickets and customer thermal receipts now prominently print the Table Number (e.g. TABLE: 4, TABLE: VIP 1, or TABLE: WALK-IN)."
+      },
+      {
+        "id": "2.5.0-3",
+        "type": "performance",
+        "title": "One-Tap Table Staff Reassignment",
+        "description": "Added inline waitstaff assignment selectors directly on each floor table card in the Admin Center."
+      }
+    ]
+  },
+  {
     "version": "2.4.0",
     "release_date": "2026-12-26",
     "title": "Shift Table History, Font Scaling & English Printing",

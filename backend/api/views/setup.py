@@ -23,10 +23,6 @@ def get_server_lan_ip():
     return ip
 
 class SetupStatusView(APIView):
-    """
-    Public endpoint to check if initial system onboarding has occurred.
-    Resolves the server's local LAN URL for the mobile connection QR code and font scaling.
-    """
     authentication_classes = []
     permission_classes = []
 
@@ -39,7 +35,6 @@ class SetupStatusView(APIView):
         if setting.login_background:
             bg_url = request.build_absolute_uri(setting.login_background.url) if request else setting.login_background.url
 
-        # Build accurate LAN URL so scanning the QR code on a mobile device opens the server
         host = request.get_host()
         scheme = request.scheme
         host_name = host.split(':')[0]
@@ -61,13 +56,10 @@ class SetupStatusView(APIView):
             'auto_settle_orders': setting.auto_settle_orders,
             'print_price_on_kot': setting.print_price_on_kot,
             'font_scale': getattr(setting, 'font_scale', 100),
+            'manual_table_assignment': getattr(setting, 'manual_table_assignment', False),
         })
 
 class SetupInitializeView(APIView):
-    """
-    Initializes venue profile, registers master super-admin account,
-    and commits configuration to the database.
-    """
     authentication_classes = []
     permission_classes = []
 
@@ -153,6 +145,7 @@ class SetupInitializeView(APIView):
             'auto_settle_orders': setting.auto_settle_orders,
             'print_price_on_kot': setting.print_price_on_kot,
             'font_scale': setting.font_scale,
+            'manual_table_assignment': setting.manual_table_assignment,
             'access': str(refresh.access_token),
             'refresh': str(refresh),
             'user': {
@@ -164,10 +157,6 @@ class SetupInitializeView(APIView):
         })
 
 class VenueSettingView(APIView):
-    """
-    Allows Super-Admin strictly to inspect and update venue settings stored in the database.
-    Normal admins, managers, and staff are forbidden from modifying system settings.
-    """
     permission_classes = [IsStrictSuperAdminUser]
 
     def get(self, request):
@@ -189,6 +178,7 @@ class VenueSettingView(APIView):
             'auto_settle_orders': setting.auto_settle_orders,
             'print_price_on_kot': setting.print_price_on_kot,
             'font_scale': setting.font_scale,
+            'manual_table_assignment': setting.manual_table_assignment,
         })
 
     @transaction.atomic
@@ -219,11 +209,14 @@ class VenueSettingView(APIView):
         if print_kot_price is not None:
             setting.print_price_on_kot = bool(str(print_kot_price).lower() in ('true', '1', 'yes'))
 
+        manual_assign = request.data.get('manual_table_assignment')
+        if manual_assign is not None:
+            setting.manual_table_assignment = bool(str(manual_assign).lower() in ('true', '1', 'yes'))
+
         font_scale = request.data.get('font_scale')
         if font_scale is not None:
             try:
                 scale_val = int(font_scale)
-                # Clamp between 70% and 150% in steps of 10%
                 scale_val = max(70, min(150, round(scale_val / 10) * 10))
                 setting.font_scale = scale_val
             except (ValueError, TypeError):
@@ -254,4 +247,5 @@ class VenueSettingView(APIView):
             'auto_settle_orders': setting.auto_settle_orders,
             'print_price_on_kot': setting.print_price_on_kot,
             'font_scale': setting.font_scale,
+            'manual_table_assignment': setting.manual_table_assignment,
         })

@@ -63,7 +63,7 @@ class DirectReceiptPrintView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        table_name = request.data.get('tableName') or 'Walk-in'
+        table_name = request.data.get('tableName') or request.data.get('table_name') or 'Walk-in'
         server_name = request.data.get('serverName') or request.user.username
         items = request.data.get('items') or []
         total = float(request.data.get('total') or 0.0)
@@ -97,6 +97,7 @@ class DirectKotPrintView(APIView):
         setting, _ = Setting.objects.get_or_create(id=1)
         raw_station = request.data.get('stationName')
         printer_target = request.data.get('target')
+        table_name = request.data.get('tableName') or request.data.get('table_name') or ''
 
         if not printer_target and request.data.get('kitchen_id'):
             kitchen = Kitchen.objects.filter(id=request.data.get('kitchen_id')).first()
@@ -120,12 +121,13 @@ class DirectKotPrintView(APIView):
         order_id = request.data.get('order_id')
         print_prices = bool(setting.print_price_on_kot)
 
+        # Send prominent table number to kitchen ticket
         raw_bytes = build_kitchen_ticket_bytes(
             venue_name=setting.venue_name,
             station_name=station_name,
             server_name=server_name,
             items=items,
-            table_name="",
+            table_name=table_name,
             order_id=order_id,
             print_prices=print_prices
         )
@@ -136,9 +138,6 @@ class DirectKotPrintView(APIView):
         return Response({"error": message}, status=status.HTTP_502_BAD_GATEWAY)
 
 class DirectThermalZReportPrintView(APIView):
-    """
-    Directly prints a text-only, non-styled 80mm Z-Report to the thermal printer.
-    """
     permission_classes = [IsCashierOrAdmin]
 
     def post(self, request):

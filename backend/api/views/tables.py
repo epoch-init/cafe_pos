@@ -32,7 +32,7 @@ class TableViewSet(viewsets.ModelViewSet):
         return Table.objects.all().annotate(name_len=Length('name')).order_by('name_len', 'name')
 
     def get_permissions(self):
-        if self.action in ['create', 'destroy']:
+        if self.action in ['create', 'destroy', 'toggle_assignment_mode', 'assign_staff']:
             return [IsSuperAdminUser()]
         return [IsCashierOrAdmin()]
 
@@ -41,13 +41,46 @@ class TableViewSet(viewsets.ModelViewSet):
         context['request'] = self.request
         return context
 
+    @action(detail=False, methods=['post'])
+    def toggle_assignment_mode(self, request):
+        """Toggle or set manual table assignment mode."""
+        setting = Setting.objects.first()
+        if not setting:
+            setting = Setting.objects.create(id=1)
+        enabled = request.data.get('enabled')
+        if enabled is not None:
+            setting.manual_table_assignment = bool(enabled)
+        else:
+            setting.manual_table_assignment = not setting.manual_table_assignment
+        setting.save(update_fields=['manual_table_assignment'])
+        return Response({
+            "status": "success",
+            "manual_table_assignment": setting.manual_table_assignment
+        })
+
+    @action(detail=True, methods=['post'])
+    def assign_staff(self, request, pk=None):
+        """Assign or unassign a waitstaff user to a specific table."""
+        table = self.get_object()
+        staff_id = request.data.get('staff_id')
+        if staff_id:
+            try:
+                staff_user = User.objects.get(id=staff_id, is_active_user=True)
+                table.assigned_staff = staff_user
+            except User.DoesNotExist:
+                return Response({"error": "Staff member not found."}, status=status.HTTP_404_NOT_FOUND)
+        else:
+            table.assigned_staff = None
+        table.save(update_fields=['assigned_staff'])
+        return Response({
+            "status": "success",
+            "table_id": table.id,
+            "assigned_staff_id": table.assigned_staff_id,
+            "assigned_staff_username": table.assigned_staff.username if table.assigned_staff else None
+        })
+
     @action(detail=True, methods=['get'])
     def orders_summary(self, request, pk=None):
-        """
-        Read-only inspection endpoint: returns all orders and itemized lines
-        served at this table during the current active seating.
-        Always returns canonical English product names.
-        """
         table = self.get_object()
         open_orders = table.orders.filter(is_open=True).select_related('user', 'sale').order_by('opened_at')
         
@@ -79,17 +112,14 @@ class TableViewSet(viewsets.ModelViewSet):
             "status": table.status,
             "running_total": float(table.running_total),
             "opener_username": table.opener_user.username if table.opener_user else "Staff",
+            "assigned_staff_id": table.assigned_staff_id,
+            "assigned_staff_username": table.assigned_staff.username if table.assigned_staff else None,
             "rounds_count": len(rounds),
             "rounds": rounds
         })
 
     @action(detail=True, methods=['get'])
     def history(self, request, pk=None):
-        """
-        Shift-based and date-based table sales history audit endpoint.
-        Filters by shift_id if provided (defaulting to active shift), or custom date range.
-        Returns shifts list for dropdown, summary KPIs, top items, server breakdown, and orders.
-        """
         table = self.get_object()
 
         shift_id = request.query_params.get('shift_id')
@@ -118,7 +148,6 @@ class TableViewSet(viewsets.ModelViewSet):
             except (AccountingDay.DoesNotExist, ValueError):
                 selected_shift = None
 
-        # Default to active shift or latest shift if no explicit filter is given
         if not selected_shift and not start_date_str and not end_date_str and shift_id != 'all':
             selected_shift = all_shifts.filter(active_status=True).first() or all_shifts.first()
 
@@ -158,7 +187,6 @@ class TableViewSet(viewsets.ModelViewSet):
         void_count = voided_sales.count()
         void_amount = float(voided_sales.aggregate(val=Sum('total'))['val'] or 0)
 
-        # Top items ordered at this table
         items_qs = SaleItem.objects.filter(sale__in=completed_sales).select_related('product', 'variant')
         items_map = {}
         for item in items_qs:
@@ -170,7 +198,6 @@ class TableViewSet(viewsets.ModelViewSet):
 
         top_items = sorted(items_map.values(), key=lambda x: x['qty'], reverse=True)[:15]
 
-        # Servers who served this table
         server_map = {}
         for sale in completed_sales:
             username = sale.user.username if sale.user else "Staff"
@@ -211,6 +238,8 @@ class TableViewSet(viewsets.ModelViewSet):
                 "status": table.status,
                 "running_total": float(table.running_total),
                 "opener_username": table.opener_user.username if table.opener_user else None,
+                "assigned_staff_id": table.assigned_staff_id,
+                "assigned_staff_username": table.assigned_staff.username if table.assigned_staff else None,
             },
             "shifts": shifts_data,
             "selected_shift": {
@@ -247,7 +276,6 @@ class TableViewSet(viewsets.ModelViewSet):
         if table.status == 'free':
             return Response({"error": "Table is already free."}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Restricted to Superadmin and Manager
         is_authorized = (user.is_superuser or user.role in ['superadmin', 'manager'])
         if not is_authorized:
             return Response(
@@ -344,7 +372,6 @@ class TableViewSet(viewsets.ModelViewSet):
         if table.status == 'free':
             return Response({"error": "Table is already free."}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Admins are strictly read-only on active table operations (cannot close or settle tabs)
         if user.role == 'admin' and not user.is_superuser:
             return Response(
                 {"error": "Permission Denied: Administrators can only inspect active table items without closing or freeing tabs."},
@@ -354,7 +381,8 @@ class TableViewSet(viewsets.ModelViewSet):
         is_authorized = (
             user.is_superuser or
             user.role in ['superadmin', 'manager', 'cashier'] or
-            table.opener_user_id == user.id
+            table.opener_user_id == user.id or
+            table.assigned_staff_id == user.id
         )
         if not is_authorized:
             return Response(
@@ -370,7 +398,6 @@ class TableViewSet(viewsets.ModelViewSet):
         sale_ids = [order.sale_id for order in open_orders if order.sale_id]
         sale_items = SaleItem.objects.filter(sale_id__in=sale_ids).select_related('product', 'variant')
 
-        # Aggregate items strictly by canonical English names so identical items are never duplicated on receipts
         items_map = {}
         for item in sale_items:
             eng_name = get_canonical_english_name(item)

@@ -11,7 +11,6 @@ admin.site.site_header = "🍸 Zemen POS — Admin Center"
 admin.site.site_title = "Zemen POS Admin"
 admin.site.index_title = "Back-Office Administration"
 
-# Strictly restrict Django Admin Panel (/admin/) access to superadmin and Django superusers only.
 admin.site.has_permission = lambda request: bool(
     request.user and
     request.user.is_active and
@@ -212,8 +211,8 @@ class InventoryMappingAdmin(admin.ModelAdmin):
 
 @admin.register(Table)
 class TableAdmin(admin.ModelAdmin):
-    list_display = ('name', 'status_badge', 'running_total_display', 'opener_user', 'last_update')
-    list_filter = ('status',)
+    list_display = ('name', 'status_badge', 'running_total_display', 'assigned_staff', 'opener_user', 'last_update')
+    list_filter = ('status', 'assigned_staff')
     search_fields = ('name',)
 
     @admin.display(description="Status")
@@ -358,4 +357,4 @@ class LogAdmin(admin.ModelAdmin):
 
 @admin.register(Setting)
 class SettingAdmin(admin.ModelAdmin):
-    list_display = ('venue_name', 'font_scale', 'printer_target', 'auto_print_receipt', 'auto_settle_orders', 'print_price_on_kot', 'is_setup_completed')
+    list_display = ('venue_name', 'manual_table_assignment', 'font_scale', 'printer_target', 'auto_print_receipt', 'auto_settle_orders', 'print_price_on_kot', 'is_setup_completed')

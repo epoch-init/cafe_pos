@@ -2,13 +2,8 @@
  * Universal Template Generator:
  * All prices are tax-inclusive; tax line removed as requested.
  * 'Hospitality Terminal' header removed as requested.
- * KOT header removes table/walk-in names and defaults General Prep to the business venue name.
+ * Table Number is formatted prominently on both Customer Receipts and Kitchen Order Tickets (KOT).
  * All printed templates strictly use English names regardless of UI language selection.
- * 1. Customer Receipts (Walk-in & Table Settlement): 72mm compact with left/right padding and safe margin.
- * 2. Kitchen KOT Tickets: 72mm compact with prominent ORDER #, variants, prices, and round total.
- * 3. Z-Reports: Full-page executive A4 layout with alphabetical items sold and auditor void checklists.
- * 4. Thermal Z-Report Slip (80mm): Clean, unstyled monospace ASCII preview matching the physical printout.
- * 5. Table History Audit (A4): Executive document showing table sales performance, turnover, and orders ledger.
  */
 
 export function generateCustomerReceiptHtml({
@@ -50,6 +45,8 @@ export function generateCustomerReceiptHtml({
     `;
   }).join('');
 
+  const cleanTableDisplay = tableName ? (tableName.toLowerCase().includes('table') || tableName.toLowerCase().includes('walk') ? tableName : `Table ${tableName}`) : 'Walk-in';
+
   return `
     <div style="width: 72mm; max-width: 72mm; margin: 0 auto; padding: 2mm 4mm 10mm 4mm; box-sizing: border-box; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; color: #000; font-size: 11px; line-height: 1.35;">
       
@@ -64,7 +61,7 @@ export function generateCustomerReceiptHtml({
         *** ${receiptTitle} ***
       </div>
 
-      <!-- Metadata Lines -->
+      <!-- Metadata Lines with Prominent Table # -->
       <div style="padding: 6px 1mm; border-bottom: 1px dashed #000; font-size: 10px;">
         <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
           <span>Date:</span><span>${dateStr}</span>
@@ -72,8 +69,8 @@ export function generateCustomerReceiptHtml({
         <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
           <span>Server:</span><span style="font-weight: bold;">@${serverName}</span>
         </div>
-        <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
-          <span>Destination:</span><span style="font-weight: bold;">${tableName}</span>
+        <div style="display: flex; justify-content: space-between; margin-bottom: 2px; font-size: 11px;">
+          <span>Table #:</span><span style="font-weight: 900; text-transform: uppercase;">${cleanTableDisplay}</span>
         </div>
         ${orderNumber ? `
           <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
@@ -146,6 +143,9 @@ export function generateKitchenTicketHtml({
     cleanStation = venueName;
   }
 
+  const rawTable = tableName || "Walk-in";
+  const cleanTableDisplay = rawTable.toLowerCase().includes('table') || rawTable.toLowerCase().includes('walk') ? rawTable : `Table ${rawTable}`;
+
   let roundTotal = 0.0;
   const itemsHtml = items.map(item => {
     const qty = parseFloat(item.qty || 1);
@@ -189,10 +189,13 @@ export function generateKitchenTicketHtml({
         <p style="font-size: 9px; margin: 2px 0 0 0; text-transform: uppercase;">KITCHEN ORDER TICKET (KOT)</p>
       </div>
 
-      <!-- Order # Banner -->
+      <!-- Order # and Prominent Table Number Banner -->
       <div style="border-bottom: 2px solid #000; padding: 6px 0; margin-bottom: 4px; text-align: center;">
-        <div style="font-size: 18px; font-weight: 900; color: #000; margin: 3px 0; letter-spacing: 1px;">
+        <div style="font-size: 17px; font-weight: 900; color: #000; margin: 1px 0; letter-spacing: 1px;">
           ORDER #${orderId || '—'}
+        </div>
+        <div style="font-size: 18px; font-weight: 900; color: #000; margin: 2px 0; text-transform: uppercase;">
+          ${cleanTableDisplay.toUpperCase()}
         </div>
         <div style="font-size: 10px; margin-top: 2px;">
           Server: <strong>@${serverName}</strong> • Time: <strong>${timeStr}</strong>
@@ -221,10 +224,6 @@ export function generateKitchenTicketHtml({
   `;
 }
 
-/**
- * 80mm Compact Monospace Thermal Preview of the Z-Report.
- * Strictly plain text formatting matching physical paper output without colors or boxes.
- */
 export function generateThermalZReportPreviewHtml({
   venueName = 'Zemen Lounge',
   zReportData = null,

@@ -51,18 +51,34 @@ class TestPrinterSuite:
 
         assert b"ZEMEN LOUNGE" in raw
         assert b"Asmara Gin (Single Shot)" in raw
-        assert b"Table 4" in raw
+        assert b"Table #: TABLE 4" in raw
         assert b"250.00 Nfk" in raw
         assert b"Change Due:" in raw
         assert b"HOSPITALITY TERMINAL" not in raw
         assert raw.endswith(b"\n\n\n\n\x1dV\x00")
         assert b"\x1bp" not in raw
 
+    def test_kitchen_ticket_bytes_prominently_prints_table_name(self):
+        items = [{'name': 'Asmara Gin', 'variant': 'Single Shot', 'qty': 2, 'price': 50.0}]
+        raw = build_kitchen_ticket_bytes(
+            venue_name="Zemen Lounge",
+            station_name="Main Kitchen",
+            server_name="waiter_bob",
+            items=items,
+            table_name="Table 7",
+            order_id=104,
+            print_prices=True
+        )
+
+        assert b"MAIN KITCHEN" in raw
+        assert b"ORDER #104" in raw
+        assert b"TABLE 7" in raw
+        assert b"Asmara Gin (Single Shot)" in raw
+        assert b"100.00 Nfk" in raw
+        assert b"ROUND TOTAL:" in raw
+        assert raw.endswith(b"\n\n\n\n\x1dV\x00")
+
     def test_thermal_z_report_bytes_orders_items_alphabetically(self):
-        """
-        Verifies that thermal Z-report groups multiple variants of the same product
-        alphabetically and formats voids without any styling.
-        """
         z_data = {
             'shift_id': 5,
             'shift_name': 'Evening Shift',
@@ -93,7 +109,6 @@ class TestPrinterSuite:
         assert b"Asmara Gin (Single Shot)" in raw
         assert b"Heineken Beer" in raw
 
-        # Verify alphabetical sequence: Gin (Full Bottle) -> Gin (Single Shot) -> Heineken
         pos_full = raw.find(b"Asmara Gin (Full Bottle)")
         pos_single = raw.find(b"Asmara Gin (Single Shot)")
         pos_heineken = raw.find(b"Heineken Beer")
@@ -101,27 +116,6 @@ class TestPrinterSuite:
 
         assert b"Order #102 (@dan)" in raw
         assert b"-150.00 Nfk" in raw
-        assert raw.endswith(b"\n\n\n\n\x1dV\x00")
-
-    def test_kitchen_ticket_bytes_omits_table_and_walkin_names(self):
-        items = [{'name': 'Asmara Gin', 'variant': 'Single Shot', 'qty': 2, 'price': 50.0}]
-        raw = build_kitchen_ticket_bytes(
-            venue_name="Zemen Lounge",
-            station_name="Main Kitchen",
-            server_name="waiter_bob",
-            items=items,
-            table_name="Table 7",
-            order_id=104,
-            print_prices=True
-        )
-
-        assert b"MAIN KITCHEN" in raw
-        assert b"#104" in raw
-        assert b"TABLE 7" not in raw
-        assert b"WALK-IN" not in raw
-        assert b"Asmara Gin (Single Shot)" in raw
-        assert b"100.00 Nfk" in raw
-        assert b"ROUND TOTAL:" in raw
         assert raw.endswith(b"\n\n\n\n\x1dV\x00")
 
     def test_direct_print_zreport_api(self, client, admin_user):

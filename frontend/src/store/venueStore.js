@@ -1,12 +1,6 @@
 import { create } from 'zustand';
 import api from '../lib/axios';
 
-/**
- * Proportionally scales root typography across the whole application.
- * Because all Tailwind classes (text-xs, text-sm, text-base, text-lg, text-xl) use `rem`,
- * setting document.documentElement.style.fontSize to a percentage (e.g. 110%) scales
- * all font sizes proportionally without making every text identical in size.
- */
 export const applyFontScaleToDOM = (scale) => {
   if (typeof document !== 'undefined') {
     const validScale = Math.max(70, Math.min(150, parseInt(scale, 10) || 100));
@@ -30,7 +24,6 @@ export const getInitialFontScale = () => {
   return 100;
 };
 
-// Immediately apply saved scale on script load to eliminate visual layout flash
 applyFontScaleToDOM(getInitialFontScale());
 
 const useVenueStore = create((set) => ({
@@ -41,6 +34,7 @@ const useVenueStore = create((set) => ({
   autoPrintReceipt: false,
   autoSettleOrders: false,
   printPriceOnKot: true,
+  manualTableAssignment: false,
   fontScale: getInitialFontScale(),
   isSetupCompleted: false,
   isCheckingSetup: true,
@@ -60,6 +54,7 @@ const useVenueStore = create((set) => ({
         autoPrintReceipt: Boolean(res.data.auto_print_receipt),
         autoSettleOrders: Boolean(res.data.auto_settle_orders),
         printPriceOnKot: res.data.print_price_on_kot !== undefined ? Boolean(res.data.print_price_on_kot) : true,
+        manualTableAssignment: Boolean(res.data.manual_table_assignment),
         fontScale: serverScale,
         isCheckingSetup: false
       });
@@ -76,7 +71,7 @@ const useVenueStore = create((set) => ({
     set({ fontScale: validScale });
   },
 
-  setVenueDetails: ({ venueName, footerText, loginBackground, printerTarget, autoPrintReceipt, autoSettleOrders, printPriceOnKot, fontScale, isSetupCompleted }) => {
+  setVenueDetails: ({ venueName, footerText, loginBackground, printerTarget, autoPrintReceipt, autoSettleOrders, printPriceOnKot, manualTableAssignment, fontScale, isSetupCompleted }) => {
     if (fontScale !== undefined) {
       applyFontScaleToDOM(fontScale);
     }
@@ -88,6 +83,7 @@ const useVenueStore = create((set) => ({
       autoPrintReceipt: autoPrintReceipt !== undefined ? Boolean(autoPrintReceipt) : state.autoPrintReceipt,
       autoSettleOrders: autoSettleOrders !== undefined ? Boolean(autoSettleOrders) : state.autoSettleOrders,
       printPriceOnKot: printPriceOnKot !== undefined ? Boolean(printPriceOnKot) : state.printPriceOnKot,
+      manualTableAssignment: manualTableAssignment !== undefined ? Boolean(manualTableAssignment) : state.manualTableAssignment,
       fontScale: fontScale !== undefined ? parseInt(fontScale, 10) : state.fontScale,
       isSetupCompleted: isSetupCompleted !== undefined ? Boolean(isSetupCompleted) : state.isSetupCompleted
     }));

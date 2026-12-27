@@ -50,7 +50,7 @@ class CheckoutAPIView(views.APIView):
         if not active_day:
             return Response({"error": "No active accounting day. Admin must open a shift or enable automatic shifts."}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Anti-Cloning & Preloaded Catalog DRM Check
+        # Anti-Cloning DRM Check
         if not is_system_activated():
             allowed_ids = get_allowed_trial_product_ids()
             for item in data['items']:
@@ -66,6 +66,7 @@ class CheckoutAPIView(views.APIView):
         setting = Setting.objects.first()
         is_auto_settle = bool(setting and setting.auto_settle_orders)
         print_kot_prices = bool(setting and setting.print_price_on_kot)
+        manual_table_assignment = bool(setting and setting.manual_table_assignment)
         skip_printer = bool(request.data.get('skip_printer', False))
 
         table_id = data.get('table_id') or 0
@@ -74,18 +75,22 @@ class CheckoutAPIView(views.APIView):
 
         if is_table_order:
             table = Table.objects.select_for_update().get(id=table_id)
-            if table.status == 'occupied':
-                is_authorized = (
-                    table.opener_user == request.user or
-                    request.user.role in ['superadmin', 'admin', 'manager'] or
-                    request.user.is_superuser
-                )
-                if not is_authorized:
-                    opener_name = table.opener_user.username if table.opener_user else "another server"
-                    return Response(
-                        {"error": f"Permission Denied: Table {table.name} is currently assigned to @{opener_name}."},
-                        status=status.HTTP_403_FORBIDDEN
-                    )
+            is_privileged = (
+                request.user.role in ['superadmin', 'admin', 'manager'] or
+                request.user.is_superuser
+            )
+
+            # Table Assignment Mode Check
+            if not is_privileged and request.user.role == 'waitstaff':
+                if manual_table_assignment:
+                    # When assignment mode is ON, waitstaff can ONLY place orders on tables assigned to them
+                    if table.assigned_staff_id != request.user.id:
+                        assigned_name = table.assigned_staff.username if table.assigned_staff else "Unassigned"
+                        return Response(
+                            {"error": f"Permission Denied: Table {table.name} is assigned to @{assigned_name}."},
+                            status=status.HTTP_403_FORBIDDEN
+                        )
+                # If manual_table_assignment is OFF: any waitstaff can place orders on any table!
 
         total = Decimal('0.00')
         total_cost = Decimal('0.00')
@@ -116,13 +121,10 @@ class CheckoutAPIView(views.APIView):
                 except ProductVariant.DoesNotExist:
                     pass
             
-            # STRICTLY store canonical English names for consistent receipts, reports, and audits
             p_name = f"{product.name} ({variant.variant_name})" if variant else product.name
 
-            # Unified Inventory & BOM Recipe Deduction
             deduct_qty = deduct_inventory_for_sale_item(product, variant, qty)
 
-            # Increment order_count without runtime table loops
             product.order_count = F('order_count') + 1
             product.save(update_fields=['order_count'])
 
@@ -145,6 +147,8 @@ class CheckoutAPIView(views.APIView):
         sale.total_cost = total_cost
         sale.save()
 
+        dest_name = f"Table {table.name}" if is_table_order else "Walk-in"
+
         if is_table_order:
             table_order = TableOrder.objects.create(
                 table=table,
@@ -162,7 +166,7 @@ class CheckoutAPIView(views.APIView):
         server_ticket = {
             "order_id": sale.id,
             "server": request.user.username,
-            "destination": f"Table {table.name}" if is_table_order else "Walk-in Queue",
+            "destination": dest_name,
             "created_at": sale.created_at.strftime('%Y-%m-%d %H:%M'),
             "items": [{"name": i.product_name, "receipt_name": i.product_name, "qty": float(i.qty), "price": float(i.unit_price), "subtotal": float(i.subtotal)} for i in sale_items_to_create],
             "total": float(total),
@@ -180,7 +184,7 @@ class CheckoutAPIView(views.APIView):
                     "kitchen_id": k_id,
                     "kitchen_name": k_name,
                     "printer_target": k_printer,
-                    "destination": f"Table {table.name}" if is_table_order else "Walk-in",
+                    "destination": dest_name,
                     "server": request.user.username,
                     "order_id": sale.id,
                     "created_at": sale.created_at.strftime('%Y-%m-%d %H:%M'),
@@ -200,12 +204,13 @@ class CheckoutAPIView(views.APIView):
             for k_group in kitchen_groups.values():
                 target = k_group.get('printer_target') or (setting.printer_target if setting else None)
                 if target:
+                    # Prominently send table number to kitchen ticket
                     kot_bytes = build_kitchen_ticket_bytes(
                         venue_name=venue_name,
                         station_name=k_group['kitchen_name'],
                         server_name=request.user.username,
                         items=k_group['items'],
-                        table_name="",
+                        table_name=dest_name,
                         order_id=sale.id,
                         print_prices=print_kot_prices
                     )
@@ -214,7 +219,7 @@ class CheckoutAPIView(views.APIView):
             if not is_table_order and is_auto_settle and setting and setting.printer_target:
                 receipt_bytes = build_customer_receipt_bytes(
                     venue_name=venue_name,
-                    table_name="Walk-in",
+                    table_name=dest_name,
                     server_name=request.user.username,
                     items=[{"name": i.product_name, "receipt_name": i.product_name, "qty": float(i.qty), "price": float(i.unit_price)} for i in sale_items_to_create],
                     total=float(total),
@@ -390,7 +395,6 @@ class VoidSaleAPIView(views.APIView):
         if sale.is_void:
             return Response({"error": "Order has already been voided."}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Restore raw inventory / stock
         for item in sale.items.all():
             restore_inventory_for_sale_item(item)
 
@@ -479,7 +483,6 @@ class MyShiftSalesView(views.APIView):
         void_count = voided_sales.count()
         void_amount = float(voided_sales.aggregate(val=Sum('total'))['val'] or 0)
 
-        # Aggregate items sold using English canonical names
         items_qs = (
             SaleItem.objects.filter(sale__in=completed_sales)
             .select_related('product', 'variant')

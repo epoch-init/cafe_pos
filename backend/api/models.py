@@ -47,6 +47,9 @@ class Setting(models.Model):
     # UI Customization & Proportional Font Size Scaling (100% is standard)
     font_scale = models.PositiveSmallIntegerField(default=100)
 
+    # Table Assignment Mode: If True, waitstaff can only order on assigned tables. If False, any waitstaff can order on any table.
+    manual_table_assignment = models.BooleanField(default=False)
+
     def __str__(self):
         return self.venue_name
 
@@ -115,7 +118,7 @@ class Product(models.Model):
         if self.image and hasattr(self.image, '_committed') and not self.image._committed:
             try:
                 img = Image.open(self.image)
-                img = ImageOps.exif_transpose(img)  # Correct orientation from phone cameras
+                img = ImageOps.exif_transpose(img)
                 max_dimension = 480
 
                 if img.width > max_dimension or img.height > max_dimension or not self.image.name.lower().endswith(('.jpg', '.jpeg')):
@@ -157,10 +160,6 @@ class ProductVariant(models.Model):
         return f"{self.product.name} - {self.variant_name}"
 
 class InventoryItem(models.Model):
-    """
-    Physical items stored in storerooms/fridges (meat, buns, cheese, whole bottles, coffee beans).
-    Maintains a Moving Weighted Average Cost (AVCO) for exact valuation when purchased at different prices.
-    """
     UNIT_CHOICES = (
         ('bottle', 'Bottle'),
         ('can', 'Can'),
@@ -183,10 +182,6 @@ class InventoryItem(models.Model):
         return f"{self.item_name} ({self.stock_quantity:g} {self.unit})"
 
 class StockTransaction(models.Model):
-    """
-    Audit log of all stock movements: purchases at varying prices, inventory counts,
-    spillage, wastage, and manual corrections.
-    """
     TRANSACTION_TYPES = (
         ('purchase', 'Purchase / Stock In'),
         ('adjustment', 'Physical Count Adjustment'),
@@ -225,6 +220,7 @@ class Table(models.Model):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='free')
     running_total = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     opener_user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='opened_tables')
+    assigned_staff = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='assigned_tables')
     last_update = models.DateTimeField(auto_now=True)
     active_order_id = models.IntegerField(null=True, blank=True)
 

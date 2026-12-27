@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Coffee, Plus, Banknote, X, MonitorSmartphone,
-  Lock, ArrowRightLeft, Printer, Ban, Clock, CheckCircle2, Eye, History
+  Lock, ArrowRightLeft, Printer, Ban, Clock, CheckCircle2, Eye, History, UserCheck
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
@@ -17,12 +17,12 @@ export default function Tables() {
   const { user } = useAuthStore();
   const venueName = useVenueStore((state) => state.venueName) || 'Zemen POS';
   const autoSettleOrders = useVenueStore((state) => state.autoSettleOrders);
+  const manualTableAssignment = useVenueStore((state) => state.manualTableAssignment);
 
   const [rawTables, setRawTables] = useState([]);
   const [staffUsers, setStaffUsers] = useState([]);
   const [selectedTable, setSelectedTable] = useState(null);
 
-  // Table items inspection summary for active table view
   const [tableOrdersSummary, setTableOrdersSummary] = useState(null);
   const [loadingSummary, setLoadingSummary] = useState(false);
 
@@ -39,7 +39,6 @@ export default function Tables() {
   const [amountTendered, setAmountTendered] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // Role checks
   const isAdminRole = user?.role === 'admin' && !user?.is_superuser;
   const isSuperadminOrManager = user?.role === 'superadmin' || user?.role === 'manager' || user?.is_superuser;
 
@@ -84,29 +83,31 @@ export default function Tables() {
   };
 
   const handleTableClick = async (table) => {
-    // If the table is free, both staff and admin can place orders directly
+    // Check manual table assignment mode for waitstaff
+    if (manualTableAssignment && user?.role === 'waitstaff') {
+      const isAssigned = table.assigned_staff_id === user?.id || table.assigned_staff_username === user?.username;
+      if (!isAssigned) {
+        toast.error(
+          table.assigned_staff_username
+            ? `Table ${table.name} is assigned to @${table.assigned_staff_username}.`
+            : `Table ${table.name} has not been assigned to you.`,
+          { icon: '🔒', duration: 3200 }
+        );
+        return;
+      }
+    }
+
+    // If free, navigate directly to POS with table_id parameter
     if (table.status === 'free') {
       navigate(`/pos?table_id=${table.id}`);
       return;
     }
 
     // Occupied table
-    const isOpener = table.opener_id === user?.id || table.opener_username === user?.username;
-    const canAccess = isOpener || isSuperadminOrManager || isAdminRole || user?.role === 'cashier';
-
-    if (!canAccess) {
-      toast.error(`Table ${table.name} is occupied and assigned to @${table.opener_username}.`, {
-        icon: '🔒',
-        duration: 3500
-      });
-      return;
-    }
-
     setSelectedTable(table);
     setAmountTendered(parseFloat(table.running_total).toFixed(2));
     setIsDetailModalOpen(true);
 
-    // Fetch itemized orders summary for inspection
     setLoadingSummary(true);
     try {
       const res = await api.get(`tables/${table.id}/orders_summary/`);
@@ -291,19 +292,20 @@ export default function Tables() {
             {t('dining_floor')}
           </h1>
           <p className="text-text-muted text-xs md:text-sm mt-0.5">
-            {autoSettleOrders
-              ? t('pay_as_you_go_desc')
-              : 'Traditional Tab Mode: Open tabs settled at the end of the customer visit'}
+            {manualTableAssignment
+              ? 'Manual Assignment Mode Active: Waitstaff order strictly on assigned tables'
+              : autoSettleOrders
+                ? t('pay_as_you_go_desc')
+                : 'Open Access Mode: Any waitstaff can order on any table'}
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          {/* Admin / Manager direct link to Table Analytics & History */}
           {(isAdminRole || isSuperadminOrManager) && (
             <button
               onClick={() => navigate('/admin/floor')}
               className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-bg-main border border-border-light text-text-main hover:border-brand-orange hover:text-brand-orange text-xs font-bold transition-all shadow-sm"
-              title="View all tables history, orders, and turnover analytics"
+              title="Configure tables and assignment mode"
             >
               <History size={15} className="text-brand-orange" />
               <span className="hidden sm:inline">{t('table_history') || 'Table History'}</span>
@@ -390,10 +392,10 @@ export default function Tables() {
           </div>
         )}
 
-        {/* Naturally Ordered Tables Grid */}
+        {/* Floor Tables Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 md:gap-6">
 
-          {/* Quick Walk-in: Available for Staff & Admin */}
+          {/* Quick Walk-in */}
           <div
             onClick={() => navigate('/pos')}
             className="aspect-square bg-gradient-to-br from-stone-800 to-stone-950 rounded-2xl p-4 cursor-pointer hover:-translate-y-1 hover:shadow-xl transition-all active:scale-95 flex flex-col items-center justify-center text-white border-2 border-transparent hover:border-brand-orange/60 shadow-sm group"
@@ -407,40 +409,51 @@ export default function Tables() {
           {tables.map(table => {
             const isFree = table.status === 'free';
             const isMyTable = table.opener_id === user?.id || table.opener_username === user?.username;
-            const isLocked = !isFree && !isMyTable && user?.role === 'waitstaff';
+
+            // Check assignment locking
+            let isLocked = false;
+            if (manualTableAssignment && user?.role === 'waitstaff') {
+              const isAssigned = table.assigned_staff_id === user?.id || table.assigned_staff_username === user?.username;
+              isLocked = !isAssigned;
+            }
 
             return (
               <div
                 key={table.id}
                 onClick={() => handleTableClick(table)}
                 className={`aspect-square rounded-2xl p-4 flex flex-col items-center justify-center border-2 shadow-sm relative overflow-hidden select-none transition-all duration-200
-                  ${isFree
-                    ? 'bg-surface border-border-light hover:border-brand-orange text-text-main cursor-pointer hover:-translate-y-1 hover:shadow-lg active:scale-95'
-                    : isLocked
-                      ? 'bg-surface/50 border-stone-300 dark:border-stone-800 text-text-muted opacity-65 cursor-not-allowed hover:border-red-400/40'
+                  ${isLocked
+                    ? 'bg-surface/50 border-stone-300 dark:border-stone-800 text-text-muted opacity-60 cursor-not-allowed'
+                    : isFree
+                      ? 'bg-surface border-border-light hover:border-brand-orange text-text-main cursor-pointer hover:-translate-y-1 hover:shadow-lg active:scale-95'
                       : autoSettleOrders
                         ? 'bg-amber-500/10 border-amber-500 text-text-main cursor-pointer hover:-translate-y-1 hover:shadow-xl active:scale-95'
                         : 'bg-brand-orange-light border-brand-orange text-brand-orange cursor-pointer hover:-translate-y-1 hover:shadow-xl active:scale-95'
                   }`}
               >
-                {!isFree && (
-                  <div className="absolute top-2.5 right-2.5 flex items-center gap-1">
-                    {isLocked ? (
-                      <span className="p-1 rounded-md bg-stone-200 dark:bg-stone-800 text-stone-500" title={`Locked by @${table.opener_username}`}>
-                        <Lock size={12} />
-                      </span>
-                    ) : (
-                      <span className={`w-2.5 h-2.5 rounded-full ${autoSettleOrders ? 'bg-amber-500' : 'bg-brand-orange'} animate-pulse shadow-[0_0_8px_currentColor]`} />
-                    )}
-                  </div>
-                )}
+                <div className="absolute top-2.5 right-2.5 flex items-center gap-1">
+                  {isLocked ? (
+                    <span className="p-1 rounded-md bg-stone-200 dark:bg-stone-800 text-stone-500" title={`Assigned to @${table.assigned_staff_username || 'Unassigned'}`}>
+                      <Lock size={12} />
+                    </span>
+                  ) : !isFree && (
+                    <span className={`w-2.5 h-2.5 rounded-full ${autoSettleOrders ? 'bg-amber-500' : 'bg-brand-orange'} animate-pulse shadow-[0_0_8px_currentColor]`} />
+                  )}
+                </div>
 
                 <span className={`font-serif text-3xl md:text-4xl font-bold mb-1 transition-transform ${isLocked ? 'text-stone-400' : 'group-hover:scale-110'}`}>
                   {table.name}
                 </span>
 
                 {isFree ? (
-                  <span className="text-text-muted font-mono font-medium text-xs uppercase tracking-wider">{t('free')}</span>
+                  <div className="flex flex-col items-center gap-0.5">
+                    <span className="text-text-muted font-mono font-medium text-xs uppercase tracking-wider">{t('free')}</span>
+                    {manualTableAssignment && table.assigned_staff_username && (
+                      <span className="text-[9px] font-mono text-brand-orange font-bold">
+                        @{table.assigned_staff_username}
+                      </span>
+                    )}
+                  </div>
                 ) : (
                   <div className="flex flex-col items-center gap-0.5 text-center">
                     <span className="font-extrabold text-xs sm:text-sm bg-white/70 dark:bg-black/40 px-2 py-0.5 rounded-md">
@@ -460,8 +473,9 @@ export default function Tables() {
       {/* Occupied Table Management & Inspection Modal */}
       {isDetailModalOpen && selectedTable && (() => {
         const isOpener = selectedTable.opener_id === user?.id || selectedTable.opener_username === user?.username;
-        const canSettle = (isOpener || isSuperadminOrManager || user?.role === 'cashier') && !isAdminRole;
-        const canTransfer = (isOpener || isSuperadminOrManager) && !isAdminRole;
+        const isAssigned = selectedTable.assigned_staff_id === user?.id || selectedTable.assigned_staff_username === user?.username;
+        const canSettle = (isOpener || isAssigned || isSuperadminOrManager || user?.role === 'cashier') && !isAdminRole;
+        const canTransfer = (isOpener || isAssigned || isSuperadminOrManager) && !isAdminRole;
 
         return (
           <div className="fixed inset-0 bg-text-main/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in">
@@ -482,14 +496,12 @@ export default function Tables() {
                   {isAdminRole ? <Eye size={28} /> : <Coffee size={28} />}
                 </div>
                 <h2 className="text-2xl font-bold text-text-main mb-0.5">ጠረጴዛ {selectedTable.name}</h2>
-                <p className="text-xs text-text-muted flex items-center justify-center gap-1 font-mono">
-                  {t('server')}: <span className="font-bold text-text-main">@{selectedTable.opener_username}</span>
-                </p>
-                {isAdminRole && (
-                  <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase font-mono bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
-                    Administrator Inspection & Order Mode
-                  </span>
-                )}
+                <div className="text-xs text-text-muted flex items-center justify-center gap-2 font-mono flex-wrap">
+                  <span>Server: <strong className="text-text-main">@{selectedTable.opener_username || 'Staff'}</strong></span>
+                  {selectedTable.assigned_staff_username && (
+                    <span>• Assigned: <strong className="text-brand-orange">@{selectedTable.assigned_staff_username}</strong></span>
+                  )}
+                </div>
               </div>
 
               {/* Running Total Box */}
@@ -535,9 +547,8 @@ export default function Tables() {
                 )}
               </div>
 
-              {/* ACTION BUTTONS: Admin can add rounds and view history */}
+              {/* ACTION BUTTONS */}
               <div className="shrink-0 pt-2 flex flex-col gap-2">
-                {/* Add Round button: enabled for Servers and Admins alike */}
                 <button
                   onClick={() => navigate(`/pos?table_id=${selectedTable.id}`)}
                   className="w-full py-3 bg-brand-orange text-white font-bold rounded-xl flex items-center justify-center gap-2 hover:bg-brand-orange-hover shadow-md shadow-brand-orange/20 active:scale-95 transition-all text-xs sm:text-sm"
@@ -545,7 +556,6 @@ export default function Tables() {
                   <Plus size={16} /> {t('add_round')}
                 </button>
 
-                {/* Direct Link to Full Table Order History */}
                 <button
                   type="button"
                   onClick={() => navigate(`/admin/floor/${selectedTable.id}`)}
@@ -556,7 +566,6 @@ export default function Tables() {
                 </button>
 
                 {isAdminRole ? (
-                  /* Admin gets Close Inspection button without settle/closing permissions */
                   <button
                     type="button"
                     onClick={() => {
@@ -568,7 +577,6 @@ export default function Tables() {
                     {t('close') || 'Close'}
                   </button>
                 ) : (
-                  /* Operational actions for Waitstaff, Managers, Superadmins */
                   <>
                     {autoSettleOrders ? (
                       <>
@@ -577,7 +585,6 @@ export default function Tables() {
                           onClick={() => handleFreeTable(true)}
                           disabled={loading}
                           className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-all text-xs disabled:opacity-50"
-                          title="Prints one consolidated receipt of all rounds and frees the table"
                         >
                           <Printer size={15} /> {t('print_final_bill_free')}
                         </button>
@@ -587,7 +594,6 @@ export default function Tables() {
                           onClick={() => handleFreeTable(false)}
                           disabled={loading}
                           className="w-full py-2.5 bg-bg-main border border-border-light text-text-muted hover:text-text-main font-bold rounded-xl flex items-center justify-center gap-1.5 text-xs transition-colors"
-                          title="Frees table immediately without paper receipt"
                         >
                           <CheckCircle2 size={14} /> {t('free_table_only')}
                         </button>

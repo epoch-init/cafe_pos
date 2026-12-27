@@ -1,20 +1,8 @@
 """
 Cross-platform ESC/POS driver for the Nigachi NC-TP300 (and compatible 80mm thermal printers).
-Supports:
-1. Windows Spooler raw printing (via robust 32/64-bit ctypes winspool.drv with fuzzy matching & default printer fallback).
-2. Windows COM/Serial ports (e.g. COM1, COM3 via \\.\COMx).
-3. Linux CUPS URIs (e.g. usb://Printer/POS-80?serial=00FCE8ACDFBD) via CUPS backend or queue.
-4. Linux CUPS Queue Names (e.g. 'POS-80', 'POS80') via 'lp -d <name> -o raw' / 'lpr -P <name> -l'.
-5. Linux Direct Device Nodes (e.g. '/dev/usb/lp0', '/dev/ttyUSB0').
-6. TCP Network printing (socket://<ip>:<port> or <ip>:<port> or <ip>) on Ubuntu and Windows.
-
-Design constraints:
-- Strictly prints in English ASCII to avoid unreadable characters on non-Ge'ez ROM printers.
-- Uses compact, tight fonts to minimize paper consumption.
-- Feeds 4 empty lines past the printhead and triggers the auto-cutter blade (GS V 0).
-- NO cash drawer kick command is emitted.
-- NO 'Hospitality Terminal' header text.
-- Provides clean, text-only 80mm thermal Z-Report printouts without colors or tables.
+Supports Windows Spooler, Serial COM ports, Linux CUPS /dev/usb/lp*, and LAN network sockets.
+Prints in English ASCII, compact font, auto-cut blade trigger (GS V 0), no cash drawer kick.
+Prominently formats table numbers on both customer receipts and KOT tickets.
 """
 
 import sys
@@ -30,27 +18,24 @@ from decimal import Decimal
 
 logger = logging.getLogger(__name__)
 
-# Standard 80mm thermal receipt line character width (Font A)
 RECEIPT_WIDTH = 42
 
-# ESC/POS Command Constants
 ESC = b'\x1b'
 GS = b'\x1d'
 
-CMD_INIT = ESC + b'@'                    # Initialize printer
-CMD_ALIGN_LEFT = ESC + b'a\x00'          # Left align
-CMD_ALIGN_CENTER = ESC + b'a\x01'        # Center align
-CMD_ALIGN_RIGHT = ESC + b'a\x02'         # Right align
-CMD_BOLD_ON = ESC + b'E\x01'             # Bold on
-CMD_BOLD_OFF = ESC + b'E\x00'            # Bold off
-CMD_TEXT_NORMAL = GS + b'!\x00'          # 1x normal compact font size
-CMD_TEXT_DOUBLE_H = GS + b'!\x01'        # 2x height only for section titles
+CMD_INIT = ESC + b'@'
+CMD_ALIGN_LEFT = ESC + b'a\x00'
+CMD_ALIGN_CENTER = ESC + b'a\x01'
+CMD_ALIGN_RIGHT = ESC + b'a\x02'
+CMD_BOLD_ON = ESC + b'E\x01'
+CMD_BOLD_OFF = ESC + b'E\x00'
+CMD_TEXT_NORMAL = GS + b'!\x00'
+CMD_TEXT_DOUBLE_H = GS + b'!\x01'
+CMD_TEXT_DOUBLE_W_H = GS + b'!\x11'
 
-# Auto-cutter: feed 4 blank lines to clear the blade offset, then trigger auto-cut (GS V 0)
 CMD_FEED_AND_CUT = b"\n\n\n\n" + GS + b"V\x00"
 
 def strip_non_ascii(text: str) -> str:
-    """Strips non-ASCII (e.g. Ge'ez/Tigrinya) characters for hardware receipt output."""
     if not text:
         return ""
     cleaned = re.sub(r'[\u1200-\u137F]', '', str(text))
@@ -59,7 +44,6 @@ def strip_non_ascii(text: str) -> str:
     return cleaned
 
 def format_row(left_str: str, right_str: str, width: int = RECEIPT_WIDTH) -> str:
-    """Formats a left-and-right justified row on the 80mm receipt."""
     left = str(left_str)
     right = str(right_str)
     space_needed = width - len(left) - len(right)
@@ -69,10 +53,6 @@ def format_row(left_str: str, right_str: str, width: int = RECEIPT_WIDTH) -> str
     return left + (" " * max(1, space_needed)) + right
 
 def format_item_english_display_name(item: dict) -> str:
-    """
-    Guarantees the item and variant are formatted purely in English ASCII.
-    E.g. 'Asmara Gin (Single Shot)' even if the user interface is in Tigrinya.
-    """
     raw_name = item.get('name') or item.get('product_name') or item.get('receipt_name') or "Item"
     clean_name = strip_non_ascii(raw_name) or "Item"
     
@@ -100,7 +80,8 @@ def build_customer_receipt_bytes(
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
     clean_venue = strip_non_ascii(venue_name) or "ZEMEN POS"
     clean_server = strip_non_ascii(server_name) or "Staff"
-    clean_table = strip_non_ascii(table_name) or "Walk-in"
+    raw_table = strip_non_ascii(table_name) or "Walk-in"
+    clean_table = raw_table if "table" in raw_table.lower() or "walk" in raw_table.lower() else f"Table {raw_table}"
     clean_footer = strip_non_ascii(footer_text) or "Thank you for visiting!"
 
     buf.extend(CMD_INIT)
@@ -116,12 +97,17 @@ def build_customer_receipt_bytes(
     buf.extend(b"------------------------------------------\n")
 
     buf.extend(CMD_ALIGN_LEFT)
-    buf.extend(f"Date:   {now_str}   Server: @{clean_server}\n".encode('ascii', 'replace'))
-    dest_line = f"Table:  {clean_table}"
+    buf.extend(f"Date:    {now_str}\n".encode('ascii', 'replace'))
+    buf.extend(f"Server:  @{clean_server}\n".encode('ascii', 'replace'))
+    
+    # Prominent Table # on Customer Receipt
+    buf.extend(CMD_BOLD_ON)
+    buf.extend(f"Table #: {clean_table.upper()}\n".encode('ascii', 'replace'))
+    buf.extend(CMD_BOLD_OFF)
+
     if order_id:
-        dest_line += f"   Order #: #{order_id}"
-    buf.extend(f"{dest_line}\n".encode('ascii', 'replace'))
-    buf.extend(f"Pay:    {payment_method.upper()}\n".encode('ascii', 'replace'))
+        buf.extend(f"Order #: #{order_id}\n".encode('ascii', 'replace'))
+    buf.extend(f"Payment: {payment_method.upper()}\n".encode('ascii', 'replace'))
     buf.extend(b"------------------------------------------\n")
 
     buf.extend(CMD_BOLD_ON)
@@ -178,6 +164,8 @@ def build_kitchen_ticket_bytes(
         clean_station = strip_non_ascii(raw_station) or clean_venue
 
     clean_server = strip_non_ascii(server_name) or "Staff"
+    raw_table = strip_non_ascii(table_name) or "Walk-in"
+    clean_table = raw_table if "table" in raw_table.lower() or "walk" in raw_table.lower() else f"Table {raw_table}"
 
     buf.extend(CMD_INIT)
     buf.extend(CMD_TEXT_NORMAL)
@@ -187,12 +175,19 @@ def build_kitchen_ticket_bytes(
     buf.extend(CMD_BOLD_OFF)
     buf.extend(b"------------------------------------------\n")
 
+    # Prominent Order # and Table # for Kitchen Staff
     if order_id:
         buf.extend(CMD_BOLD_ON)
         buf.extend(CMD_TEXT_DOUBLE_H)
         buf.extend(f"ORDER #{order_id}\n".encode('ascii', 'replace'))
         buf.extend(CMD_TEXT_NORMAL)
         buf.extend(CMD_BOLD_OFF)
+
+    buf.extend(CMD_BOLD_ON)
+    buf.extend(CMD_TEXT_DOUBLE_H)
+    buf.extend(f"{clean_table.upper()}\n".encode('ascii', 'replace'))
+    buf.extend(CMD_TEXT_NORMAL)
+    buf.extend(CMD_BOLD_OFF)
 
     buf.extend(f"Server: @{clean_server} | Time: {time_str}\n".encode('ascii', 'replace'))
     buf.extend(b"==========================================\n")
@@ -233,10 +228,6 @@ def build_thermal_z_report_bytes(
     z_data: dict,
     printed_by: str = "Admin"
 ) -> bytes:
-    """
-    Builds a clean, non-styled, text-only 80mm thermal ESC/POS stream for the Z-Report.
-    Includes financial totals, alphabetical items sold, and itemized voided orders.
-    """
     buf = bytearray()
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
     clean_venue = strip_non_ascii(venue_name) or "ZEMEN POS"
@@ -250,7 +241,6 @@ def build_thermal_z_report_bytes(
     emp = z_data.get('employee')
     scope_str = f"@{emp['username']} ({emp['role'].upper()})" if emp else "TOTAL VENUE AGGREGATE"
 
-    # 1. Header
     buf.extend(CMD_INIT)
     buf.extend(CMD_TEXT_NORMAL)
     buf.extend(CMD_ALIGN_CENTER)
@@ -260,7 +250,6 @@ def build_thermal_z_report_bytes(
     buf.extend(CMD_BOLD_OFF)
     buf.extend(b"==========================================\n")
 
-    # 2. Scope & Metadata
     buf.extend(CMD_ALIGN_LEFT)
     buf.extend(f"Shift:   #{shift_id} ({shift_name})\n".encode('ascii', 'replace'))
     buf.extend(f"Opened:  {opened_str}\n".encode('ascii', 'replace'))
@@ -268,7 +257,6 @@ def build_thermal_z_report_bytes(
     buf.extend(f"Scope:   {strip_non_ascii(scope_str)}\n".encode('ascii', 'replace'))
     buf.extend(b"------------------------------------------\n")
 
-    # 3. Financial Summary
     gross = float(f.get('gross_sales', 0))
     voids = float(f.get('voids', 0))
     net = float(f.get('net_sales', 0))
@@ -287,7 +275,6 @@ def build_thermal_z_report_bytes(
     buf.extend(CMD_BOLD_OFF)
     buf.extend(b"==========================================\n")
 
-    # 4. Alphabetical Items Sold
     items_sold = sorted(
         z_data.get('items_sold', []),
         key=lambda x: strip_non_ascii(x.get('name', '')).lower()
@@ -312,7 +299,6 @@ def build_thermal_z_report_bytes(
 
     buf.extend(b"------------------------------------------\n")
 
-    # 5. Voided Orders Section
     voided_orders = z_data.get('voided_orders', [])
     if voided_orders:
         buf.extend(CMD_ALIGN_CENTER)
@@ -327,7 +313,6 @@ def build_thermal_z_report_bytes(
             buf.extend(f"  Reason: {v_reason[:36]}\n".encode('ascii', 'replace'))
         buf.extend(b"------------------------------------------\n")
 
-    # 6. End of Z-Report
     buf.extend(CMD_ALIGN_CENTER)
     buf.extend(b"*** END OF SHIFT Z-REPORT ***\n")
     buf.extend(CMD_FEED_AND_CUT)
@@ -472,10 +457,6 @@ def build_test_slip_bytes(venue_name: str, target: str) -> bytes:
     buf.extend(CMD_FEED_AND_CUT)
 
     return bytes(buf)
-
-# ---------------------------------------------------------------------------
-# Hardware Dispatchers (Network Socket, Linux CUPS / USB, Windows Spooler)
-# ---------------------------------------------------------------------------
 
 def _is_network_target(target: str) -> bool:
     clean = target.lower().strip()
