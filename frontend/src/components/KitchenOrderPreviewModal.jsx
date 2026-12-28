@@ -14,6 +14,7 @@ export default function KitchenOrderPreviewModal({
   tableName = '',
   serverName = 'Staff',
   orderId = null,
+  roundNumber = 1,
   total = 0,
   loading = false
 }) {
@@ -59,6 +60,7 @@ export default function KitchenOrderPreviewModal({
           serverName,
           tableName,
           order_id: orderId,
+          round_number: roundNumber,
           items: station.items,
           kitchen_id: station.kitchen_id,
           target: station.printer_target || defaultPrinterTarget
@@ -113,7 +115,7 @@ export default function KitchenOrderPreviewModal({
           </div>
         )}
 
-        {/* Active Station Ticket Preview with Prominent Table # and Scaled Typography */}
+        {/* Active Station Ticket Preview: ORDER #X (Round N) and TABLE */}
         <div className="flex-1 overflow-y-auto py-2">
           {currentStation && (
             <div className="w-full bg-white text-black p-4 rounded-2xl shadow-md border border-stone-300 mx-auto max-w-[340px]">
@@ -124,6 +126,7 @@ export default function KitchenOrderPreviewModal({
                   serverName,
                   tableName,
                   orderId,
+                  roundNumber,
                   items: currentStation.items,
                   printPrices: printPriceOnKot,
                   fontScale: receiptFontScale

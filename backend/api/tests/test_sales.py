@@ -107,6 +107,85 @@ def test_successful_checkout(api_client, setup_pos_data):
     assert product.stock_quantity == 98.00
 
 @pytest.mark.django_db
+def test_multiple_rounds_on_table_share_single_order_id(api_client, setup_pos_data):
+    """
+    Verifies that multiple rounds ordered on the same occupied table reuse
+    the exact same Order/Sale ID and tag each round with round_number.
+    """
+    bob = setup_pos_data['waiter_bob']
+    beer = setup_pos_data['product']
+    burger = setup_pos_data['burger']
+    table = setup_pos_data['table_1']
+
+    api_client.force_authenticate(user=bob)
+
+    # 1. Round 1: Order 2x Beer on free table
+    res_r1 = api_client.post('/api/pos/checkout/', {
+        "items": [{"product_id": beer.id, "variant_id": 0, "name": beer.name, "receipt_name": beer.name, "qty": "2.00", "price": "50.00"}],
+        "table_id": table.id,
+        "payment_method": "cash"
+    }, format='json')
+
+    assert res_r1.status_code == 200
+    order_id_1 = res_r1.data['order_id']
+    assert res_r1.data['round_number'] == 1
+
+    table.refresh_from_db()
+    assert table.status == 'occupied'
+    assert table.active_order_id == order_id_1
+    assert table.running_total == Decimal('100.00')
+
+    # 2. Check Next Order ID endpoint for Table 1
+    res_next = api_client.get(f'/api/pos/next-order-id/?table_id={table.id}')
+    assert res_next.status_code == 200
+    assert res_next.data['next_order_id'] == order_id_1
+    assert res_next.data['round_number'] == 2
+    assert res_next.data['is_existing_order'] is True
+
+    # 3. Round 2: Order 1x Burger on Table 1
+    res_r2 = api_client.post('/api/pos/checkout/', {
+        "items": [{"product_id": burger.id, "variant_id": 0, "name": burger.name, "receipt_name": burger.name, "qty": "1.00", "price": "150.00"}],
+        "table_id": table.id,
+        "payment_method": "cash"
+    }, format='json')
+
+    assert res_r2.status_code == 200
+    # Crucial: Round 2 MUST have the EXACT SAME order_id as Round 1!
+    assert res_r2.data['order_id'] == order_id_1
+    assert res_r2.data['round_number'] == 2
+
+    # Verify database has ONLY 1 Sale object for this table seating
+    assert Sale.objects.filter(table=table).count() == 1
+    sale = Sale.objects.get(id=order_id_1)
+    assert sale.total == Decimal('250.00')
+
+    # Verify items are partitioned across round_number
+    r1_items = sale.items.filter(round_number=1)
+    r2_items = sale.items.filter(round_number=2)
+    assert r1_items.count() == 1
+    assert r1_items.first().product == beer
+    assert r2_items.count() == 1
+    assert r2_items.first().product == burger
+
+    # Verify table orders summary separates rounds under the same order
+    res_summary = api_client.get(f'/api/tables/{table.id}/orders_summary/')
+    assert res_summary.status_code == 200
+    assert res_summary.data['order_id'] == order_id_1
+    assert res_summary.data['rounds_count'] == 2
+    assert res_summary.data['rounds'][0]['round_number'] == 1
+    assert res_summary.data['rounds'][1]['round_number'] == 2
+
+    # Settle table and verify receipt carries the single order number
+    res_free = api_client.post(f'/api/tables/{table.id}/free_table/', {'print_receipt': False}, format='json')
+    assert res_free.status_code == 200
+    assert res_free.data['order_id'] == order_id_1
+    assert res_free.data['final_total'] == 250.00
+
+    table.refresh_from_db()
+    assert table.status == 'free'
+    assert table.active_order_id is None
+
+@pytest.mark.django_db
 def test_cashier_blocked_from_selling(api_client, setup_pos_data):
     cashier = setup_pos_data['cashier']
     beer = setup_pos_data['product']
@@ -124,7 +203,6 @@ def test_cashier_blocked_from_selling(api_client, setup_pos_data):
 
 @pytest.mark.django_db
 def test_cashier_shift_summary_includes_employee_orders(api_client, setup_pos_data):
-    """Verifies that cashier summary includes each employee's orders array for the drilldown modal."""
     bob = setup_pos_data['waiter_bob']
     cashier = setup_pos_data['cashier']
     shift = setup_pos_data['shift_2']
@@ -147,7 +225,6 @@ def test_cashier_shift_summary_includes_employee_orders(api_client, setup_pos_da
 
 @pytest.mark.django_db
 def test_waitstaff_blocked_from_voiding_orders(api_client, setup_pos_data):
-    """Verifies that waitstaff are strictly blocked from voiding orders."""
     bob = setup_pos_data['waiter_bob']
     shift = setup_pos_data['shift_2']
     beer = setup_pos_data['product']
@@ -171,12 +248,10 @@ def test_waitstaff_blocked_from_voiding_orders(api_client, setup_pos_data):
 
     api_client.force_authenticate(user=bob)
     res = api_client.post('/api/pos/void/', {'sale_id': sale.id, 'reason': 'Test'}, format='json')
-    # Waitstaff void is rejected with 403 Forbidden
     assert res.status_code == 403
 
 @pytest.mark.django_db
 def test_manager_can_void_order_and_restore_stock(api_client, setup_pos_data):
-    """Verifies that managers/admins can void orders and restore stock."""
     bob = setup_pos_data['waiter_bob']
     manager = setup_pos_data['manager']
     shift = setup_pos_data['shift_2']

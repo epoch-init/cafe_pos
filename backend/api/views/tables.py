@@ -25,10 +25,6 @@ class TableViewSet(viewsets.ModelViewSet):
     serializer_class = TableSerializer
 
     def get_queryset(self):
-        """
-        Orders tables in natural numeric ascending sequence:
-        1, 2, 3 ... 9, 10, 11 (preventing '10' from appearing next to '1').
-        """
         return Table.objects.all().annotate(name_len=Length('name')).order_by('name_len', 'name')
 
     def get_permissions(self):
@@ -43,7 +39,6 @@ class TableViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['post'])
     def toggle_assignment_mode(self, request):
-        """Toggle or set manual table assignment mode."""
         setting = Setting.objects.first()
         if not setting:
             setting = Setting.objects.create(id=1)
@@ -60,7 +55,6 @@ class TableViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def assign_staff(self, request, pk=None):
-        """Assign or unassign a waitstaff user to a specific table."""
         table = self.get_object()
         staff_id = request.data.get('staff_id')
         if staff_id:
@@ -85,10 +79,15 @@ class TableViewSet(viewsets.ModelViewSet):
         open_orders = table.orders.filter(is_open=True).select_related('user', 'sale').order_by('opened_at')
         
         rounds = []
-        for order in open_orders:
+        for idx, order in enumerate(open_orders):
             items_list = []
             if order.sale:
-                for item in order.sale.items.select_related('product', 'variant'):
+                round_num = order.round_number or (idx + 1)
+                round_items = order.sale.items.filter(round_number=round_num).select_related('product', 'variant')
+                if not round_items.exists():
+                    round_items = order.sale.items.all() if len(open_orders) == 1 else []
+
+                for item in round_items:
                     eng_name = get_canonical_english_name(item)
                     items_list.append({
                         "id": item.id,
@@ -98,8 +97,10 @@ class TableViewSet(viewsets.ModelViewSet):
                         "subtotal": float(item.subtotal),
                     })
             rounds.append({
-                "order_id": order.id,
-                "sale_id": order.sale_id,
+                "order_id": order.sale_id or table.active_order_id,
+                "round_id": order.id,
+                "round_number": order.round_number or (idx + 1),
+                "sale_id": order.sale_id or table.active_order_id,
                 "server": order.user.username if order.user else (table.opener_user.username if table.opener_user else "Staff"),
                 "opened_at": order.opened_at,
                 "total": float(order.total),
@@ -110,6 +111,7 @@ class TableViewSet(viewsets.ModelViewSet):
             "table_id": table.id,
             "table_name": table.name,
             "status": table.status,
+            "order_id": table.active_order_id,
             "running_total": float(table.running_total),
             "opener_username": table.opener_user.username if table.opener_user else "Staff",
             "assigned_staff_id": table.assigned_staff_id,
@@ -395,7 +397,11 @@ class TableViewSet(viewsets.ModelViewSet):
         paid_amount = Decimal(str(request.data.get('paid_amount', table.running_total)))
 
         open_orders = table.orders.filter(is_open=True)
+        order_id = table.active_order_id
         sale_ids = [order.sale_id for order in open_orders if order.sale_id]
+        if order_id and order_id not in sale_ids:
+            sale_ids.append(order_id)
+
         sale_items = SaleItem.objects.filter(sale_id__in=sale_ids).select_related('product', 'variant')
 
         items_map = {}
@@ -429,6 +435,7 @@ class TableViewSet(viewsets.ModelViewSet):
             order.is_open = False
             order.save()
 
+        # Reset table
         table.status = 'free'
         table.running_total = Decimal('0.00')
         table.opener_user = None
@@ -448,6 +455,7 @@ class TableViewSet(viewsets.ModelViewSet):
                 paid_amount=float(paid_amount),
                 change_due=max(0.0, float(paid_amount) - total_amount),
                 payment_method=payment_method,
+                order_id=order_id,
                 footer_text=setting.footer_text
             )
             dispatch_print_in_background(setting.printer_target, receipt_bytes)
@@ -457,6 +465,7 @@ class TableViewSet(viewsets.ModelViewSet):
             "status": "success",
             "message": f"Table {table.name} has been freed" + (" and receipt printed." if printed else "."),
             "table_name": f"Table {table.name}",
+            "order_id": order_id,
             "server": opener_name,
             "final_total": total_amount,
             "total": total_amount,

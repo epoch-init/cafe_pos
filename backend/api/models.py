@@ -47,7 +47,7 @@ class Setting(models.Model):
     # UI Customization & Proportional Font Size Scaling (100% is standard)
     font_scale = models.PositiveSmallIntegerField(default=100)
 
-    # Table Assignment Mode: If True, waitstaff can only order on assigned tables. If False, any waitstaff can order on any table.
+    # Table Assignment Mode
     manual_table_assignment = models.BooleanField(default=False)
 
     def __str__(self):
@@ -114,7 +114,6 @@ class Product(models.Model):
     image = models.ImageField(upload_to='products/', blank=True, null=True)
 
     def save(self, *args, **kwargs):
-        # Auto-downscale uploaded images to crisp 480x480 thumbnails (saves 95%+ LAN bandwidth on mobile tablets)
         if self.image and hasattr(self.image, '_committed') and not self.image._committed:
             try:
                 img = Image.open(self.image)
@@ -257,12 +256,14 @@ class SaleItem(models.Model):
     qty = models.DecimalField(max_digits=10, decimal_places=2)
     subtotal = models.DecimalField(max_digits=10, decimal_places=2)
     stock_deducted = models.DecimalField(max_digits=12, decimal_places=4, default=0.0000)
+    round_number = models.PositiveSmallIntegerField(default=1)
 
 class TableOrder(models.Model):
     table = models.ForeignKey(Table, on_delete=models.CASCADE, related_name='orders')
     user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
     sale = models.ForeignKey(Sale, on_delete=models.SET_NULL, null=True, blank=True)
     is_open = models.BooleanField(default=True)
+    round_number = models.PositiveSmallIntegerField(default=1)
     total = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     opened_at = models.DateTimeField(default=timezone.now)
     last_update = models.DateTimeField(auto_now=True)

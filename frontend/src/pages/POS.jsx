@@ -36,8 +36,10 @@ export default function POS() {
   const [selectedProductForVariant, setSelectedProductForVariant] = useState(null);
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
 
+  // Single Order ID and Current Round state
   const [isKitchenOrderModalOpen, setIsKitchenOrderModalOpen] = useState(false);
   const [currentOrderId, setCurrentOrderId] = useState(null);
+  const [currentRoundNumber, setCurrentRoundNumber] = useState(1);
   const [actionLoading, setActionLoading] = useState(false);
   const [walkinQueueCount, setWalkinQueueCount] = useState(0);
 
@@ -62,7 +64,6 @@ export default function POS() {
     if (initialTableId > 0 && tables.length > 0) {
       const targetTable = tables.find(t => t.id === initialTableId);
       if (targetTable) {
-        // When assignment mode is ON, waitstaff can only order on assigned tables
         if (manualTableAssignment && user?.role === 'waitstaff') {
           const isAssigned = targetTable.assigned_staff_id === user?.id || targetTable.assigned_staff_username === user?.username;
           if (!isAssigned) {
@@ -134,10 +135,14 @@ export default function POS() {
   const handleOpenKitchenModal = async () => {
     if (items.length === 0) return toast.error(t('cart_empty'));
     try {
-      const res = await api.get('pos/next-order-id/');
+      const res = await api.get('pos/next-order-id/', {
+        params: { table_id: selectedTableId }
+      });
       setCurrentOrderId(res.data.next_order_id);
+      setCurrentRoundNumber(res.data.round_number || 1);
     } catch (e) {
       setCurrentOrderId(null);
+      setCurrentRoundNumber(1);
     }
     setIsKitchenOrderModalOpen(true);
   };
@@ -171,15 +176,18 @@ export default function POS() {
         return p;
       }));
 
+      const activeOrderId = res.data.order_id || res.data.sale_id;
+      const roundNum = res.data.round_number || currentRoundNumber;
+
       if (isWalkin) {
         if (autoSettleOrders) {
-          toast.success(`Walk-in Order #${res.data.sale_id} paid & sent to kitchen!`);
+          toast.success(`Walk-in Order #${activeOrderId} paid & sent to kitchen!`);
         } else {
-          toast.success(`Walk-in Order #${res.data.sale_id} sent to kitchen and added to Queue!`);
+          toast.success(`Walk-in Order #${activeOrderId} sent to kitchen and added to Queue!`);
           fetchWalkinQueueCount();
         }
       } else {
-        toast.success(`Order #${res.data.sale_id} sent to kitchen & ${currentTableName}!`);
+        toast.success(`Order #${activeOrderId} (Round ${roundNum}) sent to kitchen & ${currentTableName}!`);
       }
 
       clearCart();
@@ -357,7 +365,6 @@ export default function POS() {
             {tables.map(tItem => {
               const isFree = tItem.status === 'free';
 
-              // Lock calculation: if manual assignment is ON, check assignment
               let isLocked = false;
               if (manualTableAssignment && user?.role === 'waitstaff') {
                 const isAssigned = tItem.assigned_staff_id === user?.id || tItem.assigned_staff_username === user?.username;
@@ -469,6 +476,7 @@ export default function POS() {
         tableName={currentTableName}
         serverName={user?.username || 'Staff'}
         orderId={currentOrderId}
+        roundNumber={currentRoundNumber}
         total={grandTotal}
         loading={actionLoading}
       />

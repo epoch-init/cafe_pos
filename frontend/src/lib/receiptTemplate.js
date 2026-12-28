@@ -4,6 +4,7 @@
  * 'Hospitality Terminal' header removed as requested.
  * Table Number is formatted prominently on both Customer Receipts and Kitchen Order Tickets (KOT).
  * Font size scales dynamically according to fontScale (100% is standard base size).
+ * Supports single order numbers across multiple table rounds: 'ORDER #X (Round N)'.
  * All printed templates strictly use English names regardless of UI language selection.
  */
 
@@ -140,6 +141,7 @@ export function generateKitchenTicketHtml({
   tableName = '',
   serverName = 'Staff',
   orderId = null,
+  roundNumber = null,
   items = [],
   printPrices = true,
   fontScale = 100
@@ -209,7 +211,7 @@ export function generateKitchenTicketHtml({
       <!-- Order # and Prominent Table Number Banner -->
       <div style="border-bottom: 2px solid #000; padding: 6px 0; margin-bottom: 4px; text-align: center;">
         <div style="font-size: ${orderFontSize}px; font-weight: 900; color: #000; margin: 1px 0; letter-spacing: 1px;">
-          ORDER #${orderId || '—'}
+          ORDER #${orderId || '—'}${roundNumber && parseInt(roundNumber) > 1 ? ` (Round ${roundNumber})` : ''}
         </div>
         <div style="font-size: ${tableFontSize}px; font-weight: 900; color: #000; margin: 2px 0; text-transform: uppercase;">
           ${cleanTableDisplay.toUpperCase()}
@@ -627,7 +629,7 @@ export function generateTableAuditA4Html({
         </div>
         <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px;">
           <div style="font-size: 10px; color: #6b7280; font-weight: 700; text-transform: uppercase;">Orders Served</div>
-          <div style="font-size: 18px; font-weight: 900; color: #111827; margin-top: 4px;">${sum.total_orders || 0} rounds</div>
+          <div style="font-size: 18px; font-weight: 900; color: #111827; margin-top: 4px;">${sum.total_orders || 0} seatings</div>
         </div>
         <div style="border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px;">
           <div style="font-size: 10px; color: #6b7280; font-weight: 700; text-transform: uppercase;">Average Ticket</div>

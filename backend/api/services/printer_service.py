@@ -3,6 +3,7 @@ Cross-platform ESC/POS driver for the Nigachi NC-TP300 (and compatible 80mm ther
 Supports Windows Spooler, Serial COM ports, Linux CUPS /dev/usb/lp*, and LAN network sockets.
 Prints in English ASCII, compact font, auto-cut blade trigger (GS V 0), no cash drawer kick.
 Prominently formats table numbers on both customer receipts and KOT tickets.
+Supports single order numbers across multiple table rounds: 'ORDER #X (Round N)'.
 """
 
 import sys
@@ -151,6 +152,7 @@ def build_kitchen_ticket_bytes(
     items: list,
     table_name: str = "",
     order_id: int = None,
+    round_number: int = None,
     print_prices: bool = True
 ) -> bytes:
     buf = bytearray()
@@ -175,14 +177,16 @@ def build_kitchen_ticket_bytes(
     buf.extend(CMD_BOLD_OFF)
     buf.extend(b"------------------------------------------\n")
 
-    # Prominent Order # and Table # for Kitchen Staff
+    # Order # with optional Round Number: e.g. ORDER #10 (Round 2)
     if order_id:
         buf.extend(CMD_BOLD_ON)
         buf.extend(CMD_TEXT_DOUBLE_H)
-        buf.extend(f"ORDER #{order_id}\n".encode('ascii', 'replace'))
+        round_tag = f" (Round {round_number})" if round_number and int(round_number) > 1 else ""
+        buf.extend(f"ORDER #{order_id}{round_tag}\n".encode('ascii', 'replace'))
         buf.extend(CMD_TEXT_NORMAL)
         buf.extend(CMD_BOLD_OFF)
 
+    # Prominent Table #
     buf.extend(CMD_BOLD_ON)
     buf.extend(CMD_TEXT_DOUBLE_H)
     buf.extend(f"{clean_table.upper()}\n".encode('ascii', 'replace'))

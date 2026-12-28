@@ -24,12 +24,35 @@ class SaleViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsCashierOrAdmin]
 
 class NextOrderIdView(views.APIView):
+    """
+    Returns the order ID and round number.
+    If table_id points to an occupied table with an active order, reuses that order ID and increments round_number.
+    Otherwise, returns the next sequential new order ID with round_number = 1.
+    """
     permission_classes = [IsCashierOrAdmin]
 
     def get(self, request):
+        table_id = request.query_params.get('table_id')
+        if table_id:
+            try:
+                table = Table.objects.get(id=table_id)
+                if table.status == 'occupied' and table.active_order_id:
+                    existing_rounds = TableOrder.objects.filter(table=table, is_open=True).count()
+                    return Response({
+                        "next_order_id": table.active_order_id,
+                        "round_number": max(1, existing_rounds + 1),
+                        "is_existing_order": True
+                    })
+            except (Table.DoesNotExist, ValueError):
+                pass
+
         latest = Sale.objects.order_by('-id').first()
         next_id = (latest.id + 1) if latest else 1
-        return Response({"next_order_id": next_id})
+        return Response({
+            "next_order_id": next_id,
+            "round_number": 1,
+            "is_existing_order": False
+        })
 
 class CheckoutAPIView(views.APIView):
     permission_classes = [IsCashierOrAdmin]
@@ -67,11 +90,14 @@ class CheckoutAPIView(views.APIView):
         is_auto_settle = bool(setting and setting.auto_settle_orders)
         print_kot_prices = bool(setting and setting.print_price_on_kot)
         manual_table_assignment = bool(setting and setting.manual_table_assignment)
+        receipt_font_scale = getattr(setting, 'font_scale', 100) if setting else 100
         skip_printer = bool(request.data.get('skip_printer', False))
 
         table_id = data.get('table_id') or 0
         is_table_order = table_id > 0
         table = None
+        round_number = 1
+        sale = None
 
         if is_table_order:
             table = Table.objects.select_for_update().get(id=table_id)
@@ -83,27 +109,37 @@ class CheckoutAPIView(views.APIView):
             # Table Assignment Mode Check
             if not is_privileged and request.user.role == 'waitstaff':
                 if manual_table_assignment:
-                    # When assignment mode is ON, waitstaff can ONLY place orders on tables assigned to them
                     if table.assigned_staff_id != request.user.id:
                         assigned_name = table.assigned_staff.username if table.assigned_staff else "Unassigned"
                         return Response(
                             {"error": f"Permission Denied: Table {table.name} is assigned to @{assigned_name}."},
                             status=status.HTTP_403_FORBIDDEN
                         )
-                # If manual_table_assignment is OFF: any waitstaff can place orders on any table!
+
+            # Re-use existing active sale for the table so all rounds share ONE single Order Number
+            if table.status == 'occupied' and table.active_order_id:
+                sale = Sale.objects.select_for_update().filter(id=table.active_order_id, is_void=False).first()
+                if sale:
+                    existing_rounds = TableOrder.objects.filter(table=table, is_open=True).count()
+                    round_number = max(1, existing_rounds + 1)
 
         total = Decimal('0.00')
         total_cost = Decimal('0.00')
         sale_items_to_create = []
 
-        sale = Sale.objects.create(
-            user=request.user,
-            accounting_day=active_day,
-            table=table,
-            total=0, total_cost=0, paid_amount=0,
-            payment_method=data.get('payment_method', 'cash'),
-            is_paid=is_auto_settle
-        )
+        if not sale:
+            sale = Sale.objects.create(
+                user=request.user,
+                accounting_day=active_day,
+                table=table,
+                total=Decimal('0.00'),
+                total_cost=Decimal('0.00'),
+                paid_amount=Decimal('0.00'),
+                payment_method=data.get('payment_method', 'cash'),
+                is_paid=is_auto_settle
+            )
+            if is_table_order:
+                table.active_order_id = sale.id
 
         for item in data['items']:
             product = Product.objects.select_for_update().get(id=item['product_id'])
@@ -137,34 +173,37 @@ class CheckoutAPIView(views.APIView):
                 unit_price=price,
                 qty=qty,
                 subtotal=subtotal,
-                stock_deducted=deduct_qty
+                stock_deducted=deduct_qty,
+                round_number=round_number
             ))
 
         SaleItem.objects.bulk_create(sale_items_to_create)
         
-        sale.total = total
-        sale.paid_amount = total if is_auto_settle else Decimal('0.00')
-        sale.total_cost = total_cost
+        sale.total += total
+        sale.total_cost += total_cost
+        if is_auto_settle:
+            sale.paid_amount += total
         sale.save()
 
         dest_name = f"Table {table.name}" if is_table_order else "Walk-in"
 
         if is_table_order:
-            table_order = TableOrder.objects.create(
+            TableOrder.objects.create(
                 table=table,
                 user=request.user,
                 sale=sale,
+                round_number=round_number,
                 is_open=True,
                 total=total
             )
             table.status = 'occupied'
             table.running_total += total
             table.opener_user = table.opener_user or request.user
-            table.active_order_id = table_order.id
             table.save()
 
         server_ticket = {
             "order_id": sale.id,
+            "round_number": round_number,
             "server": request.user.username,
             "destination": dest_name,
             "created_at": sale.created_at.strftime('%Y-%m-%d %H:%M'),
@@ -187,6 +226,7 @@ class CheckoutAPIView(views.APIView):
                     "destination": dest_name,
                     "server": request.user.username,
                     "order_id": sale.id,
+                    "round_number": round_number,
                     "created_at": sale.created_at.strftime('%Y-%m-%d %H:%M'),
                     "items": []
                 }
@@ -204,7 +244,6 @@ class CheckoutAPIView(views.APIView):
             for k_group in kitchen_groups.values():
                 target = k_group.get('printer_target') or (setting.printer_target if setting else None)
                 if target:
-                    # Prominently send table number to kitchen ticket
                     kot_bytes = build_kitchen_ticket_bytes(
                         venue_name=venue_name,
                         station_name=k_group['kitchen_name'],
@@ -212,6 +251,7 @@ class CheckoutAPIView(views.APIView):
                         items=k_group['items'],
                         table_name=dest_name,
                         order_id=sale.id,
+                        round_number=round_number,
                         print_prices=print_kot_prices
                     )
                     dispatch_print_in_background(target, kot_bytes)
@@ -234,6 +274,8 @@ class CheckoutAPIView(views.APIView):
         return Response({
             "status": "success",
             "sale_id": sale.id,
+            "order_id": sale.id,
+            "round_number": round_number,
             "is_paid": sale.is_paid,
             "is_auto_settled": is_auto_settle,
             "is_walkin_queue": not is_table_order and not is_auto_settle,
@@ -370,7 +412,8 @@ class BilliardsCheckoutAPIView(views.APIView):
             product_name=f"Billiards - {data['mode'].capitalize()} ({data['minutes']} min)",
             unit_price=amount,
             qty=1,
-            subtotal=amount
+            subtotal=amount,
+            round_number=1
         )
 
         return Response({"status": "success", "sale_id": sale.id})

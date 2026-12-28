@@ -141,6 +141,7 @@ export default function Tables() {
           paidAmount: res.data.total,
           changeDue: 0.0,
           paymentMethod: 'Cash',
+          saleId: res.data.order_id || selectedTable.active_order_id,
         });
       }
 
@@ -172,6 +173,7 @@ export default function Tables() {
         paidAmount: tendered,
         changeDue: paymentMethod === 'cash' ? changeDue : 0,
         paymentMethod: paymentMethod,
+        saleId: res.data.order_id || selectedTable.active_order_id,
       });
 
       setIsSettleModalOpen(false);
@@ -205,6 +207,7 @@ export default function Tables() {
         paidAmount: res.data.paidAmount,
         changeDue: res.data.changeDue,
         paymentMethod: res.data.paymentMethod,
+        saleId: selectedWalkinToSettle.id,
       });
 
       setSelectedWalkinToSettle(null);
@@ -501,6 +504,9 @@ export default function Tables() {
                   {selectedTable.assigned_staff_username && (
                     <span>• Assigned: <strong className="text-brand-orange">@{selectedTable.assigned_staff_username}</strong></span>
                   )}
+                  {selectedTable.active_order_id && (
+                    <span>• Order: <strong className="text-brand-orange font-bold">#{selectedTable.active_order_id}</strong></span>
+                  )}
                 </div>
               </div>
 
@@ -529,7 +535,7 @@ export default function Tables() {
                   tableOrdersSummary.rounds.map((round, rIdx) => (
                     <div key={rIdx} className="space-y-1 pt-1 border-b border-border-light/60 last:border-none pb-1.5">
                       <div className="text-[10px] text-text-muted flex justify-between items-center font-mono">
-                        <span>Round #{rIdx + 1} (@{round.server})</span>
+                        <span>Round #{round.round_number || (rIdx + 1)} (@{round.server})</span>
                         <span>{new Date(round.opened_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                       </div>
                       {round.items.map((it, itIdx) => (
@@ -830,6 +836,7 @@ export default function Tables() {
           paidAmount={settledReceiptData.paidAmount}
           changeDue={settledReceiptData.changeDue}
           paymentMethod={settledReceiptData.paymentMethod}
+          saleId={settledReceiptData.saleId}
         />
       )}
 

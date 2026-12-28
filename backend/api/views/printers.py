@@ -70,7 +70,7 @@ class DirectReceiptPrintView(APIView):
         paid_amount = request.data.get('paidAmount')
         change_due = request.data.get('changeDue')
         payment_method = request.data.get('paymentMethod') or 'Cash'
-        order_id = request.data.get('sale_id')
+        order_id = request.data.get('sale_id') or request.data.get('order_id')
 
         raw_bytes = build_customer_receipt_bytes(
             venue_name=setting.venue_name,
@@ -119,9 +119,9 @@ class DirectKotPrintView(APIView):
         server_name = request.data.get('serverName') or request.user.username
         items = request.data.get('items') or []
         order_id = request.data.get('order_id')
+        round_number = request.data.get('round_number') or request.data.get('roundNumber')
         print_prices = bool(setting.print_price_on_kot)
 
-        # Send prominent table number to kitchen ticket
         raw_bytes = build_kitchen_ticket_bytes(
             venue_name=setting.venue_name,
             station_name=station_name,
@@ -129,6 +129,7 @@ class DirectKotPrintView(APIView):
             items=items,
             table_name=table_name,
             order_id=order_id,
+            round_number=round_number,
             print_prices=print_prices
         )
 

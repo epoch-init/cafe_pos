@@ -1,5 +1,30 @@
 [
   {
+    "version": "2.7.0",
+    "release_date": "2026-12-28",
+    "title": "Unified Single Order Number Across Table Rounds",
+    "changes": [
+      {
+        "id": "2.7.0-1",
+        "type": "feature",
+        "title": "Single Order ID for Table Rounds",
+        "description": "An active table order retains its exact same Order Number across all rounds (Round 1, Round 2, Round 3, etc.), preventing split order numbers for a single customer visit."
+      },
+      {
+        "id": "2.7.0-2",
+        "type": "feature",
+        "title": "Kitchen Tickets Labeled with ORDER #X (Round N)",
+        "description": "Kitchen Order Tickets now print the unified Order ID with the specific round number, giving kitchen staff immediate clarity."
+      },
+      {
+        "id": "2.7.0-3",
+        "type": "performance",
+        "title": "Consolidated Bill Accounting",
+        "description": "Table settlements and Z-reports now count the customer seating as one single order with consolidated items, improving average ticket accuracy."
+      }
+    ]
+  },
+  {
     "version": "2.6.0",
     "release_date": "2026-12-28",
     "title": "Receipt Font Scaling & Live Thermal Slip Simulation",
