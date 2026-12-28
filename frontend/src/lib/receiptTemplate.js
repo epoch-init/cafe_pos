@@ -3,6 +3,7 @@
  * All prices are tax-inclusive; tax line removed as requested.
  * 'Hospitality Terminal' header removed as requested.
  * Table Number is formatted prominently on both Customer Receipts and Kitchen Order Tickets (KOT).
+ * Font size scales dynamically according to fontScale (100% is standard base size).
  * All printed templates strictly use English names regardless of UI language selection.
  */
 
@@ -17,10 +18,17 @@ export function generateCustomerReceiptHtml({
   paidAmount = null,
   changeDue = null,
   paymentMethod = 'Cash',
-  footerText = 'Thank you for dining with us!'
+  footerText = 'Thank you for dining with us!',
+  fontScale = 100
 }) {
   const now = new Date();
   const dateStr = `${now.toLocaleDateString()} ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+
+  const scaleRatio = (fontScale || 100) / 100;
+  const baseFontSize = (11 * scaleRatio).toFixed(1);
+  const headerFontSize = (14 * scaleRatio).toFixed(1);
+  const subFontSize = (9.5 * scaleRatio).toFixed(1);
+  const totalFontSize = (13 * scaleRatio).toFixed(1);
 
   const itemsHtml = items.map(item => {
     const qty = parseFloat(item.qty || 1);
@@ -34,11 +42,11 @@ export function generateCustomerReceiptHtml({
 
     return `
       <div style="margin-bottom: 5px; padding: 0 1mm;">
-        <div style="display: flex; justify-content: space-between; font-weight: bold; font-size: 11px;">
+        <div style="display: flex; justify-content: space-between; font-weight: bold; font-size: ${baseFontSize}px;">
           <span>${qty}x ${displayName}</span>
           <span style="font-family: monospace;">${lineTotal} Nfk</span>
         </div>
-        <div style="font-size: 9px; color: #444; padding-left: 10px;">
+        <div style="font-size: ${subFontSize}px; color: #444; padding-left: 10px;">
           @ ${price.toFixed(2)} Nfk each
         </div>
       </div>
@@ -48,28 +56,28 @@ export function generateCustomerReceiptHtml({
   const cleanTableDisplay = tableName ? (tableName.toLowerCase().includes('table') || tableName.toLowerCase().includes('walk') ? tableName : `Table ${tableName}`) : 'Walk-in';
 
   return `
-    <div style="width: 72mm; max-width: 72mm; margin: 0 auto; padding: 2mm 4mm 10mm 4mm; box-sizing: border-box; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; color: #000; font-size: 11px; line-height: 1.35;">
+    <div style="width: 72mm; max-width: 72mm; margin: 0 auto; padding: 2mm 4mm 10mm 4mm; box-sizing: border-box; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; color: #000; font-size: ${baseFontSize}px; line-height: 1.35;">
       
       <!-- Establishment Header -->
       <div style="text-align: center; padding-bottom: 8px; border-bottom: 2px dashed #000;">
-        <h1 style="font-size: 15px; font-weight: 900; margin: 0 0 2px 0; letter-spacing: 1.5px;">${venueName.toUpperCase()}</h1>
-        <p style="font-size: 9px; margin: 2px 0 0 0; color: #333;">Asmara, Eritrea</p>
+        <h1 style="font-size: ${headerFontSize}px; font-weight: 900; margin: 0 0 2px 0; letter-spacing: 1.5px;">${venueName.toUpperCase()}</h1>
+        <p style="font-size: ${subFontSize}px; margin: 2px 0 0 0; color: #333;">Asmara, Eritrea</p>
       </div>
 
       <!-- Receipt Title -->
-      <div style="text-align: center; padding: 6px 0; border-bottom: 1px dashed #000; font-weight: bold; font-size: 10px; letter-spacing: 1px;">
+      <div style="text-align: center; padding: 6px 0; border-bottom: 1px dashed #000; font-weight: bold; font-size: ${subFontSize}px; letter-spacing: 1px;">
         *** ${receiptTitle} ***
       </div>
 
       <!-- Metadata Lines with Prominent Table # -->
-      <div style="padding: 6px 1mm; border-bottom: 1px dashed #000; font-size: 10px;">
+      <div style="padding: 6px 1mm; border-bottom: 1px dashed #000; font-size: ${subFontSize}px;">
         <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
           <span>Date:</span><span>${dateStr}</span>
         </div>
         <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
           <span>Server:</span><span style="font-weight: bold;">@${serverName}</span>
         </div>
-        <div style="display: flex; justify-content: space-between; margin-bottom: 2px; font-size: 11px;">
+        <div style="display: flex; justify-content: space-between; margin-bottom: 2px; font-size: ${baseFontSize}px;">
           <span>Table #:</span><span style="font-weight: 900; text-transform: uppercase;">${cleanTableDisplay}</span>
         </div>
         ${orderNumber ? `
@@ -85,7 +93,7 @@ export function generateCustomerReceiptHtml({
       </div>
 
       <!-- Table Header -->
-      <div style="padding: 6px 1mm 4px 1mm; display: flex; justify-content: space-between; font-weight: bold; font-size: 10px; border-bottom: 1px solid #000;">
+      <div style="padding: 6px 1mm 4px 1mm; display: flex; justify-content: space-between; font-weight: bold; font-size: ${subFontSize}px; border-bottom: 1px solid #000;">
         <span>QTY  ITEM DESCRIPTION</span>
         <span>TOTAL</span>
       </div>
@@ -96,30 +104,30 @@ export function generateCustomerReceiptHtml({
       </div>
 
       <!-- Financial Totals -->
-      <div style="padding: 6px 1mm; font-size: 11px;">
-        <div style="border: 1.5px solid #000; padding: 6px; margin: 4px 0; display: flex; justify-content: space-between; font-size: 13px; font-weight: 900;">
+      <div style="padding: 6px 1mm; font-size: ${baseFontSize}px;">
+        <div style="border: 1.5px solid #000; padding: 6px; margin: 4px 0; display: flex; justify-content: space-between; font-size: ${totalFontSize}px; font-weight: 900;">
           <span>TOTAL DUE:</span>
           <span>${parseFloat(total).toFixed(2)} Nfk</span>
         </div>
 
         ${paidAmount !== null && paidAmount !== undefined ? `
-          <div style="display: flex; justify-content: space-between; margin-top: 4px; font-size: 10px;">
+          <div style="display: flex; justify-content: space-between; margin-top: 4px; font-size: ${subFontSize}px;">
             <span>Tendered:</span>
             <span>${parseFloat(paidAmount).toFixed(2)} Nfk</span>
           </div>
         ` : ''}
         ${changeDue !== null && changeDue !== undefined ? `
-          <div style="display: flex; justify-content: space-between; font-size: 10px; font-weight: bold;">
+          <div style="display: flex; justify-content: space-between; font-size: ${subFontSize}px; font-weight: bold;">
             <span>Change Due:</span>
             <span>${parseFloat(changeDue).toFixed(2)} Nfk</span>
           </div>
         ` : ''}
       </div>
 
-      <!-- Footer & Safe Bottom Margin -->
-      <div style="text-align: center; border-top: 2px dashed #000; padding-top: 8px; margin-top: 6px; padding-bottom: 12mm; font-size: 10px;">
+      <!-- Footer -->
+      <div style="text-align: center; border-top: 2px dashed #000; padding-top: 8px; margin-top: 6px; padding-bottom: 12mm; font-size: ${subFontSize}px;">
         <p style="margin: 0 0 3px 0; font-family: sans-serif;">${footerText}</p>
-        <p style="font-weight: bold; margin: 0; font-size: 9px; letter-spacing: 1px;">*** THANK YOU & COME AGAIN ***</p>
+        <p style="font-weight: bold; margin: 0; letter-spacing: 1px;">*** THANK YOU & COME AGAIN ***</p>
       </div>
 
     </div>
@@ -133,10 +141,19 @@ export function generateKitchenTicketHtml({
   serverName = 'Staff',
   orderId = null,
   items = [],
-  printPrices = true
+  printPrices = true,
+  fontScale = 100
 }) {
   const now = new Date();
   const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+  const scaleRatio = (fontScale || 100) / 100;
+  const itemFontSize = (14 * scaleRatio).toFixed(1);
+  const titleFontSize = (16 * scaleRatio).toFixed(1);
+  const orderFontSize = (17 * scaleRatio).toFixed(1);
+  const tableFontSize = (18 * scaleRatio).toFixed(1);
+  const subFontSize = (9.5 * scaleRatio).toFixed(1);
+  const totalFontSize = (14 * scaleRatio).toFixed(1);
 
   let cleanStation = (stationName || '').trim();
   if (!cleanStation || cleanStation.toLowerCase().includes('general prep')) {
@@ -162,17 +179,17 @@ export function generateKitchenTicketHtml({
     return `
       <div style="padding: 6px 1mm; border-bottom: 1px dashed #000;">
         <div style="display: flex; justify-content: space-between; align-items: center;">
-          <span style="font-size: 14px; font-weight: 900; letter-spacing: 0.5px;">
+          <span style="font-size: ${itemFontSize}px; font-weight: 900; letter-spacing: 0.5px;">
             [ ${qty} ] ${displayName}
           </span>
           ${printPrices && price > 0 ? `
-            <span style="font-size: 13px; font-weight: 900; font-family: monospace;">
+            <span style="font-size: ${itemFontSize}px; font-weight: 900; font-family: monospace;">
               ${lineTotal.toFixed(2)} Nfk
             </span>
           ` : ''}
         </div>
         ${printPrices && price > 0 ? `
-          <div style="font-size: 9px; color: #333; padding-left: 14px; margin-top: 2px;">
+          <div style="font-size: ${subFontSize}px; color: #333; padding-left: 14px; margin-top: 2px;">
             @ ${price.toFixed(2)} Nfk each
           </div>
         ` : ''}
@@ -185,19 +202,19 @@ export function generateKitchenTicketHtml({
       
       <!-- Station Header -->
       <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 6px;">
-        <h1 style="font-size: 16px; font-weight: 900; margin: 0; letter-spacing: 1px;">*** ${cleanStation.toUpperCase()} ***</h1>
-        <p style="font-size: 9px; margin: 2px 0 0 0; text-transform: uppercase;">KITCHEN ORDER TICKET (KOT)</p>
+        <h1 style="font-size: ${titleFontSize}px; font-weight: 900; margin: 0; letter-spacing: 1px;">*** ${cleanStation.toUpperCase()} ***</h1>
+        <p style="font-size: ${subFontSize}px; margin: 2px 0 0 0; text-transform: uppercase;">KITCHEN ORDER TICKET (KOT)</p>
       </div>
 
       <!-- Order # and Prominent Table Number Banner -->
       <div style="border-bottom: 2px solid #000; padding: 6px 0; margin-bottom: 4px; text-align: center;">
-        <div style="font-size: 17px; font-weight: 900; color: #000; margin: 1px 0; letter-spacing: 1px;">
+        <div style="font-size: ${orderFontSize}px; font-weight: 900; color: #000; margin: 1px 0; letter-spacing: 1px;">
           ORDER #${orderId || '—'}
         </div>
-        <div style="font-size: 18px; font-weight: 900; color: #000; margin: 2px 0; text-transform: uppercase;">
+        <div style="font-size: ${tableFontSize}px; font-weight: 900; color: #000; margin: 2px 0; text-transform: uppercase;">
           ${cleanTableDisplay.toUpperCase()}
         </div>
-        <div style="font-size: 10px; margin-top: 2px;">
+        <div style="font-size: ${subFontSize}px; margin-top: 2px;">
           Server: <strong>@${serverName}</strong> • Time: <strong>${timeStr}</strong>
         </div>
       </div>
@@ -209,14 +226,14 @@ export function generateKitchenTicketHtml({
 
       <!-- Round Total Box on KOT -->
       ${printPrices && roundTotal > 0 ? `
-        <div style="padding: 8px 1mm 4px 1mm; border-top: 1px solid #000; border-bottom: 2px solid #000; margin-top: 6px; display: flex; justify-content: space-between; align-items: center; font-weight: 900; font-size: 14px;">
+        <div style="padding: 8px 1mm 4px 1mm; border-top: 1px solid #000; border-bottom: 2px solid #000; margin-top: 6px; display: flex; justify-content: space-between; align-items: center; font-weight: 900; font-size: ${totalFontSize}px;">
           <span>ROUND TOTAL:</span>
           <span style="font-family: monospace;">${roundTotal.toFixed(2)} Nfk</span>
         </div>
       ` : ''}
 
       <!-- Ticket Bottom -->
-      <div style="text-align: center; border-top: 2px dashed #000; padding-top: 6px; margin-top: 6px; padding-bottom: 10mm; font-size: 9px; font-weight: bold;">
+      <div style="text-align: center; border-top: 2px dashed #000; padding-top: 6px; margin-top: 6px; padding-bottom: 10mm; font-size: ${subFontSize}px; font-weight: bold;">
         *** PREPARATION COPY ***
       </div>
 
@@ -227,13 +244,20 @@ export function generateKitchenTicketHtml({
 export function generateThermalZReportPreviewHtml({
   venueName = 'Zemen Lounge',
   zReportData = null,
-  printedBy = 'Admin'
+  printedBy = 'Admin',
+  fontScale = 100
 }) {
   if (!zReportData) return '';
   const now = new Date();
   const f = zReportData.financials || {};
   const emp = zReportData.employee;
   const scopeStr = emp ? `@${emp.username} (${emp.role?.toUpperCase()})` : 'TOTAL VENUE AGGREGATE';
+
+  const scaleRatio = (fontScale || 100) / 100;
+  const baseFontSize = (11 * scaleRatio).toFixed(1);
+  const headerFontSize = (14 * scaleRatio).toFixed(1);
+  const subFontSize = (9.5 * scaleRatio).toFixed(1);
+  const totalFontSize = (12 * scaleRatio).toFixed(1);
 
   const formatRow = (left, right) => {
     return `<div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
@@ -249,16 +273,16 @@ export function generateThermalZReportPreviewHtml({
   const voidedOrders = zReportData.voided_orders || [];
 
   return `
-    <div style="width: 72mm; max-width: 72mm; margin: 0 auto; padding: 2mm 3mm 10mm 3mm; box-sizing: border-box; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; color: #000; font-size: 11px; line-height: 1.35;">
+    <div style="width: 72mm; max-width: 72mm; margin: 0 auto; padding: 2mm 3mm 10mm 3mm; box-sizing: border-box; font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; color: #000; font-size: ${baseFontSize}px; line-height: 1.35;">
       
       <!-- Header -->
       <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 6px;">
-        <h1 style="font-size: 14px; font-weight: 900; margin: 0 0 2px 0; letter-spacing: 1px;">${venueName.toUpperCase()}</h1>
-        <div style="font-size: 10px; font-weight: bold;">Z-REPORT (SHIFT FINANCIAL AUDIT)</div>
+        <h1 style="font-size: ${headerFontSize}px; font-weight: 900; margin: 0 0 2px 0; letter-spacing: 1px;">${venueName.toUpperCase()}</h1>
+        <div style="font-size: ${subFontSize}px; font-weight: bold;">Z-REPORT (SHIFT FINANCIAL AUDIT)</div>
       </div>
 
       <!-- Scope / Details -->
-      <div style="border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 6px; font-size: 10px;">
+      <div style="border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 6px; font-size: ${subFontSize}px;">
         <div>Shift: #${zReportData.shift_id} (${zReportData.shift_name})</div>
         <div>Opened: ${new Date(zReportData.opened_at).toLocaleString()}</div>
         <div>Printed: ${now.toLocaleDateString()} ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} by @${printedBy}</div>
@@ -271,20 +295,20 @@ export function generateThermalZReportPreviewHtml({
         ${parseFloat(f.voids || 0) > 0 ? formatRow('Voids / Deductions:', `-${parseFloat(f.voids).toFixed(2)} Nfk`) : ''}
         ${formatRow('Net Sales:', `${parseFloat(f.net_sales || 0).toFixed(2)} Nfk`)}
         ${parseFloat(f.expenses || 0) > 0 ? formatRow('Logged Expenses:', `-${parseFloat(f.expenses).toFixed(2)} Nfk`) : ''}
-        <div style="border-top: 1px solid #000; margin-top: 4px; padding-top: 4px; font-size: 12px; font-weight: 900;">
+        <div style="border-top: 1px solid #000; margin-top: 4px; padding-top: 4px; font-size: ${totalFontSize}px; font-weight: 900;">
           ${formatRow('EXPECTED DRAWER:', `${parseFloat(f.expected_drawer || 0).toFixed(2)} Nfk`)}
         </div>
       </div>
 
       <!-- Items Sold (Alphabetical English Only) -->
       <div style="border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 6px;">
-        <div style="text-align: center; font-weight: bold; font-size: 10px; margin-bottom: 4px;">-- ITEMS SOLD (ALPHABETICAL) --</div>
-        <div style="display: flex; justify-content: space-between; font-weight: bold; font-size: 10px; border-bottom: 1px solid #000; margin-bottom: 4px; padding-bottom: 2px;">
+        <div style="text-align: center; font-weight: bold; font-size: ${subFontSize}px; margin-bottom: 4px;">-- ITEMS SOLD (ALPHABETICAL) --</div>
+        <div style="display: flex; justify-content: space-between; font-weight: bold; font-size: ${subFontSize}px; border-bottom: 1px solid #000; margin-bottom: 4px; padding-bottom: 2px;">
           <span>QTY  ITEM</span>
           <span>TOTAL</span>
         </div>
         ${sortedItems.map(item => `
-          <div style="display: flex; justify-content: space-between; margin-bottom: 2px; font-size: 10px;">
+          <div style="display: flex; justify-content: space-between; margin-bottom: 2px; font-size: ${subFontSize}px;">
             <span style="max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${item.quantity}x ${item.name}</span>
             <span style="font-family: monospace;">${parseFloat(item.total_price).toFixed(2)} Nfk</span>
           </div>
@@ -294,9 +318,9 @@ export function generateThermalZReportPreviewHtml({
       <!-- Voided Orders Section -->
       ${voidedOrders.length > 0 ? `
         <div style="border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 6px;">
-          <div style="text-align: center; font-weight: bold; font-size: 10px; margin-bottom: 4px;">-- VOIDED ORDERS INSPECTION --</div>
+          <div style="text-align: center; font-weight: bold; font-size: ${subFontSize}px; margin-bottom: 4px;">-- VOIDED ORDERS INSPECTION --</div>
           ${voidedOrders.map(v => `
-            <div style="margin-bottom: 3px; font-size: 10px;">
+            <div style="margin-bottom: 3px; font-size: ${subFontSize}px;">
               <div style="display: flex; justify-content: space-between; font-weight: bold;">
                 <span>Order #${v.id} (@${v.server})</span>
                 <span style="font-family: monospace;">-${parseFloat(v.amount).toFixed(2)} Nfk</span>
@@ -308,7 +332,7 @@ export function generateThermalZReportPreviewHtml({
       ` : ''}
 
       <!-- Footer -->
-      <div style="text-align: center; font-size: 9px; font-weight: bold; padding-top: 4px;">
+      <div style="text-align: center; font-size: ${subFontSize}px; font-weight: bold; padding-top: 4px;">
         *** END OF SHIFT Z-REPORT ***
       </div>
 

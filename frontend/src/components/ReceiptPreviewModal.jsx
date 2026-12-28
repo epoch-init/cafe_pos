@@ -25,6 +25,7 @@ export default function ReceiptPreviewModal({
   const venueName = useVenueStore((state) => state.venueName) || 'Zemen POS';
   const footerText = useVenueStore((state) => state.footerText) || '*** THANK YOU FOR VISITING ***';
   const printerTarget = useVenueStore((state) => state.printerTarget);
+  const receiptFontScale = useVenueStore((state) => state.receiptFontScale || state.fontScale || 100);
 
   const [printing, setPrinting] = useState(false);
 
@@ -39,7 +40,8 @@ export default function ReceiptPreviewModal({
     paidAmount,
     changeDue,
     paymentMethod,
-    footerText
+    footerText,
+    fontScale: receiptFontScale
   };
 
   const receiptHtml = generateCustomerReceiptHtml(receiptData);
@@ -103,7 +105,7 @@ export default function ReceiptPreviewModal({
           </button>
         </div>
 
-        {/* 80mm Realistic Thermal Paper Preview */}
+        {/* 80mm Realistic Thermal Paper Preview Scaled Proportionally */}
         <div className="flex-1 overflow-y-auto py-3 px-1 my-2">
           <div className="w-full bg-white text-black p-4 rounded-2xl shadow-md border border-stone-300 font-mono text-[11px] leading-relaxed mx-auto max-w-[320px]">
             <div dangerouslySetInnerHTML={{ __html: receiptHtml }} />

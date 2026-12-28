@@ -21,6 +21,7 @@ export default function KitchenOrderPreviewModal({
   const venueName = useVenueStore((state) => state.venueName) || 'Zemen POS';
   const defaultPrinterTarget = useVenueStore((state) => state.printerTarget);
   const printPriceOnKot = useVenueStore((state) => state.printPriceOnKot);
+  const receiptFontScale = useVenueStore((state) => state.receiptFontScale || state.fontScale || 100);
 
   const stationGroups = useMemo(() => {
     const groups = {};
@@ -112,7 +113,7 @@ export default function KitchenOrderPreviewModal({
           </div>
         )}
 
-        {/* Active Station Ticket Preview with Prominent Table # */}
+        {/* Active Station Ticket Preview with Prominent Table # and Scaled Typography */}
         <div className="flex-1 overflow-y-auto py-2">
           {currentStation && (
             <div className="w-full bg-white text-black p-4 rounded-2xl shadow-md border border-stone-300 mx-auto max-w-[340px]">
@@ -124,7 +125,8 @@ export default function KitchenOrderPreviewModal({
                   tableName,
                   orderId,
                   items: currentStation.items,
-                  printPrices: printPriceOnKot
+                  printPrices: printPriceOnKot,
+                  fontScale: receiptFontScale
                 })
               }} />
             </div>

@@ -1,19 +1,9 @@
 import { create } from 'zustand';
 import api from '../lib/axios';
 
-export const applyFontScaleToDOM = (scale) => {
-  if (typeof document !== 'undefined') {
-    const validScale = Math.max(70, Math.min(150, parseInt(scale, 10) || 100));
-    document.documentElement.style.fontSize = `${validScale}%`;
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('font_scale', validScale.toString());
-    }
-  }
-};
-
-export const getInitialFontScale = () => {
+export const getInitialReceiptFontScale = () => {
   if (typeof localStorage !== 'undefined') {
-    const saved = localStorage.getItem('font_scale');
+    const saved = localStorage.getItem('receipt_font_scale') || localStorage.getItem('font_scale');
     if (saved) {
       const parsed = parseInt(saved, 10);
       if (!isNaN(parsed) && parsed >= 70 && parsed <= 150) {
@@ -24,7 +14,10 @@ export const getInitialFontScale = () => {
   return 100;
 };
 
-applyFontScaleToDOM(getInitialFontScale());
+// Reset root document element font size so web app UI remains at natural 100%
+if (typeof document !== 'undefined') {
+  document.documentElement.style.fontSize = '';
+}
 
 const useVenueStore = create((set) => ({
   venueName: 'Zemen POS',
@@ -35,15 +28,19 @@ const useVenueStore = create((set) => ({
   autoSettleOrders: false,
   printPriceOnKot: true,
   manualTableAssignment: false,
-  fontScale: getInitialFontScale(),
+  receiptFontScale: getInitialReceiptFontScale(),
+  fontScale: getInitialReceiptFontScale(),
   isSetupCompleted: false,
   isCheckingSetup: true,
 
   fetchSetupStatus: async () => {
     try {
       const res = await api.get('setup/status/');
-      const serverScale = res.data.font_scale ? parseInt(res.data.font_scale, 10) : getInitialFontScale();
-      applyFontScaleToDOM(serverScale);
+      const serverScale = res.data.font_scale ? parseInt(res.data.font_scale, 10) : getInitialReceiptFontScale();
+
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('receipt_font_scale', serverScale.toString());
+      }
 
       set({
         isSetupCompleted: Boolean(res.data.is_setup_completed),
@@ -55,6 +52,7 @@ const useVenueStore = create((set) => ({
         autoSettleOrders: Boolean(res.data.auto_settle_orders),
         printPriceOnKot: res.data.print_price_on_kot !== undefined ? Boolean(res.data.print_price_on_kot) : true,
         manualTableAssignment: Boolean(res.data.manual_table_assignment),
+        receiptFontScale: serverScale,
         fontScale: serverScale,
         isCheckingSetup: false
       });
@@ -65,16 +63,20 @@ const useVenueStore = create((set) => ({
     }
   },
 
-  setFontScale: (scale) => {
+  setReceiptFontScale: (scale) => {
     const validScale = Math.max(70, Math.min(150, parseInt(scale, 10) || 100));
-    applyFontScaleToDOM(validScale);
-    set({ fontScale: validScale });
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('receipt_font_scale', validScale.toString());
+    }
+    set({ receiptFontScale: validScale, fontScale: validScale });
   },
 
-  setVenueDetails: ({ venueName, footerText, loginBackground, printerTarget, autoPrintReceipt, autoSettleOrders, printPriceOnKot, manualTableAssignment, fontScale, isSetupCompleted }) => {
-    if (fontScale !== undefined) {
-      applyFontScaleToDOM(fontScale);
+  setVenueDetails: ({ venueName, footerText, loginBackground, printerTarget, autoPrintReceipt, autoSettleOrders, printPriceOnKot, manualTableAssignment, fontScale, receiptFontScale, isSetupCompleted }) => {
+    const effectiveScale = receiptFontScale !== undefined ? receiptFontScale : (fontScale !== undefined ? fontScale : undefined);
+    if (effectiveScale !== undefined && typeof localStorage !== 'undefined') {
+      localStorage.setItem('receipt_font_scale', parseInt(effectiveScale, 10).toString());
     }
+
     set((state) => ({
       venueName: venueName !== undefined ? venueName : state.venueName,
       footerText: footerText !== undefined ? footerText : state.footerText,
@@ -84,7 +86,8 @@ const useVenueStore = create((set) => ({
       autoSettleOrders: autoSettleOrders !== undefined ? Boolean(autoSettleOrders) : state.autoSettleOrders,
       printPriceOnKot: printPriceOnKot !== undefined ? Boolean(printPriceOnKot) : state.printPriceOnKot,
       manualTableAssignment: manualTableAssignment !== undefined ? Boolean(manualTableAssignment) : state.manualTableAssignment,
-      fontScale: fontScale !== undefined ? parseInt(fontScale, 10) : state.fontScale,
+      receiptFontScale: effectiveScale !== undefined ? parseInt(effectiveScale, 10) : state.receiptFontScale,
+      fontScale: effectiveScale !== undefined ? parseInt(effectiveScale, 10) : state.fontScale,
       isSetupCompleted: isSetupCompleted !== undefined ? Boolean(isSetupCompleted) : state.isSetupCompleted
     }));
   }

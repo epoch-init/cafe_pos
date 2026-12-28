@@ -1,5 +1,24 @@
 [
   {
+    "version": "2.6.0",
+    "release_date": "2026-12-28",
+    "title": "Receipt Font Scaling & Live Thermal Slip Simulation",
+    "changes": [
+      {
+        "id": "2.6.0-1",
+        "type": "feature",
+        "title": "Configurable Receipt Font Size",
+        "description": "Repurposed font scale specifically for printed customer receipts, kitchen tickets, and thermal slips without altering terminal UI layout."
+      },
+      {
+        "id": "2.6.0-2",
+        "type": "feature",
+        "title": "Interactive 80mm Receipt Slip Preview",
+        "description": "Added a realistic live 80mm thermal receipt slip preview in Settings simulating typography, line spacing, and margins in real time."
+      }
+    ]
+  },
+  {
     "version": "2.5.0",
     "release_date": "2026-12-27",
     "title": "Manual Table Assignment & Receipt Table Numbering",

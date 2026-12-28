@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Printer, X, Download } from 'lucide-react';
+import { Printer, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
 import useVenueStore from '../store/venueStore';
@@ -14,6 +14,7 @@ export default function ThermalZReportModal({
 }) {
   const { t } = useTranslation();
   const venueName = useVenueStore((state) => state.venueName) || 'Zemen POS';
+  const receiptFontScale = useVenueStore((state) => state.receiptFontScale || state.fontScale || 100);
   const [printing, setPrinting] = useState(false);
 
   if (!isOpen || !zReportData) return null;
@@ -21,7 +22,8 @@ export default function ThermalZReportModal({
   const previewHtml = generateThermalZReportPreviewHtml({
     venueName,
     zReportData,
-    printedBy
+    printedBy,
+    fontScale: receiptFontScale
   });
 
   const handleDirectThermalPrint = async () => {
@@ -51,7 +53,7 @@ export default function ThermalZReportModal({
               Thermal Z-Report Slip Preview
             </h2>
             <p className="text-xs text-text-muted mt-0.5">
-              80mm Monospace Receipt Slip (Unstyled Text Only)
+              80mm Monospace Receipt Slip (Scale: {receiptFontScale}%)
             </p>
           </div>
           <button
@@ -62,7 +64,7 @@ export default function ThermalZReportModal({
           </button>
         </div>
 
-        {/* 80mm Realistic Thermal Paper Preview */}
+        {/* 80mm Realistic Thermal Paper Preview Scaled Proportionally */}
         <div className="flex-1 overflow-y-auto py-3 px-1 my-2">
           <div className="w-full bg-white text-black p-4 rounded-2xl shadow-md border border-stone-300 font-mono text-[11px] leading-relaxed mx-auto max-w-[320px]">
             <div dangerouslySetInnerHTML={{ __html: previewHtml }} />

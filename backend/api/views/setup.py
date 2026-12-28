@@ -11,7 +11,6 @@ from api.permissions import IsStrictSuperAdminUser
 User = get_user_model()
 
 def get_server_lan_ip():
-    """Resolves the actual local network IP (e.g. 192.168.x.x) so phones can connect."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.connect(('10.255.255.255', 1))
@@ -45,6 +44,7 @@ class SetupStatusView(APIView):
         else:
             server_url = f"{scheme}://{host}"
 
+        scale = getattr(setting, 'font_scale', 100)
         return Response({
             'is_setup_completed': is_ready,
             'venue_name': setting.venue_name,
@@ -55,7 +55,8 @@ class SetupStatusView(APIView):
             'auto_print_receipt': setting.auto_print_receipt,
             'auto_settle_orders': setting.auto_settle_orders,
             'print_price_on_kot': setting.print_price_on_kot,
-            'font_scale': getattr(setting, 'font_scale', 100),
+            'font_scale': scale,
+            'receipt_font_scale': scale,
             'manual_table_assignment': getattr(setting, 'manual_table_assignment', False),
         })
 
@@ -145,6 +146,7 @@ class SetupInitializeView(APIView):
             'auto_settle_orders': setting.auto_settle_orders,
             'print_price_on_kot': setting.print_price_on_kot,
             'font_scale': setting.font_scale,
+            'receipt_font_scale': setting.font_scale,
             'manual_table_assignment': setting.manual_table_assignment,
             'access': str(refresh.access_token),
             'refresh': str(refresh),
@@ -168,6 +170,7 @@ class VenueSettingView(APIView):
         if setting.login_background:
             bg_url = request.build_absolute_uri(setting.login_background.url) if request else setting.login_background.url
 
+        scale = getattr(setting, 'font_scale', 100)
         return Response({
             'is_setup_completed': is_ready,
             'venue_name': setting.venue_name,
@@ -177,7 +180,8 @@ class VenueSettingView(APIView):
             'auto_print_receipt': setting.auto_print_receipt,
             'auto_settle_orders': setting.auto_settle_orders,
             'print_price_on_kot': setting.print_price_on_kot,
-            'font_scale': setting.font_scale,
+            'font_scale': scale,
+            'receipt_font_scale': scale,
             'manual_table_assignment': setting.manual_table_assignment,
         })
 
@@ -213,10 +217,10 @@ class VenueSettingView(APIView):
         if manual_assign is not None:
             setting.manual_table_assignment = bool(str(manual_assign).lower() in ('true', '1', 'yes'))
 
-        font_scale = request.data.get('font_scale')
-        if font_scale is not None:
+        scale_input = request.data.get('receipt_font_scale') or request.data.get('font_scale')
+        if scale_input is not None:
             try:
-                scale_val = int(font_scale)
+                scale_val = int(scale_input)
                 scale_val = max(70, min(150, round(scale_val / 10) * 10))
                 setting.font_scale = scale_val
             except (ValueError, TypeError):
@@ -236,6 +240,7 @@ class VenueSettingView(APIView):
         if setting.login_background:
             bg_url = request.build_absolute_uri(setting.login_background.url) if request else setting.login_background.url
 
+        scale = setting.font_scale
         return Response({
             'status': 'success',
             'is_setup_completed': is_ready,
@@ -246,6 +251,7 @@ class VenueSettingView(APIView):
             'auto_print_receipt': setting.auto_print_receipt,
             'auto_settle_orders': setting.auto_settle_orders,
             'print_price_on_kot': setting.print_price_on_kot,
-            'font_scale': setting.font_scale,
+            'font_scale': scale,
+            'receipt_font_scale': scale,
             'manual_table_assignment': setting.manual_table_assignment,
         })
