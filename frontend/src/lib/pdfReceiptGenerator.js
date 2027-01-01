@@ -1,12 +1,26 @@
 /**
  * Zero-dependency client-side vector PDF 1.4 generator for 80mm thermal receipts and kitchen tickets.
- * Prints table number prominently on both customer receipts and KOTs.
+ * Dynamically scales all PDF typography points, line heights, and page bounds according to fontScale.
+ * 100% is standard; 80% to 150% produces noticeably smaller or larger PDF receipts.
  */
 import { generateUniqueFileName } from './printUtils';
 
 function escapePdfString(str) {
   return (str || '').replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
 }
+
+const getStoredReceiptScale = () => {
+  if (typeof localStorage !== 'undefined') {
+    const val = localStorage.getItem('receipt_font_scale') || localStorage.getItem('font_scale');
+    if (val) {
+      const parsed = parseInt(val, 10);
+      if (!isNaN(parsed) && parsed >= 70 && parsed <= 150) {
+        return parsed;
+      }
+    }
+  }
+  return 100;
+};
 
 export function generateReceiptPdfBytes({
   venueName = 'ZEMEN POS',
@@ -15,27 +29,35 @@ export function generateReceiptPdfBytes({
   saleId = null,
   items = [],
   total = 0,
-  footerText = 'Thank you for dining with us!'
+  paidAmount = null,
+  changeDue = null,
+  paymentMethod = 'Cash',
+  footerText = 'Thank you for dining with us!',
+  fontScale = null
 }) {
   const now = new Date();
   const dateStr = `${now.toLocaleDateString()} ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
 
-  const pageWidth = 226;
-  const headerHeight = 90;
-  const itemsHeight = items.length * 20;
-  const totalsHeight = 50;
-  const footerHeight = 45;
-  const pageHeight = Math.max(240, headerHeight + itemsHeight + totalsHeight + footerHeight);
+  const effectiveScale = fontScale ? parseInt(fontScale, 10) : getStoredReceiptScale();
+  const scale = Math.max(70, Math.min(150, effectiveScale || 100)) / 100;
 
-  const leftMargin = 14;
-  const rightMargin = 212;
+  // 80mm paper width in PostScript points (72 points = 1 inch, 80mm = ~226.77pt)
+  const pageWidth = 226;
+  const leftMargin = 12;
+  const rightMargin = 214;
   const usableWidth = rightMargin - leftMargin;
 
-  const getCharWidth = (fontSize) => fontSize * 0.6;
+  // Dynamically calculate required page height based on items and scale
+  const estimatedContentHeight = Math.ceil(
+    (165 + items.length * 24 + (paidAmount !== null ? 22 : 0) + (saleId ? 11 : 0)) * scale + 35
+  );
+  const pageHeight = Math.max(Math.ceil(220 * scale), estimatedContentHeight);
+
+  const getCharWidth = (fontSize) => fontSize * 0.58;
   let stream = '';
 
   const writeText = (text, x, y, font = 'F1', size = 8.5) => {
-    stream += `BT /${font} ${size} Tf ${x.toFixed(2)} ${y.toFixed(2)} Td (${escapePdfString(text)}) Tj ET\n`;
+    stream += `BT /${font} ${size.toFixed(2)} Tf ${x.toFixed(2)} ${y.toFixed(2)} Td (${escapePdfString(text)}) Tj ET\n`;
   };
 
   const writeCentered = (text, y, font = 'F1', size = 8.5) => {
@@ -44,81 +66,111 @@ export function generateReceiptPdfBytes({
     writeText(text, x, y, font, size);
   };
 
-  const writeRow = (leftText, rightText, y, font = 'F1', size = 8.5) => {
+  const writeRow = (leftText, rightText, y, font = 'F1', size = 8.5, rightFont = null) => {
     writeText(leftText, leftMargin, y, font, size);
     const rightWidth = rightText.length * getCharWidth(size);
     const x = rightMargin - rightWidth;
-    writeText(rightText, x, y, font, size);
+    writeText(rightText, x, y, rightFont || font, size);
   };
 
   const drawDashedLine = (y) => {
     stream += `[2 2] 0 d 0.5 w ${leftMargin} ${y.toFixed(2)} m ${rightMargin} ${y.toFixed(2)} l S [] 0 d\n`;
   };
 
-  let curY = pageHeight - 18;
+  // Font sizes scaled proportionally
+  const titleSize = 12 * scale;
+  const subSize = 7.5 * scale;
+  const metaSize = 7.5 * scale;
+  const metaBoldSize = 8.5 * scale;
+  const headerSize = 7.5 * scale;
+  const itemNameSize = 8.5 * scale;
+  const itemDetailSize = 7.5 * scale;
+  const totalSize = 9.5 * scale;
+  const footerSize = 7 * scale;
 
-  writeCentered(venueName.toUpperCase(), curY, 'F2', 12);
-  curY -= 12;
-  writeCentered('Asmara, Eritrea', curY, 'F1', 7.5);
-  curY -= 11;
+  let curY = pageHeight - 16 * scale;
+
+  // Venue Title & Location
+  writeCentered(venueName.toUpperCase(), curY, 'F2', titleSize);
+  curY -= 13 * scale;
+  writeCentered('Asmara, Eritrea', curY, 'F1', subSize);
+  curY -= 11 * scale;
 
   drawDashedLine(curY);
-  curY -= 11;
+  curY -= 10 * scale;
 
-  writeRow('Date:', dateStr, curY, 'F1', 7.5);
-  curY -= 10;
-  writeRow('Server:', `@${serverName}`, curY, 'F1', 7.5);
-  curY -= 10;
+  // Metadata
+  writeRow('Date:', dateStr, curY, 'F1', metaSize);
+  curY -= 10 * scale;
+  writeRow('Server:', `@${serverName}`, curY, 'F1', metaSize);
+  curY -= 10 * scale;
 
-  // Prominent Table #
-  const tableLabel = tableName ? (tableName.toLowerCase().includes('table') || tableName.toLowerCase().includes('walk') ? tableName : `Table ${tableName}`) : 'Walk-in';
-  writeRow('Table #:', tableLabel.toUpperCase(), curY, 'F2', 8.5);
+  const rawTable = tableName || 'Walk-in';
+  const tableLabel = rawTable.toLowerCase().includes('table') || rawTable.toLowerCase().includes('walk') ? rawTable : `Table ${rawTable}`;
+  writeRow('Table #:', tableLabel.toUpperCase(), curY, 'F2', metaBoldSize);
+  curY -= 10 * scale;
 
   if (saleId) {
-    curY -= 10;
-    writeRow('Order #:', `#${saleId}`, curY, 'F1', 7.5);
+    writeRow('Order #:', `#${saleId}`, curY, 'F1', metaSize);
+    curY -= 10 * scale;
   }
-  curY -= 9;
+
+  writeRow('Payment:', paymentMethod.toUpperCase(), curY, 'F1', metaSize);
+  curY -= 9 * scale;
 
   drawDashedLine(curY);
-  curY -= 11;
+  curY -= 10 * scale;
 
-  writeRow('ITEM', 'QTY   PRICE   TOTAL', curY, 'F2', 7.5);
-  curY -= 10;
+  // Header
+  writeRow('ITEM', 'QTY   PRICE   TOTAL', curY, 'F2', headerSize);
+  curY -= 10 * scale;
 
+  // Items
   items.forEach((item) => {
     const qty = parseFloat(item.qty || 1);
     const price = parseFloat(item.price || item.unit_price || 0);
     const lineTotal = (qty * price).toFixed(2);
     const itemName = item.receipt_name || item.name;
 
-    const maxChars = 22;
-    const nameStr = itemName.length > maxChars
-      ? itemName.substring(0, maxChars - 2) + '..'
-      : itemName;
+    const maxChars = Math.max(16, Math.floor(usableWidth / getCharWidth(itemNameSize)) - 2);
+    const nameStr = itemName.length > maxChars ? itemName.substring(0, maxChars - 2) + '..' : itemName;
 
-    writeText(nameStr, leftMargin, curY, 'F2', 8);
-    curY -= 9;
+    writeText(nameStr, leftMargin, curY, 'F2', itemNameSize);
+    curY -= 9 * scale;
 
-    writeRow(`  ${qty}x @${price.toFixed(2)}`, `${lineTotal} Nfk`, curY, 'F1', 7.5);
-    curY -= 10;
+    writeRow(`  ${qty}x @${price.toFixed(2)}`, `${lineTotal} Nfk`, curY, 'F1', itemDetailSize);
+    curY -= 10 * scale;
   });
 
   drawDashedLine(curY);
-  curY -= 12;
+  curY -= 12 * scale;
 
-  stream += `0.75 w ${leftMargin} ${(curY - 3).toFixed(2)} ${usableWidth} 16 re S\n`;
-  writeText('TOTAL DUE:', leftMargin + 4, curY, 'F2', 9.5);
+  // Total Due Box
+  const boxHeight = 16 * scale;
+  stream += `0.75 w ${leftMargin} ${(curY - 3 * scale).toFixed(2)} ${usableWidth} ${boxHeight.toFixed(2)} re S\n`;
+  writeText('TOTAL DUE:', leftMargin + 4, curY, 'F2', totalSize);
   const totalStr = `${total.toFixed(2)} Nfk`;
-  const totalWidth = totalStr.length * getCharWidth(9.5);
-  writeText(totalStr, rightMargin - totalWidth - 4, curY, 'F2', 9.5);
-  curY -= 18;
+  const totalWidth = totalStr.length * getCharWidth(totalSize);
+  writeText(totalStr, rightMargin - totalWidth - 4, curY, 'F2', totalSize);
+  curY -= 18 * scale;
+
+  // Tendered & Change (if present)
+  if (paidAmount !== null && paidAmount !== undefined) {
+    writeRow('Tendered:', `${parseFloat(paidAmount).toFixed(2)} Nfk`, curY, 'F1', metaSize);
+    curY -= 10 * scale;
+  }
+  if (changeDue !== null && changeDue !== undefined && parseFloat(changeDue) >= 0) {
+    writeRow('Change Due:', `${parseFloat(changeDue).toFixed(2)} Nfk`, curY, 'F2', metaBoldSize);
+    curY -= 10 * scale;
+  }
 
   drawDashedLine(curY);
-  curY -= 12;
-  writeCentered(footerText, curY, 'F1', 7);
-  curY -= 9;
-  writeCentered('*** THANK YOU & COME AGAIN ***', curY, 'F2', 7.5);
+  curY -= 11 * scale;
+
+  // Footer Message
+  writeCentered(footerText, curY, 'F1', footerSize);
+  curY -= 9 * scale;
+  writeCentered('*** THANK YOU & COME AGAIN ***', curY, 'F2', subSize);
 
   const objects = [];
   const addObject = (content) => {
@@ -163,26 +215,27 @@ export function generateKitchenTicketPdfBytes({
   stationName = 'MAIN KITCHEN',
   tableName = 'Table',
   serverName = 'Staff',
-  items = []
+  items = [],
+  fontScale = null
 }) {
   const now = new Date();
   const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-  const pageWidth = 226;
-  const headerHeight = 90;
-  const itemsHeight = items.length * 18;
-  const footerHeight = 35;
-  const pageHeight = Math.max(180, headerHeight + itemsHeight + footerHeight);
+  const effectiveScale = fontScale ? parseInt(fontScale, 10) : getStoredReceiptScale();
+  const scale = Math.max(70, Math.min(150, effectiveScale || 100)) / 100;
 
-  const leftMargin = 14;
-  const rightMargin = 212;
+  const pageWidth = 226;
+  const leftMargin = 12;
+  const rightMargin = 214;
   const usableWidth = rightMargin - leftMargin;
 
-  const getCharWidth = (fontSize) => fontSize * 0.6;
+  const pageHeight = Math.max(Math.ceil(200 * scale), Math.ceil((120 + items.length * 20) * scale));
+
+  const getCharWidth = (fontSize) => fontSize * 0.58;
   let stream = '';
 
   const writeText = (text, x, y, font = 'F1', size = 8.5) => {
-    stream += `BT /${font} ${size} Tf ${x.toFixed(2)} ${y.toFixed(2)} Td (${escapePdfString(text)}) Tj ET\n`;
+    stream += `BT /${font} ${size.toFixed(2)} Tf ${x.toFixed(2)} ${y.toFixed(2)} Td (${escapePdfString(text)}) Tj ET\n`;
   };
 
   const writeCentered = (text, y, font = 'F1', size = 8.5) => {
@@ -195,33 +248,33 @@ export function generateKitchenTicketPdfBytes({
     stream += `${lineWidth} w ${leftMargin} ${y.toFixed(2)} m ${rightMargin} ${y.toFixed(2)} l S\n`;
   };
 
-  let curY = pageHeight - 18;
+  let curY = pageHeight - 16 * scale;
 
-  writeCentered(`*** ${stationName.toUpperCase()} ***`, curY, 'F2', 12);
-  curY -= 12;
-  writeCentered('KITCHEN ORDER TICKET (KOT)', curY, 'F1', 7.5);
-  curY -= 10;
+  writeCentered(`*** ${stationName.toUpperCase()} ***`, curY, 'F2', 12 * scale);
+  curY -= 12 * scale;
+  writeCentered('KITCHEN ORDER TICKET (KOT)', curY, 'F1', 7.5 * scale);
+  curY -= 10 * scale;
   drawLine(curY, 1.5);
-  curY -= 14;
+  curY -= 14 * scale;
 
   const cleanTable = tableName ? (tableName.toLowerCase().includes('table') || tableName.toLowerCase().includes('walk') ? tableName : `Table ${tableName}`) : 'Walk-in';
-  writeCentered(cleanTable.toUpperCase(), curY, 'F2', 14);
-  curY -= 12;
-  writeCentered(`Server: @${serverName} • Time: ${timeStr}`, curY, 'F1', 8);
-  curY -= 10;
+  writeCentered(cleanTable.toUpperCase(), curY, 'F2', 14 * scale);
+  curY -= 12 * scale;
+  writeCentered(`Server: @${serverName} • Time: ${timeStr}`, curY, 'F1', 8 * scale);
+  curY -= 10 * scale;
   drawLine(curY, 1);
-  curY -= 14;
+  curY -= 14 * scale;
 
   items.forEach((item) => {
     const qty = item.qty || 1;
     const name = item.name || item.product_name || item.receipt_name;
-    writeText(`[ ${qty} ] ${name}`, leftMargin, curY, 'F2', 10);
-    curY -= 16;
+    writeText(`[ ${qty} ] ${name}`, leftMargin, curY, 'F2', 10 * scale);
+    curY -= 16 * scale;
   });
 
   drawLine(curY, 0.5);
-  curY -= 14;
-  writeCentered('*** PREPARATION COPY ***', curY, 'F2', 8);
+  curY -= 14 * scale;
+  writeCentered('*** PREPARATION COPY ***', curY, 'F2', 8 * scale);
 
   const objects = [];
   const addObject = (content) => {
@@ -262,7 +315,11 @@ export function generateKitchenTicketPdfBytes({
 }
 
 export function downloadReceiptPdf(receiptData) {
-  const bytes = generateReceiptPdfBytes(receiptData);
+  const effectiveData = {
+    ...receiptData,
+    fontScale: receiptData.fontScale || receiptData.receiptFontScale || getStoredReceiptScale()
+  };
+  const bytes = generateReceiptPdfBytes(effectiveData);
   const blob = new Blob([bytes], { type: 'application/pdf' });
   const url = URL.createObjectURL(blob);
 

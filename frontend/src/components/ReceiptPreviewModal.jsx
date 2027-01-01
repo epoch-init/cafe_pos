@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Printer, X, Download, CheckCircle2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/axios';
-import useVenueStore from '../store/venueStore';
+import useVenueStore, { getInitialReceiptFontScale } from '../store/venueStore';
 import { downloadReceiptPdf } from '../lib/pdfReceiptGenerator';
 import { generateCustomerReceiptHtml } from '../lib/receiptTemplate';
 
@@ -25,7 +25,7 @@ export default function ReceiptPreviewModal({
   const venueName = useVenueStore((state) => state.venueName) || 'Zemen POS';
   const footerText = useVenueStore((state) => state.footerText) || '*** THANK YOU FOR VISITING ***';
   const printerTarget = useVenueStore((state) => state.printerTarget);
-  const receiptFontScale = useVenueStore((state) => state.receiptFontScale || state.fontScale || 100);
+  const receiptFontScale = useVenueStore((state) => state.receiptFontScale || state.fontScale || getInitialReceiptFontScale());
 
   const [printing, setPrinting] = useState(false);
 
@@ -41,6 +41,7 @@ export default function ReceiptPreviewModal({
     changeDue,
     paymentMethod,
     footerText,
+    saleId,
     fontScale: receiptFontScale
   };
 
@@ -66,7 +67,8 @@ export default function ReceiptPreviewModal({
         paidAmount,
         changeDue,
         paymentMethod,
-        sale_id: saleId
+        sale_id: saleId,
+        font_scale: receiptFontScale
       });
       toast.success(res.data.message || 'Receipt sent directly to thermal printer!');
     } catch (err) {
@@ -95,7 +97,9 @@ export default function ReceiptPreviewModal({
             <h2 className="text-lg sm:text-xl font-bold text-text-main flex items-center gap-2">
               <Printer size={20} className="text-brand-orange" /> {t('customer_receipt')}
             </h2>
-            <p className="text-xs text-text-muted mt-0.5">{t('customer_receipt_preview')}</p>
+            <p className="text-xs text-text-muted mt-0.5">
+              80mm Thermal Slip (Scale: {receiptFontScale}%)
+            </p>
           </div>
           <button
             onClick={onClose}
@@ -131,7 +135,7 @@ export default function ReceiptPreviewModal({
               type="button"
               onClick={handleDownloadPdf}
               className="py-3 px-3 bg-bg-main border border-border-light text-text-main rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-gray-100 dark:hover:bg-stone-800 active:scale-95 transition-all shadow-sm"
-              title="Save a standalone 80mm PDF file"
+              title="Save an 80mm PDF file scaled to your chosen font size"
             >
               <Download size={15} className="text-brand-orange" /> {t('download_pdf')}
             </button>
