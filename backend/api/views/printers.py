@@ -40,9 +40,11 @@ class PrinterTestPrintView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        font_scale = int(request.data.get('font_scale') or setting.font_scale or 100)
         test_data = build_test_slip_bytes(
             venue_name=setting.venue_name,
-            target=effective_target
+            target=effective_target,
+            font_scale=font_scale
         )
 
         success, message = send_raw_to_printer(effective_target, test_data)
@@ -71,6 +73,7 @@ class DirectReceiptPrintView(APIView):
         change_due = request.data.get('changeDue')
         payment_method = request.data.get('paymentMethod') or 'Cash'
         order_id = request.data.get('sale_id') or request.data.get('order_id')
+        font_scale = int(request.data.get('font_scale') or setting.font_scale or 100)
 
         raw_bytes = build_customer_receipt_bytes(
             venue_name=setting.venue_name,
@@ -82,7 +85,8 @@ class DirectReceiptPrintView(APIView):
             change_due=float(change_due) if change_due is not None else None,
             payment_method=payment_method,
             order_id=order_id,
-            footer_text=setting.footer_text
+            footer_text=setting.footer_text,
+            font_scale=font_scale
         )
 
         success, message = send_raw_to_printer(printer_target, raw_bytes)
@@ -121,6 +125,7 @@ class DirectKotPrintView(APIView):
         order_id = request.data.get('order_id')
         round_number = request.data.get('round_number') or request.data.get('roundNumber')
         print_prices = bool(setting.print_price_on_kot)
+        font_scale = int(request.data.get('font_scale') or setting.font_scale or 100)
 
         raw_bytes = build_kitchen_ticket_bytes(
             venue_name=setting.venue_name,
@@ -130,7 +135,8 @@ class DirectKotPrintView(APIView):
             table_name=table_name,
             order_id=order_id,
             round_number=round_number,
-            print_prices=print_prices
+            print_prices=print_prices,
+            font_scale=font_scale
         )
 
         success, message = send_raw_to_printer(printer_target, raw_bytes)
@@ -155,10 +161,12 @@ class DirectThermalZReportPrintView(APIView):
         if not z_data:
             return Response({"error": "No Z-Report data provided."}, status=status.HTTP_400_BAD_REQUEST)
 
+        font_scale = int(request.data.get('font_scale') or setting.font_scale or 100)
         raw_bytes = build_thermal_z_report_bytes(
             venue_name=setting.venue_name,
             z_data=z_data,
-            printed_by=request.user.username
+            printed_by=request.user.username,
+            font_scale=font_scale
         )
 
         success, message = send_raw_to_printer(printer_target, raw_bytes)
@@ -184,6 +192,7 @@ class DirectCashoutPrintView(APIView):
         shift_name = request.data.get('shift_name') or 'Current Shift'
         summary = request.data.get('summary') or {}
         items_sold = request.data.get('items_sold') or []
+        font_scale = int(request.data.get('font_scale') or setting.font_scale or 100)
 
         order_count = int(summary.get('order_count') or 0)
         total_sales = float(summary.get('total_sales') or 0.0)
@@ -196,7 +205,8 @@ class DirectCashoutPrintView(APIView):
             shift_name=shift_name,
             order_count=order_count,
             total_sales=total_sales,
-            items_sold=items_sold
+            items_sold=items_sold,
+            font_scale=font_scale
         )
 
         success, message = send_raw_to_printer(printer_target, raw_bytes)
@@ -221,13 +231,15 @@ class DirectCashierSummaryPrintView(APIView):
         shift_name = request.data.get('shift_name') or 'Current Shift'
         totals = request.data.get('totals') or {}
         employees = request.data.get('employees') or []
+        font_scale = int(request.data.get('font_scale') or setting.font_scale or 100)
 
         raw_bytes = build_cashier_summary_bytes(
             venue_name=setting.venue_name,
             shift_id=shift_id,
             shift_name=shift_name,
             totals=totals,
-            employees=employees
+            employees=employees,
+            font_scale=font_scale
         )
 
         success, message = send_raw_to_printer(printer_target, raw_bytes)

@@ -24,11 +24,6 @@ class SaleViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsCashierOrAdmin]
 
 class NextOrderIdView(views.APIView):
-    """
-    Returns the order ID and round number.
-    If table_id points to an occupied table with an active order, reuses that order ID and increments round_number.
-    Otherwise, returns the next sequential new order ID with round_number = 1.
-    """
     permission_classes = [IsCashierOrAdmin]
 
     def get(self, request):
@@ -244,6 +239,7 @@ class CheckoutAPIView(views.APIView):
             for k_group in kitchen_groups.values():
                 target = k_group.get('printer_target') or (setting.printer_target if setting else None)
                 if target:
+                    # Prominently send table number and configured font_scale to KOT
                     kot_bytes = build_kitchen_ticket_bytes(
                         venue_name=venue_name,
                         station_name=k_group['kitchen_name'],
@@ -252,7 +248,8 @@ class CheckoutAPIView(views.APIView):
                         table_name=dest_name,
                         order_id=sale.id,
                         round_number=round_number,
-                        print_prices=print_kot_prices
+                        print_prices=print_kot_prices,
+                        font_scale=receipt_font_scale
                     )
                     dispatch_print_in_background(target, kot_bytes)
 
@@ -267,7 +264,8 @@ class CheckoutAPIView(views.APIView):
                     change_due=0.0,
                     payment_method=sale.payment_method,
                     order_id=sale.id,
-                    footer_text=setting.footer_text
+                    footer_text=setting.footer_text,
+                    font_scale=receipt_font_scale
                 )
                 dispatch_print_in_background(setting.printer_target, receipt_bytes)
 
@@ -350,6 +348,7 @@ class SettleWalkinView(views.APIView):
             })
 
         setting = Setting.objects.first()
+        receipt_font_scale = getattr(setting, 'font_scale', 100) if setting else 100
         if setting and setting.auto_print_receipt and setting.printer_target:
             receipt_bytes = build_customer_receipt_bytes(
                 venue_name=setting.venue_name,
@@ -361,7 +360,8 @@ class SettleWalkinView(views.APIView):
                 change_due=float(sale.change_amount),
                 payment_method=sale.payment_method,
                 order_id=sale.id,
-                footer_text=setting.footer_text
+                footer_text=setting.footer_text,
+                font_scale=receipt_font_scale
             )
             dispatch_print_in_background(setting.printer_target, receipt_bytes)
 

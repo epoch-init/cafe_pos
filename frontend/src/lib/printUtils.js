@@ -1,6 +1,7 @@
 /**
  * Standalone printing & PDF engine supporting dual formats:
- * 1. printReceipt: Compact 80mm continuous thermal receipt format with 4-sided margins (left-padding buffer).
+ * 1. printReceipt: Compact 80mm continuous thermal receipt format with 4-sided margins.
+ *    Proportionally scales typography according to the configured fontScale percentage.
  * 2. printReport: Standard A4 portrait format with 15mm executive document margins for management reports.
  */
 
@@ -20,10 +21,10 @@ export function generateUniqueFileName(prefix, extension = 'pdf') {
 }
 
 /**
- * Prints compact 80mm thermal receipts (Walk-in, Table Settlement, Kitchen KOT, Server Slip).
- * Sized tightly to content with 4-sided margins so left characters never touch the paper edge.
+ * Prints compact 80mm thermal receipts (Customer Receipt, Table Settlement, Kitchen KOT, Server Slip).
+ * Scales iframe typography dynamically according to fontScale percentage.
  */
-export function printReceipt(title, htmlContent) {
+export function printReceipt(title, htmlContent, fontScale = 100) {
   const iframe = document.createElement('iframe');
   iframe.style.position = 'fixed';
   iframe.style.right = '0';
@@ -35,6 +36,8 @@ export function printReceipt(title, htmlContent) {
   document.body.appendChild(iframe);
 
   const cleanTitle = (title || 'Receipt').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const scaleRatio = (fontScale || 100) / 100;
+  const baseFontSize = (11 * scaleRatio).toFixed(1);
 
   const doc = iframe.contentWindow.document;
   doc.open();
@@ -54,7 +57,8 @@ export function printReceipt(title, htmlContent) {
             padding: 0;
             background: #ffffff;
             color: #000000;
-            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+            font-size: ${baseFontSize}px !important;
             box-sizing: border-box;
             width: 72mm;
           }
@@ -79,9 +83,8 @@ export function printReceipt(title, htmlContent) {
       const container = doc.getElementById('receipt-container');
       const scrollHeightPx = container ? container.scrollHeight : doc.body.scrollHeight;
 
-      // Convert measured pixel height to millimeters (1px ≈ 0.264583 mm)
-      // Add 6mm buffer for bottom margin and cutter tear line
-      const heightMm = Math.max(45, Math.ceil(scrollHeightPx * 0.264583) + 6);
+      // Convert pixel height to millimeters (1px ≈ 0.264583 mm) and pad for tear line
+      const heightMm = Math.max(45, Math.ceil(scrollHeightPx * 0.264583) + 8);
 
       const styleEl = doc.getElementById('page-style');
       if (styleEl) {
@@ -97,6 +100,7 @@ export function printReceipt(title, htmlContent) {
             background: #ffffff !important;
             color: #000000 !important;
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+            font-size: ${baseFontSize}px !important;
           }
           * {
             box-sizing: border-box !important;
@@ -121,8 +125,7 @@ export function printReceipt(title, htmlContent) {
 }
 
 /**
- * Prints managerial reports in standard A4 portrait format (Z-Reports, Product Sales Audits).
- * Uses structured tabular layouts with 15mm document margins.
+ * Prints managerial reports in standard A4 portrait format (Z-Reports, Table History, Product Audits).
  */
 export function printReport(title, htmlContent) {
   const iframe = document.createElement('iframe');
