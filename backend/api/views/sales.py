@@ -101,13 +101,22 @@ class CheckoutAPIView(views.APIView):
                 request.user.is_superuser
             )
 
-            # Table Assignment Mode Check
+            # Table Locking Validation
             if not is_privileged and request.user.role == 'waitstaff':
-                if manual_table_assignment:
-                    if table.assigned_staff_id != request.user.id:
-                        assigned_name = table.assigned_staff.username if table.assigned_staff else "Unassigned"
+                if table.status == 'free':
+                    if manual_table_assignment:
+                        if table.assigned_staff_id != request.user.id:
+                            assigned_name = table.assigned_staff.username if table.assigned_staff else "Unassigned"
+                            return Response(
+                                {"error": f"Permission Denied: Table {table.name} is assigned to @{assigned_name}."},
+                                status=status.HTTP_403_FORBIDDEN
+                            )
+                elif table.status == 'occupied':
+                    # When occupied, table is strictly accessible only to the waiter who opened it!
+                    if table.opener_user_id and table.opener_user_id != request.user.id:
+                        opener_name = table.opener_user.username if table.opener_user else "another server"
                         return Response(
-                            {"error": f"Permission Denied: Table {table.name} is assigned to @{assigned_name}."},
+                            {"error": f"Permission Denied: Table {table.name} is occupied and locked to @{opener_name}."},
                             status=status.HTTP_403_FORBIDDEN
                         )
 
@@ -239,7 +248,6 @@ class CheckoutAPIView(views.APIView):
             for k_group in kitchen_groups.values():
                 target = k_group.get('printer_target') or (setting.printer_target if setting else None)
                 if target:
-                    # Prominently send table number and configured font_scale to KOT
                     kot_bytes = build_kitchen_ticket_bytes(
                         venue_name=venue_name,
                         station_name=k_group['kitchen_name'],

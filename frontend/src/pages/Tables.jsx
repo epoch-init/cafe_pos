@@ -41,6 +41,7 @@ export default function Tables() {
 
   const isAdminRole = user?.role === 'admin' && !user?.is_superuser;
   const isSuperadminOrManager = user?.role === 'superadmin' || user?.role === 'manager' || user?.is_superuser;
+  const isPrivileged = isAdminRole || isSuperadminOrManager;
 
   useEffect(() => {
     fetchTables();
@@ -83,27 +84,36 @@ export default function Tables() {
   };
 
   const handleTableClick = async (table) => {
-    // Check manual table assignment mode for waitstaff
-    if (manualTableAssignment && user?.role === 'waitstaff') {
-      const isAssigned = table.assigned_staff_id === user?.id || table.assigned_staff_username === user?.username;
-      if (!isAssigned) {
-        toast.error(
-          table.assigned_staff_username
-            ? `Table ${table.name} is assigned to @${table.assigned_staff_username}.`
-            : `Table ${table.name} has not been assigned to you.`,
-          { icon: '🔒', duration: 3200 }
-        );
-        return;
-      }
-    }
+    const isOpener = table.opener_id === user?.id || table.opener_username === user?.username;
 
-    // If free, navigate directly to POS with table_id parameter
+    // 1. Table is Free
     if (table.status === 'free') {
+      if (manualTableAssignment && user?.role === 'waitstaff') {
+        const isAssigned = table.assigned_staff_id === user?.id || table.assigned_staff_username === user?.username;
+        if (!isAssigned) {
+          toast.error(
+            table.assigned_staff_username
+              ? `Table ${table.name} is assigned to @${table.assigned_staff_username}.`
+              : `Table ${table.name} has not been assigned to you.`,
+            { icon: '🔒', duration: 3200 }
+          );
+          return;
+        }
+      }
       navigate(`/pos?table_id=${table.id}`);
       return;
     }
 
-    // Occupied table
+    // 2. Table is Occupied: strictly locked to the waiter who opened it
+    if (user?.role === 'waitstaff' && !isOpener) {
+      toast.error(
+        `Table ${table.name} is occupied and locked to @${table.opener_username || 'another server'}.`,
+        { icon: '🔒', duration: 3200 }
+      );
+      return;
+    }
+
+    // Accessible to the opener, admin, superadmin, manager, or cashier
     setSelectedTable(table);
     setAmountTendered(parseFloat(table.running_total).toFixed(2));
     setIsDetailModalOpen(true);
@@ -297,14 +307,12 @@ export default function Tables() {
           <p className="text-text-muted text-xs md:text-sm mt-0.5">
             {manualTableAssignment
               ? 'Manual Assignment Mode Active: Waitstaff order strictly on assigned tables'
-              : autoSettleOrders
-                ? t('pay_as_you_go_desc')
-                : 'Open Access Mode: Any waitstaff can order on any table'}
+              : 'Open Access Mode: Any waitstaff can open a free table; occupied tables are locked to the server who opened them'}
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          {(isAdminRole || isSuperadminOrManager) && (
+          {isPrivileged && (
             <button
               onClick={() => navigate('/admin/floor')}
               className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-bg-main border border-border-light text-text-main hover:border-brand-orange hover:text-brand-orange text-xs font-bold transition-all shadow-sm"
@@ -413,11 +421,19 @@ export default function Tables() {
             const isFree = table.status === 'free';
             const isMyTable = table.opener_id === user?.id || table.opener_username === user?.username;
 
-            // Check assignment locking
+            // Comprehensive Lock Calculation:
             let isLocked = false;
-            if (manualTableAssignment && user?.role === 'waitstaff') {
-              const isAssigned = table.assigned_staff_id === user?.id || table.assigned_staff_username === user?.username;
-              isLocked = !isAssigned;
+            if (user?.role === 'waitstaff') {
+              if (isFree) {
+                // When free: locked if assignment mode is ON and table not assigned to user
+                if (manualTableAssignment) {
+                  const isAssigned = table.assigned_staff_id === user?.id || table.assigned_staff_username === user?.username;
+                  isLocked = !isAssigned;
+                }
+              } else {
+                // When occupied: strictly locked to anyone other than the opener!
+                isLocked = !isMyTable;
+              }
             }
 
             return (
@@ -436,7 +452,7 @@ export default function Tables() {
               >
                 <div className="absolute top-2.5 right-2.5 flex items-center gap-1">
                   {isLocked ? (
-                    <span className="p-1 rounded-md bg-stone-200 dark:bg-stone-800 text-stone-500" title={`Assigned to @${table.assigned_staff_username || 'Unassigned'}`}>
+                    <span className="p-1 rounded-md bg-stone-200 dark:bg-stone-800 text-stone-500" title={`Locked (@${isFree ? (table.assigned_staff_username || 'Unassigned') : table.opener_username})`}>
                       <Lock size={12} />
                     </span>
                   ) : !isFree && (
@@ -476,9 +492,8 @@ export default function Tables() {
       {/* Occupied Table Management & Inspection Modal */}
       {isDetailModalOpen && selectedTable && (() => {
         const isOpener = selectedTable.opener_id === user?.id || selectedTable.opener_username === user?.username;
-        const isAssigned = selectedTable.assigned_staff_id === user?.id || selectedTable.assigned_staff_username === user?.username;
-        const canSettle = (isOpener || isAssigned || isSuperadminOrManager || user?.role === 'cashier') && !isAdminRole;
-        const canTransfer = (isOpener || isAssigned || isSuperadminOrManager) && !isAdminRole;
+        const canSettle = (isOpener || isSuperadminOrManager || user?.role === 'cashier') && !isAdminRole;
+        const canTransfer = (isOpener || isSuperadminOrManager) && !isAdminRole;
 
         return (
           <div className="fixed inset-0 bg-text-main/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in">
@@ -508,6 +523,11 @@ export default function Tables() {
                     <span>• Order: <strong className="text-brand-orange font-bold">#{selectedTable.active_order_id}</strong></span>
                   )}
                 </div>
+                {isAdminRole && (
+                  <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase font-mono bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                    Administrator Inspection & Order Mode
+                  </span>
+                )}
               </div>
 
               {/* Running Total Box */}
@@ -555,12 +575,15 @@ export default function Tables() {
 
               {/* ACTION BUTTONS */}
               <div className="shrink-0 pt-2 flex flex-col gap-2">
-                <button
-                  onClick={() => navigate(`/pos?table_id=${selectedTable.id}`)}
-                  className="w-full py-3 bg-brand-orange text-white font-bold rounded-xl flex items-center justify-center gap-2 hover:bg-brand-orange-hover shadow-md shadow-brand-orange/20 active:scale-95 transition-all text-xs sm:text-sm"
-                >
-                  <Plus size={16} /> {t('add_round')}
-                </button>
+                {/* Add Round button: permitted only for the opener waiter, admin, or manager */}
+                {(isOpener || isPrivileged) && (
+                  <button
+                    onClick={() => navigate(`/pos?table_id=${selectedTable.id}`)}
+                    className="w-full py-3 bg-brand-orange text-white font-bold rounded-xl flex items-center justify-center gap-2 hover:bg-brand-orange-hover shadow-md shadow-brand-orange/20 active:scale-95 transition-all text-xs sm:text-sm"
+                  >
+                    <Plus size={16} /> {t('add_round')}
+                  </button>
+                )}
 
                 <button
                   type="button"

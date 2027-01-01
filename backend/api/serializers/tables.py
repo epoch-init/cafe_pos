@@ -24,15 +24,15 @@ class TableSerializer(serializers.ModelSerializer):
         if not request or not request.user or not request.user.is_authenticated:
             return False
         user = request.user
-        if user.is_superuser or user.role in ['admin', 'manager']:
+        if user.is_superuser or user.role in ['superadmin', 'admin', 'manager']:
             return True
 
-        setting = Setting.objects.first()
-        manual_assignment = bool(setting and setting.manual_table_assignment)
+        # When free: check assignment mode
+        if obj.status == 'free':
+            setting = Setting.objects.first()
+            if setting and setting.manual_table_assignment:
+                return obj.assigned_staff_id == user.id
+            return True
 
-        if manual_assignment:
-            # If assignment mode is active, waitstaff can only manage if assigned
-            return obj.assigned_staff_id == user.id
-
-        # If assignment mode is off, any waitstaff can order/manage
-        return True
+        # When occupied: strictly only the opener can manage and add rounds
+        return obj.opener_user_id == user.id

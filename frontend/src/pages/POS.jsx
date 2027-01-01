@@ -63,11 +63,20 @@ export default function POS() {
   useEffect(() => {
     if (initialTableId > 0 && tables.length > 0) {
       const targetTable = tables.find(t => t.id === initialTableId);
-      if (targetTable) {
-        if (manualTableAssignment && user?.role === 'waitstaff') {
-          const isAssigned = targetTable.assigned_staff_id === user?.id || targetTable.assigned_staff_username === user?.username;
-          if (!isAssigned) {
-            toast.error(`Table ${targetTable.name} is not assigned to you. Selecting Walk-in.`);
+      if (targetTable && user?.role === 'waitstaff') {
+        if (targetTable.status === 'free') {
+          if (manualTableAssignment) {
+            const isAssigned = targetTable.assigned_staff_id === user?.id || targetTable.assigned_staff_username === user?.username;
+            if (!isAssigned) {
+              toast.error(`Table ${targetTable.name} is not assigned to you. Selecting Walk-in.`);
+              setSelectedTableId(0);
+              return;
+            }
+          }
+        } else if (targetTable.status === 'occupied') {
+          const isOpener = targetTable.opener_id === user?.id || targetTable.opener_username === user?.username;
+          if (!isOpener) {
+            toast.error(`Table ${targetTable.name} is occupied and locked to @${targetTable.opener_username}. Selecting Walk-in.`);
             setSelectedTableId(0);
             return;
           }
@@ -364,11 +373,19 @@ export default function POS() {
             <option value={0}>{t('walk_in_send_kitchen')}</option>
             {tables.map(tItem => {
               const isFree = tItem.status === 'free';
+              const isMyTable = tItem.opener_id === user?.id || tItem.opener_username === user?.username;
 
               let isLocked = false;
-              if (manualTableAssignment && user?.role === 'waitstaff') {
-                const isAssigned = tItem.assigned_staff_id === user?.id || tItem.assigned_staff_username === user?.username;
-                isLocked = !isAssigned;
+              if (user?.role === 'waitstaff') {
+                if (isFree) {
+                  if (manualTableAssignment) {
+                    const isAssigned = tItem.assigned_staff_id === user?.id || tItem.assigned_staff_username === user?.username;
+                    isLocked = !isAssigned;
+                  }
+                } else {
+                  // Occupied tables are locked to everyone except the opener waiter
+                  isLocked = !isMyTable;
+                }
               }
 
               return (
@@ -378,7 +395,7 @@ export default function POS() {
                   disabled={isLocked}
                 >
                   {isLocked
-                    ? `🔒 ጠረጴዛ ${tItem.name} (@${tItem.assigned_staff_username || 'Unassigned'})`
+                    ? `🔒 ጠረጴዛ ${tItem.name} (@${isFree ? (tItem.assigned_staff_username || 'Unassigned') : tItem.opener_username})`
                     : isFree
                       ? `ጠረጴዛ ${tItem.name} (${t('free')})`
                       : autoSettleOrders
